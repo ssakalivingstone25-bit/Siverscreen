@@ -23,12 +23,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
@@ -75,6 +69,13 @@ import com.example.ui.components.MoviePosterCard
 import com.example.ui.components.ShimmerBox
 import com.example.ui.components.TmdbErrorOrMissingKeyCard
 import com.example.ui.viewmodel.SearchUiModel
+import compose.icons.FontAwesomeIcons
+import compose.icons.fontawesomeicons.Solid
+import compose.icons.fontawesomeicons.solid.MicrophoneAlt
+import compose.icons.fontawesomeicons.solid.Search
+import compose.icons.fontawesomeicons.solid.SlidersH
+import compose.icons.fontawesomeicons.solid.Star
+import compose.icons.fontawesomeicons.solid.Times
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -114,9 +115,10 @@ fun SearchFilterScreen(
                 },
                 leadingIcon = {
                     Icon(
-                        imageVector = Icons.Filled.Search,
+                        imageVector = FontAwesomeIcons.Solid.Search,
                         contentDescription = "Search",
-                        tint = MaterialTheme.colorScheme.primary
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(17.dp)
                     )
                 },
                 trailingIcon = {
@@ -126,8 +128,9 @@ fun SearchFilterScreen(
                             modifier = Modifier.minimumInteractiveComponentSize()
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Clear,
-                                contentDescription = "Clear search"
+                                imageVector = FontAwesomeIcons.Solid.Times,
+                                contentDescription = "Clear search",
+                                modifier = Modifier.size(16.dp)
                             )
                         }
                     }
@@ -177,13 +180,14 @@ fun SearchFilterScreen(
                         }
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.FilterList,
+                            imageVector = FontAwesomeIcons.Solid.SlidersH,
                             contentDescription = "Detailed Search Filters",
                             tint = if (filterState.activeFilterCount > 0) {
                                 MaterialTheme.colorScheme.primary
                             } else {
                                 MaterialTheme.colorScheme.onSurface
-                            }
+                            },
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
@@ -221,22 +225,44 @@ fun SearchFilterScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = buildString {
-                        append(filterState.sortOption.label)
-                        if (filterState.minRating > 0f) {
-                            append(" • ${String.format(Locale.US, "%.1f+", filterState.minRating)}★")
-                        }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        text = filterState.sortOption.label,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    if (filterState.minRating > 0f) {
+                        Text(
+                            text = " • ${String.format(Locale.US, "%.1f+", filterState.minRating)} ",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Icon(
+                            imageVector = FontAwesomeIcons.Solid.Star,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(11.dp)
+                        )
+                    }
+                    val suffix = buildString {
                         if (filterState.minYear > 1980 || filterState.maxYear < 2026) {
                             append(" • ${filterState.minYear}-${filterState.maxYear}")
                         }
                         if (filterState.onlyVjPicks) {
                             append(" • VJ Picks")
                         }
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
+                    }
+                    if (suffix.isNotEmpty()) {
+                        Text(
+                            text = suffix,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
                 TextButton(onClick = onClearFilters) {
                     Text(stringResource(R.string.action_clear_filters))
                 }
@@ -281,10 +307,10 @@ fun SearchFilterScreen(
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(
-                                imageVector = Icons.Filled.SearchOff,
+                                imageVector = FontAwesomeIcons.Solid.Search,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(48.dp)
+                                modifier = Modifier.size(40.dp)
                             )
                             Spacer(modifier = Modifier.height(12.dp))
                             Text(
@@ -421,12 +447,28 @@ private fun DetailedFilterModalSheet(
                         text = "Minimum TMDb Rating",
                         style = MaterialTheme.typography.titleSmall
                     )
-                    Text(
-                        text = if (draft.minRating == 0f) "Any"
-                        else String.format(Locale.US, "%.1f ★", draft.minRating),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    if (draft.minRating == 0f) {
+                        Text(
+                            text = "Any",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    } else {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = String.format(Locale.US, "%.1f", draft.minRating),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Icon(
+                                imageVector = FontAwesomeIcons.Solid.Star,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                    }
                 }
                 Slider(
                     value = draft.minRating,
@@ -492,9 +534,10 @@ private fun DetailedFilterModalSheet(
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Mic,
+                            imageVector = FontAwesomeIcons.Solid.MicrophoneAlt,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Column {

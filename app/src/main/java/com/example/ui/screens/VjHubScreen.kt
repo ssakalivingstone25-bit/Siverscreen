@@ -21,14 +21,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.BookmarkBorder
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -64,6 +56,16 @@ import com.example.ui.components.ShimmerBox
 import com.example.ui.components.TmdbErrorOrMissingKeyCard
 import com.example.ui.components.openYoutubeTrailer
 import com.example.ui.viewmodel.VjHubUiModel
+import compose.icons.FontAwesomeIcons
+import compose.icons.fontawesomeicons.Regular
+import compose.icons.fontawesomeicons.Solid
+import compose.icons.fontawesomeicons.regular.Bookmark
+import compose.icons.fontawesomeicons.solid.Bookmark
+import compose.icons.fontawesomeicons.solid.Check
+import compose.icons.fontawesomeicons.solid.MicrophoneAlt
+import compose.icons.fontawesomeicons.solid.Play
+import compose.icons.fontawesomeicons.solid.Star
+import compose.icons.fontawesomeicons.solid.UserPlus
 import java.util.Locale
 
 @Composable
@@ -219,9 +221,9 @@ fun VjHubScreen(
                                         .testTag("follow_vj_${vj.id}")
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.Check,
+                                        imageVector = FontAwesomeIcons.Solid.Check,
                                         contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
+                                        modifier = Modifier.size(15.dp)
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text("Following ${vj.name} • Taste DNA Boosted")
@@ -239,9 +241,9 @@ fun VjHubScreen(
                                         .testTag("follow_vj_${vj.id}")
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.PersonAdd,
+                                        imageVector = FontAwesomeIcons.Solid.UserPlus,
                                         contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
+                                        modifier = Modifier.size(16.dp)
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text("Follow ${vj.name}")
@@ -408,14 +410,15 @@ private fun VjPickMovieRowCard(
                         modifier = Modifier.minimumInteractiveComponentSize()
                     ) {
                         Icon(
-                            imageVector = if (isSaved) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+                            imageVector = if (isSaved) FontAwesomeIcons.Solid.Bookmark else FontAwesomeIcons.Regular.Bookmark,
                             contentDescription = if (isSaved) {
                                 stringResource(R.string.action_in_watchlist)
                             } else {
                                 stringResource(R.string.action_add_watchlist)
                             },
                             tint = if (isSaved) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
@@ -428,12 +431,12 @@ private fun VjPickMovieRowCard(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Icon(
-                        imageVector = Icons.Filled.Star,
+                        imageVector = FontAwesomeIcons.Solid.Star,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(14.dp)
+                        modifier = Modifier.size(12.dp)
                     )
-                    Spacer(modifier = Modifier.width(3.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = String.format(Locale.US, "%.1f", movie.voteAverage),
                         style = MaterialTheme.typography.labelMedium,
@@ -445,12 +448,12 @@ private fun VjPickMovieRowCard(
                     Spacer(modifier = Modifier.height(6.dp))
                     Row(verticalAlignment = Alignment.Top) {
                         Icon(
-                            imageVector = Icons.Filled.Mic,
+                            imageVector = FontAwesomeIcons.Solid.MicrophoneAlt,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier
                                 .padding(top = 2.dp)
-                                .size(14.dp)
+                                .size(13.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
@@ -476,11 +479,11 @@ private fun VjPickMovieRowCard(
                         modifier = Modifier.height(38.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.PlayArrow,
+                            imageVector = FontAwesomeIcons.Solid.Play,
                             contentDescription = null,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(12.dp)
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = "Trailer",
                             style = MaterialTheme.typography.labelMedium

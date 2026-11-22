@@ -21,10 +21,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.LocalMovies
-import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -46,6 +42,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.auth.GoogleSignInButton
+import compose.icons.FontAwesomeIcons
+import compose.icons.fontawesomeicons.Solid
+import compose.icons.fontawesomeicons.solid.Dna
+import compose.icons.fontawesomeicons.solid.Film
+import compose.icons.fontawesomeicons.solid.MicrophoneAlt
 
 @Composable
 fun AuthScreen(
@@ -108,10 +109,10 @@ fun AuthScreen(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = Icons.Filled.LocalMovies,
+                            imageVector = FontAwesomeIcons.Solid.Film,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(30.dp)
+                            modifier = Modifier.size(26.dp)
                         )
                     }
                 }
@@ -144,17 +145,17 @@ fun AuthScreen(
 
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     AuthFeatureRow(
-                        icon = Icons.Filled.AutoAwesome,
+                        icon = FontAwesomeIcons.Solid.Dna,
                         title = "Taste DNA Algorithm",
                         subtitle = "Dynamic match scores tuned to your watchlist, mood, and favorite VJs."
                     )
                     AuthFeatureRow(
-                        icon = Icons.Filled.RecordVoiceOver,
+                        icon = FontAwesomeIcons.Solid.MicrophoneAlt,
                         title = "VJ Narrators & Curators",
                         subtitle = "Follow iconic VJs for curated collections and commentary notes."
                     )
                     AuthFeatureRow(
-                        icon = Icons.Filled.LocalMovies,
+                        icon = FontAwesomeIcons.Solid.Film,
                         title = "Real-Time TMDb Catalog",
                         subtitle = "Live genres, advanced filters, full cast profiles, and YouTube trailers."
                     )
@@ -229,7 +230,7 @@ private fun AuthFeatureRow(
                     imageVector = icon,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(19.dp)
                 )
             }
             Spacer(modifier = Modifier.width(14.dp))

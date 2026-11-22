@@ -27,17 +27,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.BookmarkBorder
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -82,6 +71,22 @@ import com.example.ui.components.TmdbErrorOrMissingKeyCard
 import com.example.ui.components.openYoutubeTrailer
 import com.example.ui.theme.EmeraldMatch
 import com.example.ui.viewmodel.MovieDetailUiModel
+import compose.icons.FontAwesomeIcons
+import compose.icons.fontawesomeicons.Brands
+import compose.icons.fontawesomeicons.Regular
+import compose.icons.fontawesomeicons.Solid
+import compose.icons.fontawesomeicons.brands.Youtube
+import compose.icons.fontawesomeicons.regular.Bookmark
+import compose.icons.fontawesomeicons.regular.CalendarAlt
+import compose.icons.fontawesomeicons.regular.CheckCircle
+import compose.icons.fontawesomeicons.solid.ArrowLeft
+import compose.icons.fontawesomeicons.solid.Bookmark
+import compose.icons.fontawesomeicons.solid.CheckCircle
+import compose.icons.fontawesomeicons.solid.Clock
+import compose.icons.fontawesomeicons.solid.Dna
+import compose.icons.fontawesomeicons.solid.MicrophoneAlt
+import compose.icons.fontawesomeicons.solid.Star
+import compose.icons.fontawesomeicons.solid.User
 import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -133,8 +138,9 @@ fun MovieDetailScreen(
                     .minimumInteractiveComponentSize()
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back"
+                    imageVector = FontAwesomeIcons.Solid.ArrowLeft,
+                    contentDescription = "Back",
+                    modifier = Modifier.size(18.dp)
                 )
             }
             TmdbErrorOrMissingKeyCard(
@@ -207,9 +213,10 @@ fun MovieDetailScreen(
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                        imageVector = FontAwesomeIcons.Solid.ArrowLeft,
                                         contentDescription = "Back",
-                                        tint = MaterialTheme.colorScheme.onSurface
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(17.dp)
                                     )
                                 }
                             }
@@ -250,13 +257,24 @@ fun MovieDetailScreen(
                                     color = MaterialTheme.colorScheme.background.copy(alpha = 0.85f),
                                     border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.6f))
                                 ) {
-                                    Text(
-                                        text = "${data.tasteMatch.scorePercent}% Taste DNA",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = EmeraldMatch,
-                                        fontWeight = FontWeight.Bold,
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                    )
+                                    ) {
+                                        Icon(
+                                            imageVector = FontAwesomeIcons.Solid.Dna,
+                                            contentDescription = null,
+                                            tint = EmeraldMatch,
+                                            modifier = Modifier.size(11.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text(
+                                            text = "${data.tasteMatch.scorePercent}% Taste DNA",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = EmeraldMatch,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
                                 }
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
@@ -282,27 +300,45 @@ fun MovieDetailScreen(
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     if (detail.releaseYear.isNotBlank()) {
-                                        Text(
-                                            text = detail.releaseYear,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(
+                                                imageVector = FontAwesomeIcons.Regular.CalendarAlt,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(12.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(
+                                                text = detail.releaseYear,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
                                     }
                                     if (detail.runtimeMinutes > 0) {
-                                        Text(
-                                            text = "${detail.runtimeMinutes}m",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(
+                                                imageVector = FontAwesomeIcons.Solid.Clock,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(12.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(
+                                                text = "${detail.runtimeMinutes}m",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
                                     }
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Icon(
-                                            imageVector = Icons.Filled.Star,
+                                            imageVector = FontAwesomeIcons.Solid.Star,
                                             contentDescription = null,
                                             tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(15.dp)
+                                            modifier = Modifier.size(13.dp)
                                         )
-                                        Spacer(modifier = Modifier.width(3.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
                                         Text(
                                             text = String.format(Locale.US, "%.1f", detail.voteAverage),
                                             style = MaterialTheme.typography.labelMedium,
@@ -341,11 +377,11 @@ fun MovieDetailScreen(
                                 .testTag("detail_watch_trailer")
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.PlayArrow,
+                                imageVector = FontAwesomeIcons.Brands.Youtube,
                                 contentDescription = null,
-                                modifier = Modifier.size(22.dp)
+                                modifier = Modifier.size(20.dp)
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(9.dp))
                             Text(
                                 text = if (detail.primaryTrailer != null) {
                                     "Watch Official YouTube Trailer"
@@ -373,13 +409,13 @@ fun MovieDetailScreen(
                                     .testTag("detail_watchlist_button")
                             ) {
                                 Icon(
-                                    imageVector = if (isSaved) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+                                    imageVector = if (isSaved) FontAwesomeIcons.Solid.Bookmark else FontAwesomeIcons.Regular.Bookmark,
                                     contentDescription = null,
                                     tint = if (isSaved) MaterialTheme.colorScheme.primary
                                     else MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(15.dp)
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
+                                Spacer(modifier = Modifier.width(7.dp))
                                 Text(
                                     text = if (isSaved) stringResource(R.string.action_in_watchlist)
                                     else stringResource(R.string.action_add_watchlist),
@@ -400,12 +436,12 @@ fun MovieDetailScreen(
                                     .testTag("detail_watched_button")
                             ) {
                                 Icon(
-                                    imageVector = if (isWatched) Icons.Filled.CheckCircle else Icons.Outlined.CheckCircle,
+                                    imageVector = if (isWatched) FontAwesomeIcons.Solid.CheckCircle else FontAwesomeIcons.Regular.CheckCircle,
                                     contentDescription = null,
                                     tint = if (isWatched) EmeraldMatch else MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(16.dp)
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
+                                Spacer(modifier = Modifier.width(7.dp))
                                 Text(
                                     text = if (isWatched) stringResource(R.string.action_watched)
                                     else stringResource(R.string.action_mark_watched),
@@ -480,10 +516,10 @@ fun MovieDetailScreen(
                                 Column {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Icon(
-                                            imageVector = Icons.Filled.Mic,
+                                            imageVector = FontAwesomeIcons.Solid.MicrophoneAlt,
                                             contentDescription = null,
                                             tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(16.dp)
+                                            modifier = Modifier.size(15.dp)
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(
@@ -554,12 +590,25 @@ fun MovieDetailScreen(
                                                 .clickable { onRateMovie(detail, score.toDouble()) }
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
-                                                Text(
-                                                    text = "$score★",
-                                                    style = MaterialTheme.typography.labelLarge,
-                                                    color = if (selected) MaterialTheme.colorScheme.onPrimary
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                ) {
+                                                    val contentColor = if (selected) MaterialTheme.colorScheme.onPrimary
                                                     else MaterialTheme.colorScheme.onSurface
-                                                )
+                                                    Text(
+                                                        text = "$score",
+                                                        style = MaterialTheme.typography.labelLarge,
+                                                        color = contentColor
+                                                    )
+                                                    Icon(
+                                                        imageVector = FontAwesomeIcons.Solid.Star,
+                                                        contentDescription = null,
+                                                        tint = if (selected) MaterialTheme.colorScheme.onPrimary
+                                                        else MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier.size(12.dp)
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -637,10 +686,10 @@ private fun TasteDnaBreakdownCard(match: TasteDnaMatch) {
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        imageVector = Icons.Filled.AutoAwesome,
+                        imageVector = FontAwesomeIcons.Solid.Dna,
                         contentDescription = null,
                         tint = EmeraldMatch,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Column {
@@ -722,18 +771,19 @@ private fun CastAvatarCard(member: CastMember) {
                     modifier = Modifier.fillMaxSize(),
                     error = {
                         Icon(
-                            imageVector = Icons.Filled.Person,
+                            imageVector = FontAwesomeIcons.Solid.User,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(24.dp)
                         )
                     }
                 )
             } else {
                 Icon(
-                    imageVector = Icons.Filled.Person,
+                    imageVector = FontAwesomeIcons.Solid.User,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(30.dp)
+                    modifier = Modifier.size(24.dp)
                 )
             }
         }

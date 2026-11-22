@@ -18,17 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Bookmarks
-import androidx.compose.material.icons.filled.LocalMovies
-import androidx.compose.material.icons.filled.RecordVoiceOver
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Bookmarks
-import androidx.compose.material.icons.outlined.RecordVoiceOver
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -65,6 +54,18 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.model.MoodPreset
+import compose.icons.FontAwesomeIcons
+import compose.icons.fontawesomeicons.Regular
+import compose.icons.fontawesomeicons.Solid
+import compose.icons.fontawesomeicons.regular.Bookmark
+import compose.icons.fontawesomeicons.regular.Compass
+import compose.icons.fontawesomeicons.solid.Bookmark
+import compose.icons.fontawesomeicons.solid.Compass
+import compose.icons.fontawesomeicons.solid.Film
+import compose.icons.fontawesomeicons.solid.Microphone
+import compose.icons.fontawesomeicons.solid.MicrophoneAlt
+import compose.icons.fontawesomeicons.solid.Search
+import compose.icons.fontawesomeicons.solid.SignOutAlt
 
 enum class TopDestination(
     val route: String,
@@ -76,29 +77,29 @@ enum class TopDestination(
     DISCOVER(
         route = "discover",
         labelRes = R.string.nav_discover,
-        selectedIcon = Icons.Filled.AutoAwesome,
-        unselectedIcon = Icons.Outlined.AutoAwesome,
+        selectedIcon = FontAwesomeIcons.Solid.Compass,
+        unselectedIcon = FontAwesomeIcons.Regular.Compass,
         testTag = "nav_discover"
     ),
     SEARCH(
         route = "search",
         labelRes = R.string.nav_search,
-        selectedIcon = Icons.Filled.Search,
-        unselectedIcon = Icons.Outlined.Search,
+        selectedIcon = FontAwesomeIcons.Solid.Search,
+        unselectedIcon = FontAwesomeIcons.Solid.Search,
         testTag = "nav_search"
     ),
     VJS(
         route = "vjs",
         labelRes = R.string.nav_vjs,
-        selectedIcon = Icons.Filled.RecordVoiceOver,
-        unselectedIcon = Icons.Outlined.RecordVoiceOver,
+        selectedIcon = FontAwesomeIcons.Solid.MicrophoneAlt,
+        unselectedIcon = FontAwesomeIcons.Solid.Microphone,
         testTag = "nav_vjs"
     ),
     WATCHLIST(
         route = "watchlist",
         labelRes = R.string.nav_watchlist,
-        selectedIcon = Icons.Filled.Bookmarks,
-        unselectedIcon = Icons.Outlined.Bookmarks,
+        selectedIcon = FontAwesomeIcons.Solid.Bookmark,
+        unselectedIcon = FontAwesomeIcons.Regular.Bookmark,
         testTag = "nav_watchlist"
     )
 }
@@ -137,10 +138,10 @@ fun SilverScreenTopBar(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Filled.LocalMovies,
+                                imageVector = FontAwesomeIcons.Solid.Film,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
@@ -175,10 +176,10 @@ fun SilverScreenTopBar(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.AutoAwesome,
+                                imageVector = activeMood.faIcon(),
                                 contentDescription = "Mood",
                                 tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(15.dp)
+                                modifier = Modifier.size(14.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
@@ -196,6 +197,18 @@ fun SilverScreenTopBar(
                     ) {
                         MoodPreset.entries.forEach { preset ->
                             DropdownMenuItem(
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = preset.faIcon(),
+                                        contentDescription = null,
+                                        tint = if (preset == activeMood) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
                                 text = {
                                     Column {
                                         Text(
@@ -288,9 +301,10 @@ fun SilverScreenTopBar(
                             },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.Logout,
+                                    imageVector = FontAwesomeIcons.Solid.SignOutAlt,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.error
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(16.dp)
                                 )
                             },
                             onClick = {
@@ -328,7 +342,8 @@ fun SilverScreenBottomBar(
                     icon = {
                         Icon(
                             imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                            contentDescription = stringResource(dest.labelRes)
+                            contentDescription = stringResource(dest.labelRes),
+                            modifier = Modifier.size(19.dp)
                         )
                     },
                     label = {
@@ -372,7 +387,8 @@ fun SilverScreenNavRail(
                 icon = {
                     Icon(
                         imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                        contentDescription = stringResource(dest.labelRes)
+                        contentDescription = stringResource(dest.labelRes),
+                        modifier = Modifier.size(19.dp)
                     )
                 },
                 label = {

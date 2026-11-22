@@ -21,13 +21,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Bookmarks
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -62,11 +55,22 @@ import com.example.model.MoodPreset
 import com.example.model.UiState
 import com.example.model.WatchlistMovie
 import com.example.model.WatchlistStatus
+import androidx.compose.ui.graphics.vector.ImageVector
 import com.example.ui.components.PosterFallback
 import com.example.ui.components.ShimmerBox
 import com.example.ui.components.TmdbErrorOrMissingKeyCard
+import com.example.ui.components.faIcon
 import com.example.ui.theme.EmeraldMatch
 import com.example.ui.viewmodel.WatchlistUiModel
+import compose.icons.FontAwesomeIcons
+import compose.icons.fontawesomeicons.Regular
+import compose.icons.fontawesomeicons.Solid
+import compose.icons.fontawesomeicons.regular.CheckCircle
+import compose.icons.fontawesomeicons.regular.TrashAlt
+import compose.icons.fontawesomeicons.solid.Bookmark
+import compose.icons.fontawesomeicons.solid.CheckCircle
+import compose.icons.fontawesomeicons.solid.Dna
+import compose.icons.fontawesomeicons.solid.Star
 import java.util.Locale
 
 @Composable
@@ -173,10 +177,10 @@ fun WatchlistScreen(
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Bookmarks,
+                                    imageVector = FontAwesomeIcons.Solid.Bookmark,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(44.dp)
+                                    modifier = Modifier.size(38.dp)
                                 )
                                 Spacer(modifier = Modifier.height(12.dp))
                                 Text(
@@ -242,10 +246,10 @@ private fun TasteProfileSummaryCard(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    imageVector = Icons.Filled.AutoAwesome,
+                    imageVector = FontAwesomeIcons.Solid.Dna,
                     contentDescription = null,
                     tint = EmeraldMatch,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(20.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
@@ -263,7 +267,8 @@ private fun TasteProfileSummaryCard(
                 StatPill(label = "Watched", value = "${stats.watchedCount}", modifier = Modifier.weight(1f))
                 StatPill(label = "VJs", value = "${stats.followedVjCount}", modifier = Modifier.weight(1f))
                 StatPill(
-                    label = "Avg ★",
+                    label = "Avg",
+                    labelIcon = FontAwesomeIcons.Solid.Star,
                     value = if (stats.totalSaved == 0) "—" else String.format(Locale.US, "%.1f", stats.averageSavedRating),
                     modifier = Modifier.weight(1f)
                 )
@@ -299,13 +304,22 @@ private fun TasteProfileSummaryCard(
                 )
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(MoodPreset.entries) { preset ->
+                        val selected = preset == stats.activeMood
                         FilterChip(
-                            selected = preset == stats.activeMood,
+                            selected = selected,
                             onClick = { onSelectMood(preset) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = preset.faIcon(),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            },
                             label = { Text(preset.label) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
                             )
                         )
                     }
@@ -319,7 +333,8 @@ private fun TasteProfileSummaryCard(
 private fun StatPill(
     label: String,
     value: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    labelIcon: ImageVector? = null
 ) {
     Surface(
         modifier = modifier,
@@ -336,11 +351,24 @@ private fun StatPill(
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.primary
             )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (labelIcon != null) {
+                    Icon(
+                        imageVector = labelIcon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(10.dp)
+                    )
+                }
+            }
         }
     }
 }
@@ -414,12 +442,12 @@ private fun WatchlistRowCard(
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            imageVector = Icons.Filled.Star,
+                            imageVector = FontAwesomeIcons.Solid.Star,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(14.dp)
+                            modifier = Modifier.size(12.dp)
                         )
-                        Spacer(modifier = Modifier.width(3.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = String.format(Locale.US, "%.1f", item.voteAverage),
                             style = MaterialTheme.typography.labelMedium,
@@ -452,9 +480,10 @@ private fun WatchlistRowCard(
                     modifier = Modifier.minimumInteractiveComponentSize()
                 ) {
                     Icon(
-                        imageVector = if (isWatched) Icons.Filled.CheckCircle else Icons.Outlined.CheckCircle,
+                        imageVector = if (isWatched) FontAwesomeIcons.Solid.CheckCircle else FontAwesomeIcons.Regular.CheckCircle,
                         contentDescription = if (isWatched) "Move to Want to Watch" else "Mark Watched",
-                        tint = if (isWatched) EmeraldMatch else MaterialTheme.colorScheme.primary
+                        tint = if (isWatched) EmeraldMatch else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
                 IconButton(
@@ -462,9 +491,10 @@ private fun WatchlistRowCard(
                     modifier = Modifier.minimumInteractiveComponentSize()
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.DeleteOutline,
+                        imageVector = FontAwesomeIcons.Regular.TrashAlt,
                         contentDescription = "Remove from Watchlist",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(17.dp)
                     )
                 }
             }

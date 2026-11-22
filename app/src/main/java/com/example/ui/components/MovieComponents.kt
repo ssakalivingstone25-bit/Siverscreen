@@ -22,14 +22,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.BookmarkBorder
-import androidx.compose.material.icons.filled.Key
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -47,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -56,9 +49,35 @@ import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
 import com.example.R
 import com.example.domain.RankedMovie
+import com.example.model.MoodPreset
 import com.example.model.MovieSummary
 import com.example.ui.theme.EmeraldMatch
+import compose.icons.FontAwesomeIcons
+import compose.icons.fontawesomeicons.Regular
+import compose.icons.fontawesomeicons.Solid
+import compose.icons.fontawesomeicons.regular.Bookmark
+import compose.icons.fontawesomeicons.solid.Bolt
+import compose.icons.fontawesomeicons.solid.Bookmark
+import compose.icons.fontawesomeicons.solid.Brain
+import compose.icons.fontawesomeicons.solid.Dna
+import compose.icons.fontawesomeicons.solid.Film
+import compose.icons.fontawesomeicons.solid.Heart
+import compose.icons.fontawesomeicons.solid.Key
+import compose.icons.fontawesomeicons.solid.MicrophoneAlt
+import compose.icons.fontawesomeicons.solid.Moon
+import compose.icons.fontawesomeicons.solid.Star
+import compose.icons.fontawesomeicons.solid.SyncAlt
+import compose.icons.fontawesomeicons.solid.TheaterMasks
 import java.util.Locale
+
+fun MoodPreset.faIcon(): ImageVector = when (this) {
+    MoodPreset.ALL -> FontAwesomeIcons.Solid.Dna
+    MoodPreset.ADRENALINE -> FontAwesomeIcons.Solid.Bolt
+    MoodPreset.MIND_BENDER -> FontAwesomeIcons.Solid.Brain
+    MoodPreset.HEARTFELT -> FontAwesomeIcons.Solid.Heart
+    MoodPreset.CHILL_NIGHT -> FontAwesomeIcons.Solid.Moon
+    MoodPreset.CULT_CLASSIC -> FontAwesomeIcons.Solid.TheaterMasks
+}
 
 @Composable
 fun SectionHeader(
@@ -182,13 +201,24 @@ fun MoviePosterCard(
                     color = MaterialTheme.colorScheme.background.copy(alpha = 0.88f),
                     border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.55f))
                 ) {
-                    Text(
-                        text = "${rankedMovie.tasteMatch.scorePercent}% DNA",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = EmeraldMatch,
-                        fontWeight = FontWeight.Bold,
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
-                    )
+                    ) {
+                        Icon(
+                            imageVector = FontAwesomeIcons.Solid.Dna,
+                            contentDescription = null,
+                            tint = EmeraldMatch,
+                            modifier = Modifier.size(11.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "${rankedMovie.tasteMatch.scorePercent}% DNA",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = EmeraldMatch,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
 
                 // Watchlist Quick Toggle (48dp touch target)
@@ -207,7 +237,7 @@ fun MoviePosterCard(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = if (isSaved) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+                                imageVector = if (isSaved) FontAwesomeIcons.Solid.Bookmark else FontAwesomeIcons.Regular.Bookmark,
                                 contentDescription = if (isSaved) {
                                     stringResource(R.string.action_in_watchlist)
                                 } else {
@@ -218,7 +248,7 @@ fun MoviePosterCard(
                                 } else {
                                     MaterialTheme.colorScheme.onSurface
                                 },
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(15.dp)
                             )
                         }
                     }
@@ -239,10 +269,10 @@ fun MoviePosterCard(
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Mic,
+                                imageVector = FontAwesomeIcons.Solid.MicrophoneAlt,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(12.dp)
+                                modifier = Modifier.size(11.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
@@ -281,12 +311,12 @@ fun MoviePosterCard(
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            imageVector = Icons.Filled.Star,
+                            imageVector = FontAwesomeIcons.Solid.Star,
                             contentDescription = "Rating",
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(14.dp)
+                            modifier = Modifier.size(12.dp)
                         )
-                        Spacer(modifier = Modifier.width(3.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = String.format(Locale.US, "%.1f", movie.voteAverage),
                             style = MaterialTheme.typography.labelMedium,
@@ -317,10 +347,10 @@ fun PosterFallback(title: String, modifier: Modifier = Modifier) {
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(
-                imageVector = Icons.Filled.Movie,
+                imageVector = FontAwesomeIcons.Solid.Film,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
-                modifier = Modifier.size(32.dp)
+                modifier = Modifier.size(28.dp)
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
@@ -390,11 +420,11 @@ fun TmdbErrorOrMissingKeyCard(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = if (isMissingApiKey) Icons.Filled.Key else Icons.Filled.Movie,
+                            imageVector = if (isMissingApiKey) FontAwesomeIcons.Solid.Key else FontAwesomeIcons.Solid.Film,
                             contentDescription = null,
                             tint = if (isMissingApiKey) MaterialTheme.colorScheme.primary
                             else MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(28.dp)
+                            modifier = Modifier.size(24.dp)
                         )
                     }
                 }
@@ -426,9 +456,9 @@ fun TmdbErrorOrMissingKeyCard(
                         .testTag("retry_tmdb_button")
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Refresh,
+                        imageVector = FontAwesomeIcons.Solid.SyncAlt,
                         contentDescription = null,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(stringResource(R.string.action_retry))

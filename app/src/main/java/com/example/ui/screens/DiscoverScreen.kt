@@ -23,11 +23,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.BookmarkBorder
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -66,6 +61,14 @@ import com.example.ui.components.TmdbErrorOrMissingKeyCard
 import com.example.ui.components.openYoutubeTrailer
 import com.example.ui.theme.EmeraldMatch
 import com.example.ui.viewmodel.DiscoverUiModel
+import compose.icons.FontAwesomeIcons
+import compose.icons.fontawesomeicons.Regular
+import compose.icons.fontawesomeicons.Solid
+import compose.icons.fontawesomeicons.regular.Bookmark
+import compose.icons.fontawesomeicons.solid.Bookmark
+import compose.icons.fontawesomeicons.solid.Dna
+import compose.icons.fontawesomeicons.solid.Play
+import compose.icons.fontawesomeicons.solid.Star
 import java.util.Locale
 
 @Composable
@@ -368,13 +371,24 @@ private fun HeroMovieBanner(
                     color = MaterialTheme.colorScheme.background.copy(alpha = 0.85f),
                     border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.65f))
                 ) {
-                    Text(
-                        text = "${rankedMovie.tasteMatch.scorePercent}% Match • ${rankedMovie.tasteMatch.primaryReason}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = EmeraldMatch,
-                        fontWeight = FontWeight.Bold,
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                    )
+                    ) {
+                        Icon(
+                            imageVector = FontAwesomeIcons.Solid.Dna,
+                            contentDescription = null,
+                            tint = EmeraldMatch,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = "${rankedMovie.tasteMatch.scorePercent}% Match • ${rankedMovie.tasteMatch.primaryReason}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = EmeraldMatch,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
 
                 Surface(
@@ -386,10 +400,10 @@ private fun HeroMovieBanner(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Star,
+                            imageVector = FontAwesomeIcons.Solid.Star,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(14.dp)
+                            modifier = Modifier.size(12.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
@@ -440,11 +454,11 @@ private fun HeroMovieBanner(
                             .testTag("hero_watch_trailer_${movie.id}")
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.PlayArrow,
+                            imageVector = FontAwesomeIcons.Solid.Play,
                             contentDescription = null,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(14.dp)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(stringResource(R.string.action_watch_trailer))
                     }
 
@@ -466,11 +480,11 @@ private fun HeroMovieBanner(
                             .testTag("hero_watchlist_${movie.id}")
                     ) {
                         Icon(
-                            imageVector = if (isSaved) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+                            imageVector = if (isSaved) FontAwesomeIcons.Solid.Bookmark else FontAwesomeIcons.Regular.Bookmark,
                             contentDescription = null,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(15.dp)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(7.dp))
                         Text(
                             if (isSaved) stringResource(R.string.action_in_watchlist)
                             else stringResource(R.string.action_add_watchlist)
