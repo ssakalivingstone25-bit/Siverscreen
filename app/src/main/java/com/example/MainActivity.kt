@@ -19,11 +19,14 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -42,7 +45,6 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.auth.attemptAutoSignIn
-import com.example.auth.authStateFlow
 import com.example.auth.signOut
 import com.example.data.repository.MovieRepository
 import com.example.data.repository.PublishedMovieRepository
@@ -113,14 +115,22 @@ class MainActivity : ComponentActivity() {
 fun SilverScreenRoot(auth: FirebaseAuth = Firebase.auth) {
     val context = LocalContext.current
     val credentialManager = remember(context) { CredentialManager.create(context) }
-    val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
+    var currentUser by remember { mutableStateOf(auth.currentUser) }
+
+    DisposableEffect(auth) {
+        val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+            currentUser = firebaseAuth.currentUser
+        }
+        auth.addAuthStateListener(listener)
+        onDispose { auth.removeAuthStateListener(listener) }
+    }
 
     LaunchedEffect(Unit) {
         if (auth.currentUser == null) {
             attemptAutoSignIn(
                 context = context,
                 credentialManager = credentialManager,
-                onAuthSuccess = {},
+                onAuthSuccess = { currentUser = auth.currentUser },
                 onUnauthenticated = {},
                 scope = this
             )
@@ -129,7 +139,7 @@ fun SilverScreenRoot(auth: FirebaseAuth = Firebase.auth) {
 
     val user = currentUser
     if (user == null) {
-        AuthScreen(onAuthSuccess = {})
+        AuthScreen(onAuthSuccess = { currentUser = auth.currentUser })
     } else {
         key(user.uid) {
             SilverScreenAppShell(user = user, credentialManager = credentialManager)
