@@ -64,6 +64,30 @@ jobs:
           fi
           keytool -list -keystore debug.keystore -storepass android >/dev/null
 
+      - name: Configure Firebase google-services.json
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ ! -f app/google-services.json ] && [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            TRIMMED=$(printf '%s' "$GOOGLE_SERVICES_JSON" | sed 's/^[[:space:]]*//')
+            case "$TRIMMED" in
+              \{*)
+                printf '%s\n' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+                ;;
+              *)
+                printf '%s' "$GOOGLE_SERVICES_JSON" | tr -d '\r\n ' | base64 -d > app/google-services.json
+                ;;
+            esac
+            python3 -m json.tool app/google-services.json >/dev/null
+            echo "Configured app/google-services.json from GOOGLE_SERVICES_JSON secret."
+          fi
+
+          if [ ! -f app/google-services.json ]; then
+            echo "ERROR: app/google-services.json is missing from the GitHub repository (AI Studio Export to GitHub omits it)."
+            echo "Add a GitHub Actions repository secret named GOOGLE_SERVICES_JSON containing the contents of app/google-services.json."
+            exit 1
+          fi
+
       - name: Configure TMDB_API_KEY secret
         env:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
