@@ -102,6 +102,7 @@ private object DetailRoutes {
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.google.android.gms.ads.MobileAds.initialize(this) {}
         enableEdgeToEdge()
         setContent {
             SilverScreenTheme {
