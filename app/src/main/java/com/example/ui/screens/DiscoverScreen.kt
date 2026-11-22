@@ -52,9 +52,11 @@ import coil.compose.SubcomposeAsyncImage
 import com.example.R
 import com.example.domain.RankedMovie
 import com.example.model.MovieSummary
+import com.example.model.PublishedMovie
 import com.example.model.UiState
 import com.example.model.VjProfile
 import com.example.ui.components.MoviePosterCard
+import com.example.ui.components.PosterFallback
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.ShimmerBox
 import com.example.ui.components.TmdbErrorOrMissingKeyCard
@@ -66,15 +68,22 @@ import compose.icons.fontawesomeicons.Regular
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.regular.Bookmark
 import compose.icons.fontawesomeicons.solid.Bookmark
+import compose.icons.fontawesomeicons.solid.BroadcastTower
 import compose.icons.fontawesomeicons.solid.Dna
+import compose.icons.fontawesomeicons.solid.MicrophoneAlt
 import compose.icons.fontawesomeicons.solid.Play
 import compose.icons.fontawesomeicons.solid.Star
+import compose.icons.fontawesomeicons.solid.SyncAlt
+import compose.icons.fontawesomeicons.solid.Video
 import java.util.Locale
 
 @Composable
 fun DiscoverScreen(
     uiState: UiState<DiscoverUiModel>,
     onMovieClick: (Int) -> Unit,
+    onOpenPublishedDetail: (Int, String) -> Unit,
+    onWatchPublishedMovie: (PublishedMovie) -> Unit,
+    onOpenCuratorStudio: () -> Unit,
     onToggleWatchlist: (MovieSummary, Boolean) -> Unit,
     onSelectQuickGenre: (Int?) -> Unit,
     onOpenVjProfile: (String) -> Unit,
@@ -99,6 +108,43 @@ fun DiscoverScreen(
                 contentPadding = PaddingValues(bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(24.dp)
             ) {
+                // 0. Curator Studio Card (only visible to owner/admin curators)
+                if (data.isCuratorAdmin) {
+                    item(key = "curator_studio_card") {
+                        CuratorStudioBannerCard(
+                            publishedCount = data.publishedMovies.size,
+                            onOpenStudio = onOpenCuratorStudio,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)
+                        )
+                    }
+                }
+
+                // 0b. Live Streaming Now Shelf (Real Watchable Movies)
+                if (data.publishedMovies.isNotEmpty()) {
+                    item(key = "streaming_now_shelf") {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            SectionHeader(
+                                title = "Streaming Now",
+                                subtitle = "Full-length features ready to watch in-app"
+                            )
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                items(data.publishedMovies, key = { it.id }) { movie ->
+                                    PublishedMovieWatchCard(
+                                        movie = movie,
+                                        onWatchNow = { onWatchPublishedMovie(movie) },
+                                        onOpenDetails = {
+                                            onOpenPublishedDetail(movie.stableNumericId, movie.id)
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // 1. Hero Featured Carousel
                 if (data.heroMovies.isNotEmpty()) {
                     item(key = "hero_pager") {
@@ -308,6 +354,278 @@ fun DiscoverScreen(
                             onToggleWatchlist = onToggleWatchlist
                         )
                     }
+                }
+
+                if (data.tmdbErrorMessage != null) {
+                    item(key = "tmdb_notice_banner") {
+                        Card(
+                            shape = MaterialTheme.shapes.medium,
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant
+                            ),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(14.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = if (data.isTmdbMissingKey) "Catalog Notice" else "Catalog Offline",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Text(
+                                        text = data.tmdbErrorMessage,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = onRetry,
+                                    modifier = Modifier.height(48.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = FontAwesomeIcons.Solid.SyncAlt,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Retry")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CuratorStudioBannerCard(
+    publishedCount: Int,
+    onOpenStudio: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("discover_curator_studio_card")
+            .clickable { onOpenStudio() }
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                modifier = Modifier.size(44.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = FontAwesomeIcons.Solid.Video,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Curator Studio",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = if (publishedCount == 0) {
+                        "Publish your first full movie stream for users"
+                    } else {
+                        "$publishedCount live ${if (publishedCount == 1) "film" else "films"} • Tap to manage"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Button(
+                onClick = onOpenStudio,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ),
+                contentPadding = PaddingValues(horizontal = 14.dp),
+                modifier = Modifier.height(48.dp)
+            ) {
+                Text("Studio")
+            }
+        }
+    }
+}
+
+@Composable
+private fun PublishedMovieWatchCard(
+    movie: PublishedMovie,
+    onWatchNow: () -> Unit,
+    onOpenDetails: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .width(268.dp)
+            .testTag("streaming_now_card_${movie.id}")
+            .clickable { onOpenDetails() },
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
+    ) {
+        Column {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(148.dp)
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+            ) {
+                val imageUrl = movie.effectiveBackdropUrl
+                if (!imageUrl.isNullOrBlank()) {
+                    SubcomposeAsyncImage(
+                        model = imageUrl,
+                        contentDescription = movie.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                        loading = { ShimmerBox(Modifier.fillMaxSize()) },
+                        error = { PosterFallback(movie.title) }
+                    )
+                } else {
+                    PosterFallback(movie.title)
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    MaterialTheme.colorScheme.background.copy(alpha = 0.72f)
+                                )
+                            )
+                        )
+                )
+
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.background.copy(alpha = 0.88f),
+                    border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.7f)),
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Icon(
+                            imageVector = FontAwesomeIcons.Solid.BroadcastTower,
+                            contentDescription = null,
+                            tint = EmeraldMatch,
+                            modifier = Modifier.size(11.dp)
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = "Watch Now",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = EmeraldMatch,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                if (movie.vjName.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f),
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Icon(
+                                imageVector = FontAwesomeIcons.Solid.MicrophoneAlt,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(11.dp)
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = movie.vjName,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = movie.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                val meta = listOfNotNull(
+                    movie.releaseYear.takeIf { it.isNotBlank() },
+                    movie.runtimeMinutes.takeIf { it > 0L }?.let { "${it}m" }
+                ).joinToString(" • ")
+
+                if (meta.isNotBlank()) {
+                    Text(
+                        text = meta,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                Button(
+                    onClick = onWatchNow,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("watch_published_movie_${movie.id}")
+                ) {
+                    Icon(
+                        imageVector = FontAwesomeIcons.Solid.Play,
+                        contentDescription = null,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.action_watch_movie))
                 }
             }
         }

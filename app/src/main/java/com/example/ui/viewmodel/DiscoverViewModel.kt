@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.repository.DiscoverBundle
 import com.example.data.repository.MovieRepository
+import com.example.data.repository.PublishedMovieRepository
 import com.example.data.repository.VjRepository
 import com.example.data.repository.WatchlistRepository
 import com.example.domain.RankedMovie
@@ -13,6 +14,7 @@ import com.example.model.FollowedVj
 import com.example.model.GenreItem
 import com.example.model.MoodPreset
 import com.example.model.MovieSummary
+import com.example.model.PublishedMovie
 import com.example.model.TasteProfile
 import com.example.model.UiState
 import com.example.model.VjProfile
@@ -32,6 +34,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 data class DiscoverUiModel(
+    val publishedMovies: List<PublishedMovie>,
+    val isCuratorAdmin: Boolean,
     val heroMovies: List<RankedMovie>,
     val tasteDnaForYou: List<RankedMovie>,
     val featuredVjs: List<VjProfile>,
@@ -46,14 +50,18 @@ data class DiscoverUiModel(
     val comedyAnimationMovies: List<RankedMovie>,
     val topRatedMovies: List<RankedMovie>,
     val savedMovieIds: Set<Int>,
-    val followedVjIds: Set<String>
+    val followedVjIds: Set<String>,
+    val tmdbErrorMessage: String? = null,
+    val isTmdbMissingKey: Boolean = false
 )
 
 class DiscoverViewModel(
     private val movieRepository: MovieRepository,
     private val watchlistRepository: WatchlistRepository,
+    private val publishedMovieRepository: PublishedMovieRepository,
     private val vjRepository: VjRepository,
-    private val currentUserId: String
+    private val currentUserId: String,
+    private val currentUserEmail: String?
 ) : ViewModel() {
 
     private val tmdbBundleState = MutableStateFlow<UiState<DiscoverBundle>>(UiState.Loading)
@@ -93,6 +101,26 @@ class DiscoverViewModel(
             emit(null)
         }
 
+    private val publishedMoviesSafeFlow = publishedMovieRepository.observeLiveMovies()
+        .catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+            Log.w(TAG, "PublishedMovies stream fallback in Discover", firestoreError ?: error)
+            emit(emptyList())
+        }
+
+    private val curatorAccessSafeFlow = publishedMovieRepository
+        .observeCuratorAccess(currentUserId, currentUserEmail)
+        .catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+            emit(false)
+        }
+
     private data class UserContext(
         val watchlist: List<WatchlistMovie>,
         val followedVjs: List<FollowedVj>,
@@ -113,19 +141,76 @@ class DiscoverViewModel(
 
     val uiState: StateFlow<UiState<DiscoverUiModel>> = combine(
         tmdbBundleState,
-        userContextFlow
-    ) { bundleState, userCtx ->
+        userContextFlow,
+        publishedMoviesSafeFlow,
+        curatorAccessSafeFlow
+    ) { bundleState, userCtx, livePublished, isCurator ->
+        val mood = userCtx.tasteProfile?.moodPreset ?: MoodPreset.ALL
+        val followedIds = userCtx.followedVjs.map { it.vjId }.toSet()
+        val savedIds = userCtx.watchlist.map { it.movieId.toInt() }.toSet()
+
         when (bundleState) {
-            is UiState.Loading -> UiState.Loading
-            is UiState.Error -> bundleState
+            is UiState.Loading -> {
+                if (livePublished.isNotEmpty()) {
+                    UiState.Success(
+                        DiscoverUiModel(
+                            publishedMovies = livePublished,
+                            isCuratorAdmin = isCurator,
+                            heroMovies = emptyList(),
+                            tasteDnaForYou = emptyList(),
+                            featuredVjs = vjRepository.getAllVjs(),
+                            genres = emptyList(),
+                            genreNameLookup = emptyMap(),
+                            selectedMood = mood,
+                            selectedQuickGenreId = userCtx.quickGenreId,
+                            quickGenreMovies = emptyList(),
+                            actionMovies = emptyList(),
+                            sciFiMovies = emptyList(),
+                            dramaMovies = emptyList(),
+                            comedyAnimationMovies = emptyList(),
+                            topRatedMovies = emptyList(),
+                            savedMovieIds = savedIds,
+                            followedVjIds = followedIds
+                        )
+                    )
+                } else {
+                    UiState.Loading
+                }
+            }
+            is UiState.Error -> {
+                if (livePublished.isNotEmpty() || isCurator) {
+                    UiState.Success(
+                        DiscoverUiModel(
+                            publishedMovies = livePublished,
+                            isCuratorAdmin = isCurator,
+                            heroMovies = emptyList(),
+                            tasteDnaForYou = emptyList(),
+                            featuredVjs = vjRepository.getAllVjs(),
+                            genres = emptyList(),
+                            genreNameLookup = emptyMap(),
+                            selectedMood = mood,
+                            selectedQuickGenreId = userCtx.quickGenreId,
+                            quickGenreMovies = emptyList(),
+                            actionMovies = emptyList(),
+                            sciFiMovies = emptyList(),
+                            dramaMovies = emptyList(),
+                            comedyAnimationMovies = emptyList(),
+                            topRatedMovies = emptyList(),
+                            savedMovieIds = savedIds,
+                            followedVjIds = followedIds,
+                            tmdbErrorMessage = bundleState.message,
+                            isTmdbMissingKey = bundleState.isMissingApiKey
+                        )
+                    )
+                } else {
+                    bundleState
+                }
+            }
             is UiState.Success -> {
                 val bundle = bundleState.data
                 val genreLookup = bundle.genres.associate { it.id to it.name }
-                val mood = userCtx.tasteProfile?.moodPreset ?: MoodPreset.ALL
                 val prefGenres = userCtx.tasteProfile?.preferredGenreIds?.map { it.toInt() }?.toSet().orEmpty()
-                val followedIds = userCtx.followedVjs.map { it.vjId }.toSet()
                 val vjPicks = vjRepository.getAllPicksByMovieId()
-                val savedIds = userCtx.watchlist.map { it.movieId.toInt() }.toSet()
 
                 fun rank(list: List<MovieSummary>, excludeSaved: Boolean = false): List<RankedMovie> =
                     TasteDnaEngine.rankMovies(
@@ -144,6 +229,8 @@ class DiscoverViewModel(
 
                 UiState.Success(
                     DiscoverUiModel(
+                        publishedMovies = livePublished,
+                        isCuratorAdmin = isCurator,
                         heroMovies = rank(bundle.trending.take(6)),
                         tasteDnaForYou = rankedForYou.take(15),
                         featuredVjs = vjRepository.getAllVjs(),

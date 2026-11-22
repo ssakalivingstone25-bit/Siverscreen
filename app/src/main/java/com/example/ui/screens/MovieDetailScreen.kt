@@ -61,6 +61,7 @@ import com.example.domain.TasteDnaMatch
 import com.example.model.CastMember
 import com.example.model.MovieDetail
 import com.example.model.MovieSummary
+import com.example.model.PublishedMovie
 import com.example.model.UiState
 import com.example.model.WatchlistStatus
 import com.example.ui.components.MoviePosterCard
@@ -85,6 +86,7 @@ import compose.icons.fontawesomeicons.solid.CheckCircle
 import compose.icons.fontawesomeicons.solid.Clock
 import compose.icons.fontawesomeicons.solid.Dna
 import compose.icons.fontawesomeicons.solid.MicrophoneAlt
+import compose.icons.fontawesomeicons.solid.Play
 import compose.icons.fontawesomeicons.solid.Star
 import compose.icons.fontawesomeicons.solid.User
 import java.util.Locale
@@ -94,6 +96,7 @@ import java.util.Locale
 fun MovieDetailScreen(
     uiState: UiState<MovieDetailUiModel>,
     onBack: () -> Unit,
+    onWatchMovie: (PublishedMovie) -> Unit,
     onMovieClick: (Int) -> Unit,
     onToggleWatchlist: (MovieDetail, Boolean) -> Unit,
     onToggleSimilarWatchlist: (MovieSummary, Boolean) -> Unit,
@@ -357,39 +360,99 @@ fun MovieDetailScreen(
                         modifier = Modifier.padding(horizontal = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Button(
-                            onClick = {
-                                openYoutubeTrailer(
-                                    context = context,
-                                    trailer = detail.primaryTrailer,
-                                    movieTitle = detail.title,
-                                    onFeedback = onShowMessage
+                        val streamable = data.publishedMovie
+                        if (streamable != null) {
+                            Button(
+                                onClick = { onWatchMovie(streamable) },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                ),
+                                shape = MaterialTheme.shapes.medium,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(52.dp)
+                                    .testTag("detail_watch_movie")
+                            ) {
+                                Icon(
+                                    imageVector = FontAwesomeIcons.Solid.Play,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
                                 )
-                            },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary
-                            ),
-                            shape = MaterialTheme.shapes.medium,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(52.dp)
-                                .testTag("detail_watch_trailer")
-                        ) {
-                            Icon(
-                                imageVector = FontAwesomeIcons.Brands.Youtube,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(9.dp))
-                            Text(
-                                text = if (detail.primaryTrailer != null) {
-                                    "Watch Official YouTube Trailer"
-                                } else {
-                                    "Search Trailer on YouTube"
+                                Spacer(modifier = Modifier.width(9.dp))
+                                Text(
+                                    text = stringResource(R.string.action_watch_movie),
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            }
+
+                            OutlinedButton(
+                                onClick = {
+                                    openYoutubeTrailer(
+                                        context = context,
+                                        trailer = detail.primaryTrailer,
+                                        movieTitle = detail.title,
+                                        onFeedback = onShowMessage
+                                    )
                                 },
-                                style = MaterialTheme.typography.labelLarge
-                            )
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                shape = MaterialTheme.shapes.medium,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("detail_watch_trailer")
+                            ) {
+                                Icon(
+                                    imageVector = FontAwesomeIcons.Brands.Youtube,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = if (detail.primaryTrailer != null) {
+                                        "Watch Official YouTube Trailer"
+                                    } else {
+                                        "Search Trailer on YouTube"
+                                    },
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        } else {
+                            Button(
+                                onClick = {
+                                    openYoutubeTrailer(
+                                        context = context,
+                                        trailer = detail.primaryTrailer,
+                                        movieTitle = detail.title,
+                                        onFeedback = onShowMessage
+                                    )
+                                },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                ),
+                                shape = MaterialTheme.shapes.medium,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(52.dp)
+                                    .testTag("detail_watch_trailer")
+                            ) {
+                                Icon(
+                                    imageVector = FontAwesomeIcons.Brands.Youtube,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(9.dp))
+                                Text(
+                                    text = if (detail.primaryTrailer != null) {
+                                        "Watch Official YouTube Trailer"
+                                    } else {
+                                        "Search Trailer on YouTube"
+                                    },
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            }
                         }
 
                         Row(
@@ -487,7 +550,7 @@ fun MovieDetailScreen(
                     }
                 }
 
-                // VJ Commentary Spotlight if curated
+                // VJ Commentary Spotlight if curated or published with curator note
                 if (data.vjPick != null && data.vjProfile != null) {
                     item(key = "detail_vj_note") {
                         Card(
@@ -531,6 +594,49 @@ fun MovieDetailScreen(
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
                                         text = "\"${data.vjPick.commentaryNote}\"",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontStyle = FontStyle.Italic,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else if (data.publishedMovie != null &&
+                    (data.publishedMovie.vjName.isNotBlank() || data.publishedMovie.vjNote.isNotBlank())
+                ) {
+                    item(key = "detail_published_vj_note") {
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
+                            shape = MaterialTheme.shapes.medium,
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                            ),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = FontAwesomeIcons.Solid.MicrophoneAlt,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = data.publishedMovie.vjName.ifBlank { "Curator Note" },
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                if (data.publishedMovie.vjNote.isNotBlank()) {
+                                    Text(
+                                        text = "\"${data.publishedMovie.vjNote}\"",
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontStyle = FontStyle.Italic,
                                         color = MaterialTheme.colorScheme.onSurface

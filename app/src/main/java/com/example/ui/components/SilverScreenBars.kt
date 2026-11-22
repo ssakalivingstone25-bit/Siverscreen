@@ -66,6 +66,7 @@ import compose.icons.fontawesomeicons.solid.Microphone
 import compose.icons.fontawesomeicons.solid.MicrophoneAlt
 import compose.icons.fontawesomeicons.solid.Search
 import compose.icons.fontawesomeicons.solid.SignOutAlt
+import compose.icons.fontawesomeicons.solid.Video
 
 enum class TopDestination(
     val route: String,
@@ -111,6 +112,8 @@ fun SilverScreenTopBar(
     userEmail: String?,
     userPhotoUrl: String?,
     activeMood: MoodPreset,
+    isCuratorAdmin: Boolean = false,
+    onOpenStudioClick: () -> Unit = {},
     onMoodSelected: (MoodPreset) -> Unit,
     onSignOutClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -292,6 +295,29 @@ fun SilverScreenTopBar(
                             }
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        if (isCuratorAdmin) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = stringResource(R.string.action_studio_publish),
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = FontAwesomeIcons.Solid.Video,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                onClick = {
+                                    showProfileMenu = false
+                                    onOpenStudioClick()
+                                }
+                            )
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        }
                         DropdownMenuItem(
                             text = {
                                 Text(

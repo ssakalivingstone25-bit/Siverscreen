@@ -14,6 +14,19 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    function isBootstrappedOwner() {
+      return isSignedIn() &&
+             'email_verified' in request.auth.token &&
+             request.auth.token.email_verified == true &&
+             'email' in request.auth.token &&
+             request.auth.token.email == 'ssakalivingstone25@gmail.com';
+    }
+
+    function isCuratorAdmin() {
+      return isBootstrappedOwner() ||
+             (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
@@ -60,6 +73,74 @@ service cloud.firestore {
              (data.preferredGenreIds.size() == 0 || data.preferredGenreIds[0] is int) &&
              data.createdAt is timestamp && data.createdAt <= request.time &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPublishedMovie(data) {
+      return data.publisherId is string && data.publisherId.size() >= 1 && data.publisherId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+             data.overview is string && data.overview.size() <= 2000 &&
+             data.streamUrl is string && data.streamUrl.size() >= 10 && data.streamUrl.size() <= 1000 &&
+             data.streamUrl.matches('^https://.*') &&
+             data.posterUrl is string && data.posterUrl.size() <= 1000 &&
+             (data.posterUrl == '' || data.posterUrl.matches('^https://.*')) &&
+             data.backdropUrl is string && data.backdropUrl.size() <= 1000 &&
+             (data.backdropUrl == '' || data.backdropUrl.matches('^https://.*')) &&
+             data.releaseYear is string && data.releaseYear.size() <= 10 &&
+             data.runtimeMinutes is int && data.runtimeMinutes >= 0 && data.runtimeMinutes <= 600 &&
+             data.genreIds is list && data.genreIds.size() <= 10 &&
+             (data.genreIds.size() == 0 || data.genreIds[0] is int) &&
+             data.vjName is string && data.vjName.size() <= 80 &&
+             data.vjNote is string && data.vjNote.size() <= 600 &&
+             data.tmdbId is int && data.tmdbId >= 0 &&
+             data.isPublished is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && request.auth.uid == adminId && isValidId(adminId);
+      allow list, create, update, delete: if false;
+    }
+
+    match /publishedMovies/{movieId} {
+      allow get: if isSignedIn() && isValidId(movieId) && (
+        existing().isPublished == true ||
+        existing().publisherId == request.auth.uid ||
+        isCuratorAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().isPublished == true ||
+        existing().publisherId == request.auth.uid ||
+        isBootstrappedOwner()
+      );
+
+      allow create: if isCuratorAdmin() &&
+                       isValidId(movieId) &&
+                       incoming().publisherId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'publisherId', 'title', 'overview', 'streamUrl', 'posterUrl',
+                         'backdropUrl', 'releaseYear', 'runtimeMinutes', 'genreIds',
+                         'vjName', 'vjNote', 'tmdbId', 'isPublished', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'publisherId', 'title', 'overview', 'streamUrl', 'posterUrl',
+                         'backdropUrl', 'releaseYear', 'runtimeMinutes', 'genreIds',
+                         'vjName', 'vjNote', 'tmdbId', 'isPublished', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidPublishedMovie(incoming());
+
+      allow update: if isCuratorAdmin() &&
+                       isValidId(movieId) &&
+                       isValidPublishedMovie(incoming()) &&
+                       incoming().publisherId == existing().publisherId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'title', 'overview', 'streamUrl', 'posterUrl', 'backdropUrl',
+                         'releaseYear', 'runtimeMinutes', 'genreIds', 'vjName',
+                         'vjNote', 'tmdbId', 'isPublished', 'updatedAt'
+                       ]);
+
+      allow delete: if isCuratorAdmin() && isValidId(movieId);
     }
 
     match /users/{userId}/watchlist/{movieId} {

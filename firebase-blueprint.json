@@ -140,6 +140,104 @@
         }
       },
       "required": ["userId", "selectedMood", "preferredGenreIds", "createdAt", "updatedAt"]
+    },
+    "PublishedMovie": {
+      "title": "PublishedMovie",
+      "description": "A curator-published watchable movie with an HTTPS video stream URL (MP4/HLS) for users to watch in-app.",
+      "type": "object",
+      "properties": {
+        "publisherId": {
+          "type": "string",
+          "description": "Curator admin UID who published the film."
+        },
+        "title": {
+          "type": "string",
+          "description": "Movie display title."
+        },
+        "overview": {
+          "type": "string",
+          "description": "Movie synopsis."
+        },
+        "streamUrl": {
+          "type": "string",
+          "description": "Direct HTTPS video stream URL (MP4 or HLS .m3u8)."
+        },
+        "posterUrl": {
+          "type": "string",
+          "description": "HTTPS poster image URL or empty string."
+        },
+        "backdropUrl": {
+          "type": "string",
+          "description": "HTTPS backdrop image URL or empty string."
+        },
+        "releaseYear": {
+          "type": "string",
+          "description": "Four-digit release year or empty string."
+        },
+        "runtimeMinutes": {
+          "type": "integer",
+          "description": "Duration in minutes (0..600)."
+        },
+        "genreIds": {
+          "type": "array",
+          "description": "Bounded list of up to 10 TMDb genre IDs."
+        },
+        "vjName": {
+          "type": "string",
+          "description": "Optional VJ narrator or curator credit."
+        },
+        "vjNote": {
+          "type": "string",
+          "description": "Optional curator or VJ commentary note."
+        },
+        "tmdbId": {
+          "type": "integer",
+          "description": "Linked TMDb movie ID or 0 for standalone releases."
+        },
+        "isPublished": {
+          "type": "boolean",
+          "description": "Whether the film is live for signed-in users to watch."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when published (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "publisherId",
+        "title",
+        "overview",
+        "streamUrl",
+        "posterUrl",
+        "backdropUrl",
+        "releaseYear",
+        "runtimeMinutes",
+        "genreIds",
+        "vjName",
+        "vjNote",
+        "tmdbId",
+        "isPublished",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Server/console-provisioned curator admin record.",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "description": "Curator admin role."
+        }
+      },
+      "required": ["role"]
     }
   },
   "firestore": {
@@ -154,6 +252,14 @@
     "/users/{userId}/preferences/{prefId}": {
       "schema": { "$ref": "#/entities/TasteProfile" },
       "description": "User Taste DNA mood and genre preferences."
+    },
+    "/publishedMovies/{movieId}": {
+      "schema": { "$ref": "#/entities/PublishedMovie" },
+      "description": "Curator-published streaming movies watchable by authenticated SilverScreen users."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Curator admin registry checked by client UI and security rules."
     }
   }
 }

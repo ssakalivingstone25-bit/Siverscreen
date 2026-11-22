@@ -40,7 +40,10 @@ data class WatchlistMovie(
         get() = WatchlistStatus.fromWire(status)
 
     val posterUrl: String?
-        get() = posterPath.takeIf { it.isNotBlank() }?.let { "https://image.tmdb.org/t/p/w500$it" }
+        get() = posterPath.takeIf { it.isNotBlank() }?.let { path ->
+            if (path.startsWith("http://") || path.startsWith("https://")) path
+            else "https://image.tmdb.org/t/p/w500$path"
+        }
 
     fun toSummary(): MovieSummary = MovieSummary(
         id = movieId.toInt(),
@@ -109,3 +112,131 @@ data class TasteProfile(
     val moodPreset: MoodPreset
         get() = MoodPreset.fromRaw(selectedMood)
 }
+
+@Keep
+@IgnoreExtraProperties
+data class PublishedMovie(
+    @DocumentId val id: String = "",
+    val publisherId: String = "",
+    val title: String = "",
+    val overview: String = "",
+    val streamUrl: String = "",
+    val posterUrl: String = "",
+    val backdropUrl: String = "",
+    val releaseYear: String = "",
+    val runtimeMinutes: Long = 0L,
+    val genreIds: List<Long> = emptyList(),
+    val vjName: String = "",
+    val vjNote: String = "",
+    val tmdbId: Long = 0L,
+    val isPublished: Boolean = true,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    val stableNumericId: Int
+        get() = if (tmdbId > 0L) {
+            tmdbId.toInt()
+        } else {
+            (id.hashCode() and 0x3FFFFFFF).coerceAtLeast(10_000_000)
+        }
+
+    val effectiveBackdropUrl: String?
+        get() = backdropUrl.takeIf { it.isNotBlank() } ?: posterUrl.takeIf { it.isNotBlank() }
+
+    fun toSummary(): MovieSummary = MovieSummary(
+        id = stableNumericId,
+        title = title,
+        overview = overview,
+        posterPath = posterUrl,
+        backdropPath = backdropUrl.ifBlank { posterUrl },
+        releaseDate = releaseYear,
+        voteAverage = 8.5,
+        voteCount = 120,
+        popularity = 100.0,
+        genreIds = genreIds.map { it.toInt() }
+    )
+
+    fun toMovieDetail(genreNameLookup: Map<Int, String> = emptyMap()): MovieDetail = MovieDetail(
+        id = stableNumericId,
+        title = title,
+        tagline = if (vjName.isNotBlank()) "Presented by $vjName" else "SilverScreen Feature",
+        overview = overview,
+        posterPath = posterUrl,
+        backdropPath = backdropUrl.ifBlank { posterUrl },
+        releaseDate = releaseYear,
+        runtimeMinutes = runtimeMinutes.toInt(),
+        voteAverage = 8.5,
+        voteCount = 120,
+        genres = genreIds.mapNotNull { gid ->
+            val intId = gid.toInt()
+            genreNameLookup[intId]?.let { GenreItem(id = intId, name = it) }
+        },
+        cast = emptyList(),
+        trailers = emptyList(),
+        similarMovies = emptyList()
+    )
+
+    companion object {
+        fun createPayload(
+            publisherId: String,
+            title: String,
+            overview: String,
+            streamUrl: String,
+            posterUrl: String,
+            backdropUrl: String,
+            releaseYear: String,
+            runtimeMinutes: Int,
+            genreIds: List<Int>,
+            vjName: String,
+            vjNote: String,
+            tmdbId: Int,
+            isPublished: Boolean
+        ): Map<String, Any> = mapOf(
+            "publisherId" to publisherId,
+            "title" to title.trim().take(200).ifBlank { "Untitled Film" },
+            "overview" to overview.trim().take(2000),
+            "streamUrl" to streamUrl.trim().take(1000),
+            "posterUrl" to posterUrl.trim().take(1000),
+            "backdropUrl" to backdropUrl.trim().take(1000),
+            "releaseYear" to releaseYear.trim().take(10),
+            "runtimeMinutes" to runtimeMinutes.coerceIn(0, 600).toLong(),
+            "genreIds" to genreIds.take(10).map { it.toLong() },
+            "vjName" to vjName.trim().take(80),
+            "vjNote" to vjNote.trim().take(600),
+            "tmdbId" to tmdbId.coerceAtLeast(0).toLong(),
+            "isPublished" to isPublished,
+            "createdAt" to FieldValue.serverTimestamp(),
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+
+        fun updatePayload(
+            title: String,
+            overview: String,
+            streamUrl: String,
+            posterUrl: String,
+            backdropUrl: String,
+            releaseYear: String,
+            runtimeMinutes: Int,
+            genreIds: List<Int>,
+            vjName: String,
+            vjNote: String,
+            tmdbId: Int,
+            isPublished: Boolean
+        ): Map<String, Any> = mapOf(
+            "title" to title.trim().take(200).ifBlank { "Untitled Film" },
+            "overview" to overview.trim().take(2000),
+            "streamUrl" to streamUrl.trim().take(1000),
+            "posterUrl" to posterUrl.trim().take(1000),
+            "backdropUrl" to backdropUrl.trim().take(1000),
+            "releaseYear" to releaseYear.trim().take(10),
+            "runtimeMinutes" to runtimeMinutes.coerceIn(0, 600).toLong(),
+            "genreIds" to genreIds.take(10).map { it.toLong() },
+            "vjName" to vjName.trim().take(80),
+            "vjNote" to vjNote.trim().take(600),
+            "tmdbId" to tmdbId.coerceAtLeast(0).toLong(),
+            "isPublished" to isPublished,
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+    }
+}
+

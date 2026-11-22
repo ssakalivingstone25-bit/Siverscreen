@@ -238,3 +238,97 @@ test("Authenticated owner: followedVjs & taste_profile CRUD and validation bound
     })
   );
 });
+
+test("PublishedMovies: curator admin can publish/update/delete; regular & spoofed users blocked from writes and drafts", async () => {
+  const OWNER_UID = "owner_curator";
+  const ownerDb = testEnv
+    .authenticatedContext(OWNER_UID, {
+      email: "ssakalivingstone25@gmail.com",
+      email_verified: true,
+    })
+    .firestore(DATABASE_ID);
+
+  const spoofedDb = testEnv
+    .authenticatedContext("spoof_uid", {
+      email: "ssakalivingstone25@gmail.com",
+      email_verified: false,
+    })
+    .firestore(DATABASE_ID);
+
+  const aliceDb = dbFor(ALICE_UID);
+  const ts = new Date(Date.now() - 10000);
+
+  const validMovie = {
+    publisherId: OWNER_UID,
+    title: "Neon Horizon",
+    overview: "A late-night cyberpunk feature film.",
+    streamUrl: "https://cdn.example.com/films/neon-horizon.m3u8",
+    posterUrl: "https://image.tmdb.org/t/p/w500/poster.jpg",
+    backdropUrl: "https://image.tmdb.org/t/p/w780/backdrop.jpg",
+    releaseYear: "2026",
+    runtimeMinutes: 112,
+    genreIds: [878, 53],
+    vjName: "VJ Nova",
+    vjNote: "Watch with headphones for the synth score.",
+    tmdbId: 0,
+    isPublished: true,
+    createdAt: ts,
+    updatedAt: ts,
+  };
+
+  // Spoofed unverified email cannot create
+  await assertFails(
+    spoofedDb.collection("publishedMovies").doc("neon_1").set({ ...validMovie, publisherId: "spoof_uid" })
+  );
+
+  // Regular user cannot create
+  await assertFails(
+    aliceDb.collection("publishedMovies").doc("neon_1").set({ ...validMovie, publisherId: ALICE_UID })
+  );
+
+  // Non-HTTPS streamUrl rejected even for owner
+  await assertFails(
+    ownerDb.collection("publishedMovies").doc("neon_bad").set({
+      ...validMovie,
+      streamUrl: "http://insecure.example.com/movie.mp4",
+    })
+  );
+
+  // Owner creates live published movie and a hidden draft
+  await assertSucceeds(ownerDb.collection("publishedMovies").doc("neon_1").set(validMovie));
+  await assertSucceeds(
+    ownerDb.collection("publishedMovies").doc("draft_1").set({
+      ...validMovie,
+      title: "Secret Draft",
+      isPublished: false,
+    })
+  );
+
+  // Regular signed-in user CAN query published movies with whereEqualTo("isPublished", true)
+  await assertSucceeds(
+    aliceDb.collection("publishedMovies").where("isPublished", "==", true).get()
+  );
+
+  // Regular signed-in user CANNOT run unfiltered list (would expose draft_1) or read draft_1 directly
+  await assertFails(aliceDb.collection("publishedMovies").get());
+  await assertFails(aliceDb.collection("publishedMovies").doc("draft_1").get());
+
+  // Regular user cannot update or delete live movie
+  await assertFails(
+    aliceDb.collection("publishedMovies").doc("neon_1").update({
+      title: "Hacked Title",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertFails(aliceDb.collection("publishedMovies").doc("neon_1").delete());
+
+  // Owner updates and deletes cleanly
+  await assertSucceeds(
+    ownerDb.collection("publishedMovies").doc("neon_1").update({
+      title: "Neon Horizon: Director's Cut",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertSucceeds(ownerDb.collection("publishedMovies").doc("draft_1").delete());
+});
+

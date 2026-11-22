@@ -4,10 +4,12 @@
     <string name="nav_search">Search</string>
     <string name="nav_vjs">VJs</string>
     <string name="nav_watchlist">Watchlist</string>
-    <string name="auth_headline">Cinema, Curated by Voices You Trust.</string>
-    <string name="auth_subheadline">Real-time TMDb discovery, iconic VJ narrator spotlights, and your personal Taste DNA watchlist synced everywhere.</string>
-    <string name="auth_sign_in_cta">Sign in with Google</string>
+    <string name="auth_headline">Cinema, Curated for Tonight.</string>
+    <string name="auth_subheadline">Stream featured films, save your watchlist, and pick up right where you left off.</string>
+    <string name="auth_sign_in_cta">Continue with Google</string>
+    <string name="action_watch_movie">Watch Movie</string>
     <string name="action_watch_trailer">Watch Trailer</string>
+    <string name="action_studio_publish">Publish Movie</string>
     <string name="action_add_watchlist">Watchlist</string>
     <string name="action_in_watchlist">In Watchlist</string>
     <string name="action_mark_watched">Mark Watched</string>

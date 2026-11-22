@@ -1,5 +1,6 @@
 package com.example
 
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -43,21 +45,26 @@ import com.example.auth.attemptAutoSignIn
 import com.example.auth.authStateFlow
 import com.example.auth.signOut
 import com.example.data.repository.MovieRepository
+import com.example.data.repository.PublishedMovieRepository
 import com.example.data.repository.VjRepository
 import com.example.data.repository.WatchlistRepository
 import com.example.model.MoodPreset
+import com.example.model.PublishedMovie
 import com.example.model.UiState
 import com.example.ui.components.SilverScreenBottomBar
 import com.example.ui.components.SilverScreenNavRail
 import com.example.ui.components.SilverScreenTopBar
 import com.example.ui.components.TopDestination
 import com.example.ui.screens.AuthScreen
+import com.example.ui.screens.CuratorStudioScreen
 import com.example.ui.screens.DiscoverScreen
 import com.example.ui.screens.MovieDetailScreen
+import com.example.ui.screens.MoviePlayerScreen
 import com.example.ui.screens.SearchFilterScreen
 import com.example.ui.screens.VjHubScreen
 import com.example.ui.screens.WatchlistScreen
 import com.example.ui.theme.SilverScreenTheme
+import com.example.ui.viewmodel.CuratorStudioViewModel
 import com.example.ui.viewmodel.DiscoverViewModel
 import com.example.ui.viewmodel.MovieDetailViewModel
 import com.example.ui.viewmodel.SearchFilterViewModel
@@ -71,8 +78,23 @@ import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.launch
 
 private object DetailRoutes {
-    const val MOVIE_DETAIL = "movie_detail/{movieId}"
-    fun movieDetail(movieId: Int): String = "movie_detail/$movieId"
+    const val MOVIE_DETAIL = "movie_detail/{movieId}?publishedId={publishedId}"
+    const val CURATOR_STUDIO = "studio"
+    const val MOVIE_PLAYER = "movie_player?title={title}&subtitle={subtitle}&streamUrl={streamUrl}"
+
+    fun movieDetail(movieId: Int, publishedDocId: String = ""): String =
+        if (publishedDocId.isBlank()) "movie_detail/$movieId"
+        else "movie_detail/$movieId?publishedId=${Uri.encode(publishedDocId)}"
+
+    fun moviePlayer(movie: PublishedMovie): String {
+        val subtitle = listOfNotNull(
+            movie.vjName.takeIf { it.isNotBlank() }?.let { "Narrated by $it" },
+            movie.releaseYear.takeIf { it.isNotBlank() }
+        ).joinToString(" • ")
+        return "movie_player?title=${Uri.encode(movie.title)}" +
+            "&subtitle=${Uri.encode(subtitle)}" +
+            "&streamUrl=${Uri.encode(movie.streamUrl)}"
+    }
 }
 
 class MainActivity : ComponentActivity() {
@@ -121,6 +143,7 @@ private fun SilverScreenAppShell(
     credentialManager: CredentialManager
 ) {
     val uid = user.uid
+    val userEmail = user.email
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -134,7 +157,14 @@ private fun SilverScreenAppShell(
             initializer {
                 val app = checkNotNull(this[APPLICATION_KEY])
                 val db = FirebaseFirestore.getInstance(app.getString(R.string.firestore_database_id))
-                DiscoverViewModel(movieRepository, WatchlistRepository(db), vjRepository, uid)
+                DiscoverViewModel(
+                    movieRepository = movieRepository,
+                    watchlistRepository = WatchlistRepository(db),
+                    publishedMovieRepository = PublishedMovieRepository(db),
+                    vjRepository = vjRepository,
+                    currentUserId = uid,
+                    currentUserEmail = userEmail
+                )
             }
         }
     )
@@ -186,11 +216,15 @@ private fun SilverScreenAppShell(
     }
 
     val discoverUiState by discoverViewModel.uiState.collectAsStateWithLifecycle()
-    val activeMood = (discoverUiState as? UiState.Success)?.data?.selectedMood ?: MoodPreset.ALL
+    val discoverSuccess = (discoverUiState as? UiState.Success)?.data
+    val activeMood = discoverSuccess?.selectedMood ?: MoodPreset.ALL
+    val isCuratorAdmin = discoverSuccess?.isCuratorAdmin ?: false
 
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
-    val isDetailScreen = currentRoute?.startsWith("movie_detail") == true
+    val isFullBleedScreen = currentRoute?.startsWith("movie_detail") == true ||
+        currentRoute?.startsWith("movie_player") == true ||
+        currentRoute == DetailRoutes.CURATOR_STUDIO
 
     val navigateToTopDestination: (TopDestination) -> Unit = { dest ->
         navController.navigate(dest.route) {
@@ -209,12 +243,16 @@ private fun SilverScreenAppShell(
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             topBar = {
-                if (!isDetailScreen) {
+                if (!isFullBleedScreen) {
                     SilverScreenTopBar(
                         userDisplayName = user.displayName,
                         userEmail = user.email,
                         userPhotoUrl = user.photoUrl?.toString(),
                         activeMood = activeMood,
+                        isCuratorAdmin = isCuratorAdmin,
+                        onOpenStudioClick = {
+                            navController.navigate(DetailRoutes.CURATOR_STUDIO)
+                        },
                         onMoodSelected = { mood -> discoverViewModel.selectMood(mood) },
                         onSignOutClick = {
                             signOut(
@@ -226,7 +264,7 @@ private fun SilverScreenAppShell(
                 }
             },
             bottomBar = {
-                if (!isDetailScreen && !useNavRail) {
+                if (!isFullBleedScreen && !useNavRail) {
                     SilverScreenBottomBar(
                         currentRoute = currentRoute,
                         onNavigate = navigateToTopDestination
@@ -239,13 +277,13 @@ private fun SilverScreenAppShell(
                     .fillMaxSize()
                     .padding(innerPadding)
             ) {
-                if (!isDetailScreen && useNavRail) {
+                if (!isFullBleedScreen && useNavRail) {
                     SilverScreenNavRail(
                         currentRoute = currentRoute,
                         onNavigate = navigateToTopDestination,
                         modifier = Modifier.fillMaxHeight()
                     )
-                    VerticalDivider(color = androidx.compose.material3.MaterialTheme.colorScheme.outlineVariant)
+                    VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
 
                 Box(
@@ -257,12 +295,24 @@ private fun SilverScreenAppShell(
                         startDestination = TopDestination.DISCOVER.route,
                         modifier = Modifier
                             .fillMaxSize()
-                            .widthIn(max = 1140.dp)
+                            .let { mod ->
+                                if (currentRoute?.startsWith("movie_player") == true) mod
+                                else mod.widthIn(max = 1140.dp)
+                            }
                     ) {
                         composable(TopDestination.DISCOVER.route) {
                             DiscoverScreen(
                                 uiState = discoverUiState,
                                 onMovieClick = { id -> navController.navigate(DetailRoutes.movieDetail(id)) },
+                                onOpenPublishedDetail = { numericId, docId ->
+                                    navController.navigate(DetailRoutes.movieDetail(numericId, docId))
+                                },
+                                onWatchPublishedMovie = { movie ->
+                                    navController.navigate(DetailRoutes.moviePlayer(movie))
+                                },
+                                onOpenCuratorStudio = {
+                                    navController.navigate(DetailRoutes.CURATOR_STUDIO)
+                                },
                                 onToggleWatchlist = { movie, saved ->
                                     discoverViewModel.toggleWatchlist(movie, saved)
                                 },
@@ -323,11 +373,18 @@ private fun SilverScreenAppShell(
 
                         composable(
                             route = DetailRoutes.MOVIE_DETAIL,
-                            arguments = listOf(navArgument("movieId") { type = NavType.IntType })
+                            arguments = listOf(
+                                navArgument("movieId") { type = NavType.IntType },
+                                navArgument("publishedId") {
+                                    type = NavType.StringType
+                                    defaultValue = ""
+                                }
+                            )
                         ) { entry ->
                             val movieId = entry.arguments?.getInt("movieId") ?: 0
+                            val publishedId = entry.arguments?.getString("publishedId").orEmpty()
                             val detailViewModel: MovieDetailViewModel = viewModel(
-                                key = "detail_${uid}_$movieId",
+                                key = "detail_${uid}_${movieId}_$publishedId",
                                 factory = viewModelFactory {
                                     initializer {
                                         val app = checkNotNull(this[APPLICATION_KEY])
@@ -336,8 +393,10 @@ private fun SilverScreenAppShell(
                                         )
                                         MovieDetailViewModel(
                                             movieId = movieId,
+                                            publishedDocId = publishedId,
                                             movieRepository = movieRepository,
                                             watchlistRepository = WatchlistRepository(db),
+                                            publishedMovieRepository = PublishedMovieRepository(db),
                                             vjRepository = vjRepository,
                                             currentUserId = uid
                                         )
@@ -351,6 +410,9 @@ private fun SilverScreenAppShell(
                             MovieDetailScreen(
                                 uiState = detailUiState,
                                 onBack = { navController.popBackStack() },
+                                onWatchMovie = { movie ->
+                                    navController.navigate(DetailRoutes.moviePlayer(movie))
+                                },
                                 onMovieClick = { id -> navController.navigate(DetailRoutes.movieDetail(id)) },
                                 onToggleWatchlist = detailViewModel::toggleWatchlist,
                                 onToggleSimilarWatchlist = detailViewModel::toggleSummaryWatchlist,
@@ -360,6 +422,70 @@ private fun SilverScreenAppShell(
                                 onShowMessage = { msg ->
                                     scope.launch { snackbarHostState.showSnackbar(msg) }
                                 }
+                            )
+                        }
+
+                        composable(DetailRoutes.CURATOR_STUDIO) {
+                            val studioViewModel: CuratorStudioViewModel = viewModel(
+                                key = "studio_$uid",
+                                factory = viewModelFactory {
+                                    initializer {
+                                        val app = checkNotNull(this[APPLICATION_KEY])
+                                        val db = FirebaseFirestore.getInstance(
+                                            app.getString(R.string.firestore_database_id)
+                                        )
+                                        CuratorStudioViewModel(
+                                            publishedMovieRepository = PublishedMovieRepository(db),
+                                            movieRepository = movieRepository,
+                                            publisherId = uid
+                                        )
+                                    }
+                                }
+                            )
+                            LaunchedEffect(studioViewModel) {
+                                studioViewModel.events.collect { msg -> snackbarHostState.showSnackbar(msg) }
+                            }
+                            val studioUiState by studioViewModel.uiState.collectAsStateWithLifecycle()
+                            CuratorStudioScreen(
+                                uiState = studioUiState,
+                                onBack = { navController.popBackStack() },
+                                onTmdbQueryChange = studioViewModel::onTmdbQueryChange,
+                                onSearchTmdb = studioViewModel::searchTmdbCatalog,
+                                onClearTmdbSearch = studioViewModel::clearTmdbSearch,
+                                onSaveMovie = studioViewModel::saveMovie,
+                                onTogglePublished = studioViewModel::togglePublished,
+                                onDeleteMovie = studioViewModel::deleteMovie,
+                                onTestPlay = { movie ->
+                                    navController.navigate(DetailRoutes.moviePlayer(movie))
+                                }
+                            )
+                        }
+
+                        composable(
+                            route = DetailRoutes.MOVIE_PLAYER,
+                            arguments = listOf(
+                                navArgument("title") {
+                                    type = NavType.StringType
+                                    defaultValue = ""
+                                },
+                                navArgument("subtitle") {
+                                    type = NavType.StringType
+                                    defaultValue = ""
+                                },
+                                navArgument("streamUrl") {
+                                    type = NavType.StringType
+                                    defaultValue = ""
+                                }
+                            )
+                        ) { entry ->
+                            val title = Uri.decode(entry.arguments?.getString("title").orEmpty())
+                            val subtitle = Uri.decode(entry.arguments?.getString("subtitle").orEmpty())
+                            val streamUrl = Uri.decode(entry.arguments?.getString("streamUrl").orEmpty())
+                            MoviePlayerScreen(
+                                title = title,
+                                subtitle = subtitle,
+                                streamUrl = streamUrl,
+                                onBack = { navController.popBackStack() }
                             )
                         }
                     }

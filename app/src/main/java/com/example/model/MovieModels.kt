@@ -34,11 +34,16 @@ data class MovieSummary(
         get() = releaseDate.take(4)
 
     val posterUrl: String?
-        get() = posterPath.takeIf { it.isNotBlank() }?.let { "https://image.tmdb.org/t/p/w500$it" }
+        get() = posterPath.takeIf { it.isNotBlank() }?.let { path ->
+            if (path.startsWith("http://") || path.startsWith("https://")) path
+            else "https://image.tmdb.org/t/p/w500$path"
+        }
 
     val backdropUrl: String?
-        get() = backdropPath.takeIf { it.isNotBlank() }?.let { "https://image.tmdb.org/t/p/w780$it" }
-            ?: posterUrl
+        get() = backdropPath.takeIf { it.isNotBlank() }?.let { path ->
+            if (path.startsWith("http://") || path.startsWith("https://")) path
+            else "https://image.tmdb.org/t/p/w780$path"
+        } ?: posterUrl
 }
 
 @Immutable
@@ -86,11 +91,16 @@ data class MovieDetail(
         get() = releaseDate.take(4)
 
     val posterUrl: String?
-        get() = posterPath.takeIf { it.isNotBlank() }?.let { "https://image.tmdb.org/t/p/w500$it" }
+        get() = posterPath.takeIf { it.isNotBlank() }?.let { path ->
+            if (path.startsWith("http://") || path.startsWith("https://")) path
+            else "https://image.tmdb.org/t/p/w500$path"
+        }
 
     val backdropUrl: String?
-        get() = backdropPath.takeIf { it.isNotBlank() }?.let { "https://image.tmdb.org/t/p/w780$it" }
-            ?: posterUrl
+        get() = backdropPath.takeIf { it.isNotBlank() }?.let { path ->
+            if (path.startsWith("http://") || path.startsWith("https://")) path
+            else "https://image.tmdb.org/t/p/w780$path"
+        } ?: posterUrl
 
     val primaryTrailer: VideoTrailer?
         get() = trailers
