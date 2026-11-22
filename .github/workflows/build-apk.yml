@@ -19,37 +19,85 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Accept Android SDK licenses
+      - name: Configure Android SDK licenses and API 36.1 platform
         run: |
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          SDKMANAGER=$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1)
+          echo "Using Android SDK root: $SDK_ROOT"
+          if [ ! -w "$SDK_ROOT" ] && command -v sudo >/dev/null 2>&1; then
+            sudo chown -R "$(whoami)" "$SDK_ROOT"
+          fi
+          mkdir -p "$SDK_ROOT/licenses"
+          printf '24333f8a63b6825ea9c5514f83c2829b004d1fee\nd56f5187479451eabf01fb78af6dfcb131a6481e\n8933bad161af4178b1185d1a37fbf41ea5269c55\n' > "$SDK_ROOT/licenses/android-sdk-license"
+          printf '84831b9409646a918e30573bab4c9c91346d8abd\n' > "$SDK_ROOT/licenses/android-sdk-preview-license"
+          printf '33b6a2b64607f11b759f320ef9dff4ae5c47d97a\n' > "$SDK_ROOT/licenses/google-gdk-license"
+
+          SDKMANAGER=$(find "$SDK_ROOT" -maxdepth 4 -name sdkmanager -type f 2>/dev/null | head -n 1)
           if [ -n "$SDKMANAGER" ]; then
-            yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+            echo "Found sdkmanager: $SDKMANAGER"
+            (yes || true) | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null 2>&1 || true
+            if [ ! -d "$SDK_ROOT/platforms/android-36.1" ]; then
+              echo "Installing platforms;android-36.1..."
+              "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-36.1" "build-tools;36.0.0"
+            fi
+          else
+            echo "sdkmanager not found under $SDK_ROOT; relying on pre-populated licenses."
           fi
 
       - name: Set up Gradle 9.3.1
-        uses: gradle/actions/setup-gradle@v5
+        uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '9.3.1'
+          cache-provider: 'basic'
+          cache-cleanup: 'always'
 
       - name: Restore debug keystore for Firebase Google Sign-In
         run: |
           if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
             base64 -d debug.keystore.base64 > debug.keystore
           fi
+          if [ ! -s debug.keystore ]; then
+            echo "debug.keystore missing or empty; generating fallback debug keystore"
+            keytool -genkey -v -keystore debug.keystore \
+              -storepass android -alias androiddebugkey -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          keytool -list -keystore debug.keystore -storepass android >/dev/null
 
       - name: Configure TMDB_API_KEY secret
         env:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: |
-          if [ -n "$TMDB_API_KEY" ]; then
-            printf 'TMDB_API_KEY=%s\n' "$TMDB_API_KEY" > .env
+          CLEAN_KEY=$(printf '%s' "$TMDB_API_KEY" | tr -d '\r\n"' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+          if [ -n "$CLEAN_KEY" ]; then
+            printf 'TMDB_API_KEY=%s\n' "$CLEAN_KEY" > .env
+            echo "Configured .env with sanitized TMDB_API_KEY."
           else
             echo "TMDB_API_KEY secret not set; using .env.example placeholder."
           fi
 
       - name: Build Debug APK
-        run: gradle :app:assembleDebug --no-daemon --stacktrace --console=plain
+        run: |
+          set -o pipefail
+          gradle :app:assembleDebug \
+            --no-daemon \
+            --stacktrace \
+            --console=plain \
+            --max-workers=2 \
+            -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
+            2>&1 | tee /tmp/gradle-build.log || {
+              echo "================ GRADLE FAILURE SUMMARY ================"
+              grep -A 45 "FAILURE:" /tmp/gradle-build.log || tail -n 80 /tmp/gradle-build.log
+              exit 1
+            }
+
+      - name: Upload Build Log on Failure
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: gradle-build-log
+          path: /tmp/gradle-build.log
+          if-no-files-found: ignore
 
       - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v6
