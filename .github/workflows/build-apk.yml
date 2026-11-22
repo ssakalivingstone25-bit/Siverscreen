@@ -51,18 +51,24 @@ jobs:
           cache-cleanup: 'always'
 
       - name: Restore debug keystore for Firebase Google Sign-In
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
           if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
             base64 -d debug.keystore.base64 > debug.keystore
+            echo "Restored debug.keystore from repository debug.keystore.base64."
+          elif [ ! -f debug.keystore ] && [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+            printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > debug.keystore
+            echo "Restored debug.keystore from DEBUG_KEYSTORE_BASE64 secret."
           fi
           if [ ! -s debug.keystore ]; then
-            echo "debug.keystore missing or empty; generating fallback debug keystore"
+            echo "::warning::debug.keystore.base64 missing; generating fallback debug keystore (Google Sign-In requires this keystore's SHA-1 to be registered in Firebase Console!)."
             keytool -genkey -v -keystore debug.keystore \
               -storepass android -alias androiddebugkey -keypass android \
               -keyalg RSA -keysize 2048 -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US"
           fi
-          keytool -list -keystore debug.keystore -storepass android >/dev/null
+          keytool -list -v -keystore debug.keystore -storepass android | grep -E "SHA1:|SHA256:"
 
       - name: Configure Firebase google-services.json
         env:
@@ -86,6 +92,13 @@ jobs:
             echo "ERROR: app/google-services.json is missing from the GitHub repository (AI Studio Export to GitHub omits it)."
             echo "Add a GitHub Actions repository secret named GOOGLE_SERVICES_JSON containing the contents of app/google-services.json."
             exit 1
+          fi
+
+          APK_SHA1=$(keytool -list -v -keystore debug.keystore -storepass android | awk '/SHA1:/{print $2}' | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          if grep -qi "$APK_SHA1" app/google-services.json; then
+            echo "Verified: debug.keystore SHA-1 ($APK_SHA1) matches app/google-services.json."
+          else
+            echo "::warning::debug.keystore SHA-1 ($APK_SHA1) is NOT in app/google-services.json! Google Sign-In will fail with [16] Account reauth failed unless debug.keystore.base64 is present or this SHA-1 is added in Firebase Console."
           fi
 
       - name: Configure TMDB_API_KEY secret

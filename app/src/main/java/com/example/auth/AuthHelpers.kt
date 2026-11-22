@@ -3,6 +3,8 @@ package com.example.auth
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.pm.PackageManager
+import android.os.Build
 import android.util.Log
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -30,6 +32,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.credentials.ClearCredentialStateRequest
+import androidx.credentials.Credential
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
@@ -53,11 +56,66 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import java.security.MessageDigest
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
+}
+
+@Suppress("DEPRECATION")
+private fun getAppSigningSha1(context: Context): String? = runCatching {
+    val pm = context.packageManager
+    val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        pm.getPackageInfo(
+            context.packageName,
+            PackageManager.GET_SIGNING_CERTIFICATES
+        ).signingInfo?.apkContentsSigners
+    } else {
+        pm.getPackageInfo(
+            context.packageName,
+            PackageManager.GET_SIGNATURES
+        ).signatures
+    }
+    val certBytes = signatures?.firstOrNull()?.toByteArray() ?: return null
+    val digest = MessageDigest.getInstance("SHA-1").digest(certBytes)
+    digest.joinToString(":") { "%02X".format(it) }
+}.getOrNull()
+
+private fun isReauthFailure(detail: String): Boolean {
+    return detail.contains("reauth", ignoreCase = true) ||
+        detail.contains("[16]") ||
+        detail.contains("16:")
+}
+
+private fun isDiagnosticCancellation(detail: String): Boolean {
+    if (detail.isBlank()) return false
+    return listOf(
+        "28436", "blocked", "developer", "config", "network",
+        "16:", "[16]", "10:", "[10]", "failed", "error",
+        "sha", "oauth", "reauth", "matching credential", "timeout", "unavailable"
+    ).any { keyword -> detail.contains(keyword, ignoreCase = true) }
+}
+
+private suspend fun exchangeGoogleCredentialForFirebase(
+    cred: Credential,
+    onAuthSuccess: () -> Unit,
+    onAuthError: (String) -> Unit
+) {
+    if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+        val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
+        val result = Firebase.auth.signInWithCredential(
+            GoogleAuthProvider.getCredential(token, null)
+        ).await()
+        if (result.user != null || Firebase.auth.currentUser != null) {
+            onAuthSuccess()
+        } else {
+            onAuthError("Google sign-in completed, but Firebase session was not created. Please try again.")
+        }
+    } else {
+        onAuthError("Unexpected credential type received.")
+    }
 }
 
 fun attemptAutoSignIn(
@@ -125,32 +183,48 @@ fun onGoogleSignInClicked(
         .addCredentialOption(signInOption)
         .build()
     scope.launch {
+        val activityContext = context.findActivity() ?: context
         try {
-            val activityContext = context.findActivity() ?: context
             val cred = credentialManager.getCredential(activityContext, request).credential
-            if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                val result = Firebase.auth.signInWithCredential(
-                    GoogleAuthProvider.getCredential(token, null)
-                ).await()
-                if (result.user != null || Firebase.auth.currentUser != null) {
-                    onAuthSuccess()
-                } else {
-                    onAuthError("Google sign-in completed, but Firebase session was not created. Please try again.")
-                }
-            } else {
-                onAuthError("Unexpected credential type received.")
-            }
+            exchangeGoogleCredentialForFirebase(cred, onAuthSuccess, onAuthError)
         } catch (e: GetCredentialCancellationException) {
             val detail = e.errorMessage?.toString()?.trim().orEmpty()
             Log.w("Auth", "Google Sign-In flow cancelled or dismissed: $detail (${e.message})", e)
-            val isDiagnosticFailure = detail.isNotBlank() && listOf(
-                "28436", "blocked", "developer", "config", "network",
-                "16:", "[16]", "10:", "[10]", "failed", "error",
-                "sha", "oauth", "reauth", "matching credential", "timeout", "unavailable"
-            ).any { keyword -> detail.contains(keyword, ignoreCase = true) }
-            if (isDiagnosticFailure) {
-                onAuthError("Google Sign-In did not complete: $detail")
+            if (isReauthFailure(detail)) {
+                try {
+                    val fallbackOption = GetGoogleIdOption.Builder()
+                        .setFilterByAuthorizedAccounts(false)
+                        .setServerClientId(clientId)
+                        .setAutoSelectEnabled(false)
+                        .build()
+                    val fallbackRequest = GetCredentialRequest.Builder()
+                        .addCredentialOption(fallbackOption)
+                        .build()
+                    val fallbackCred = credentialManager.getCredential(activityContext, fallbackRequest).credential
+                    exchangeGoogleCredentialForFirebase(fallbackCred, onAuthSuccess, onAuthError)
+                    return@launch
+                } catch (fallbackEx: GetCredentialCancellationException) {
+                    val fbDetail = fallbackEx.errorMessage?.toString()?.trim().orEmpty()
+                    Log.w("Auth", "Fallback GoogleIdOption cancelled: $fbDetail", fallbackEx)
+                    if (!isDiagnosticCancellation(fbDetail)) {
+                        onAuthCancelled()
+                        return@launch
+                    }
+                    val sha1 = getAppSigningSha1(context)
+                    val shaNote = sha1?.let { "\nApp SHA-1: $it" }.orEmpty()
+                    onAuthError("Google Sign-In did not complete: ${fbDetail.ifBlank { detail }}$shaNote")
+                } catch (fallbackEx: Exception) {
+                    val fbDetail = (fallbackEx as? GetCredentialException)?.errorMessage?.toString()?.trim()
+                        ?: fallbackEx.localizedMessage.orEmpty()
+                    Log.e("Auth", "Fallback GoogleIdOption failed: $fbDetail", fallbackEx)
+                    val sha1 = getAppSigningSha1(context)
+                    val shaNote = sha1?.let { "\nApp SHA-1: $it" }.orEmpty()
+                    onAuthError("Google Sign-In did not complete: ${fbDetail.ifBlank { detail }}$shaNote")
+                }
+            } else if (isDiagnosticCancellation(detail)) {
+                val sha1 = getAppSigningSha1(context)
+                val shaNote = sha1?.let { "\nApp SHA-1: $it" }.orEmpty()
+                onAuthError("Google Sign-In did not complete: $detail$shaNote")
             } else {
                 onAuthCancelled()
             }
@@ -164,7 +238,9 @@ fun onGoogleSignInClicked(
         } catch (e: GetCredentialException) {
             val detail = e.errorMessage?.toString()?.trim().orEmpty()
             Log.e("Auth", "Credential Manager error (${e.type}): $detail", e)
-            onAuthError(detail.ifBlank { e.localizedMessage ?: "Google Sign-In could not be completed." })
+            val sha1 = if (isReauthFailure(detail)) getAppSigningSha1(context) else null
+            val shaNote = sha1?.let { "\nApp SHA-1: $it" }.orEmpty()
+            onAuthError((detail.ifBlank { e.localizedMessage ?: "Google Sign-In could not be completed." }) + shaNote)
         } catch (e: Exception) {
             Log.e("Auth", "Google Sign-In failed", e)
             onAuthError(e.localizedMessage ?: "Sign in failed. Please try again.")
