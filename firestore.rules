@@ -1,0 +1,136 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidWatchlistMovie(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.movieId is int && data.movieId > 0 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+             data.posterPath is string && data.posterPath.size() <= 300 &&
+             data.backdropPath is string && data.backdropPath.size() <= 300 &&
+             data.overview is string && data.overview.size() <= 2000 &&
+             data.releaseYear is string && data.releaseYear.size() <= 10 &&
+             data.voteAverage is number && data.voteAverage >= 0 && data.voteAverage <= 10 &&
+             data.genreIds is list && data.genreIds.size() <= 10 &&
+             (data.genreIds.size() == 0 || data.genreIds[0] is int) &&
+             data.status is string && data.status in ['want_to_watch', 'watched'] &&
+             (!('userRating' in data) || (data.userRating is number && data.userRating >= 0 && data.userRating <= 10)) &&
+             (!('vjId' in data) || (data.vjId is string && data.vjId.size() <= 64)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidFollowedVj(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.vjId is string && data.vjId.size() >= 1 && data.vjId.size() <= 64 &&
+             data.vjName is string && data.vjName.size() >= 1 && data.vjName.size() <= 100 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTasteProfile(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.selectedMood is string &&
+             data.selectedMood in ['ALL', 'ADRENALINE', 'MIND_BENDER', 'HEARTFELT', 'CHILL_NIGHT', 'CULT_CLASSIC'] &&
+             data.preferredGenreIds is list && data.preferredGenreIds.size() <= 10 &&
+             (data.preferredGenreIds.size() == 0 || data.preferredGenreIds[0] is int) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId}/watchlist/{movieId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(movieId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(movieId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'movieId', 'title', 'posterPath', 'backdropPath',
+                         'overview', 'releaseYear', 'voteAverage', 'genreIds',
+                         'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'movieId', 'title', 'posterPath', 'backdropPath',
+                         'overview', 'releaseYear', 'voteAverage', 'genreIds',
+                         'status', 'userRating', 'vjId', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidWatchlistMovie(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(movieId) &&
+                       isValidWatchlistMovie(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().movieId == existing().movieId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'userRating', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(movieId);
+    }
+
+    match /users/{userId}/followedVjs/{vjId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(vjId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(vjId) &&
+                       incoming().vjId == vjId &&
+                       incoming().keys().hasAll(['userId', 'vjId', 'vjName', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'vjId', 'vjName', 'createdAt', 'updatedAt']) &&
+                       isValidFollowedVj(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(vjId) &&
+                       isValidFollowedVj(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().vjId == existing().vjId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['vjName', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(vjId);
+    }
+
+    match /users/{userId}/preferences/{prefId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(prefId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(prefId) &&
+                       incoming().keys().hasAll(['userId', 'selectedMood', 'preferredGenreIds', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'selectedMood', 'preferredGenreIds', 'createdAt', 'updatedAt']) &&
+                       isValidTasteProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(prefId) &&
+                       isValidTasteProfile(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['selectedMood', 'preferredGenreIds', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(prefId);
+    }
+  }
+}

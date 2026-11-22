@@ -1,0 +1,23 @@
+<resources>
+    <string name="app_name">SilverScreen</string>
+    <string name="nav_discover">Discover</string>
+    <string name="nav_search">Search</string>
+    <string name="nav_vjs">VJs</string>
+    <string name="nav_watchlist">Watchlist</string>
+    <string name="auth_headline">Cinema, Curated by Voices You Trust.</string>
+    <string name="auth_subheadline">Real-time TMDb discovery, iconic VJ narrator spotlights, and your personal Taste DNA watchlist synced everywhere.</string>
+    <string name="auth_sign_in_cta">Sign in with Google</string>
+    <string name="action_watch_trailer">Watch Trailer</string>
+    <string name="action_add_watchlist">Watchlist</string>
+    <string name="action_in_watchlist">In Watchlist</string>
+    <string name="action_mark_watched">Mark Watched</string>
+    <string name="action_watched">Watched</string>
+    <string name="action_sign_out">Sign Out</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_clear_filters">Clear Filters</string>
+    <string name="action_apply_filters">Apply Filters</string>
+    <string name="search_placeholder">Search movies, directors, keywords...</string>
+    <string name="tmdb_missing_key_title">TMDb API Key Needed</string>
+    <string name="tmdb_missing_key_body">Add TMDB_API_KEY in the AI Studio Secrets panel to unlock live movies, search filters, cast profiles, and YouTube trailers.</string>
+    <string name="taste_dna_title">Taste DNA</string>
+</resources>

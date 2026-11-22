@@ -1,0 +1,159 @@
+{
+  "entities": {
+    "WatchlistMovie": {
+      "title": "WatchlistMovie",
+      "description": "A movie saved to or watched by a user, synced with TMDb metadata for Taste DNA recommendations.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID."
+        },
+        "movieId": {
+          "type": "integer",
+          "description": "TMDb movie identifier."
+        },
+        "title": {
+          "type": "string",
+          "description": "Movie display title."
+        },
+        "posterPath": {
+          "type": "string",
+          "description": "TMDb poster path or empty string."
+        },
+        "backdropPath": {
+          "type": "string",
+          "description": "TMDb backdrop path or empty string."
+        },
+        "overview": {
+          "type": "string",
+          "description": "Movie synopsis."
+        },
+        "releaseYear": {
+          "type": "string",
+          "description": "Four-digit release year or empty string."
+        },
+        "voteAverage": {
+          "type": "number",
+          "description": "TMDb rating from 0 to 10."
+        },
+        "genreIds": {
+          "type": "array",
+          "description": "Bounded list of up to 10 TMDb genre IDs."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["want_to_watch", "watched"],
+          "description": "Watchlist status."
+        },
+        "userRating": {
+          "type": "number",
+          "description": "Optional user score from 0 to 10."
+        },
+        "vjId": {
+          "type": "string",
+          "description": "Optional VJ narrator identifier associated with this pick."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when added (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "movieId",
+        "title",
+        "posterPath",
+        "backdropPath",
+        "overview",
+        "releaseYear",
+        "voteAverage",
+        "genreIds",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FollowedVj": {
+      "title": "FollowedVj",
+      "description": "A VJ narrator/curator followed by the user to personalize Taste DNA rankings.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID."
+        },
+        "vjId": {
+          "type": "string",
+          "description": "Unique VJ curator identifier."
+        },
+        "vjName": {
+          "type": "string",
+          "description": "VJ curator display name."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when followed."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when updated."
+        }
+      },
+      "required": ["userId", "vjId", "vjName", "createdAt", "updatedAt"]
+    },
+    "TasteProfile": {
+      "title": "TasteProfile",
+      "description": "User's active mood preset and preferred genres for Taste DNA recommendations.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID."
+        },
+        "selectedMood": {
+          "type": "string",
+          "enum": ["ALL", "ADRENALINE", "MIND_BENDER", "HEARTFELT", "CHILL_NIGHT", "CULT_CLASSIC"],
+          "description": "Selected Taste DNA mood preset."
+        },
+        "preferredGenreIds": {
+          "type": "array",
+          "description": "Bounded list of up to 10 preferred TMDb genre IDs."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when updated."
+        }
+      },
+      "required": ["userId", "selectedMood", "preferredGenreIds", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/watchlist/{movieId}": {
+      "schema": { "$ref": "#/entities/WatchlistMovie" },
+      "description": "Per-user personalized movie watchlist and watched history."
+    },
+    "/users/{userId}/followedVjs/{vjId}": {
+      "schema": { "$ref": "#/entities/FollowedVj" },
+      "description": "VJs followed by the authenticated user."
+    },
+    "/users/{userId}/preferences/{prefId}": {
+      "schema": { "$ref": "#/entities/TasteProfile" },
+      "description": "User Taste DNA mood and genre preferences."
+    }
+  }
+}

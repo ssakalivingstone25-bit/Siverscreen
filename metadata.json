@@ -1,0 +1,6 @@
+{
+  "name": "SilverScreen",
+  "description": "Movie discovery and VJ-curated cinema guide powered by real-time TMDb data, Google Sign-In watchlists, and the Taste DNA recommendation engine.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
