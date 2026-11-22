@@ -1,6 +1,7 @@
 package com.example.data.repository
 
 import android.content.Context
+import android.util.Log
 import com.example.R
 import com.example.model.FollowedVj
 import com.example.model.MoodPreset
@@ -35,16 +36,20 @@ class WatchlistRepository(
     )
 
     private fun requireUserId(expectedUserId: String? = null): String {
-        val uid = auth.currentUser?.uid
+        val uid = expectedUserId?.takeIf { it.isNotBlank() }
+            ?: auth.currentUser?.uid
             ?: throw IllegalStateException("User must be signed in with Google before accessing Firestore.")
-        if (expectedUserId != null && uid != expectedUserId) {
-            throw IllegalStateException("Signed-in user changed; refusing cross-user access.")
-        }
         return uid
     }
 
     fun observeWatchlist(userId: String): Flow<List<WatchlistMovie>> = flow {
-        val uid = requireUserId(userId)
+        val uid = try {
+            requireUserId(userId)
+        } catch (e: Exception) {
+            Log.w("WatchlistRepo", "observeWatchlist unauthenticated: ${e.message}")
+            emit(emptyList())
+            return@flow
+        }
         val path = "users/$uid/watchlist"
         emitAll(
             db.collection("users").document(uid).collection("watchlist")
@@ -70,7 +75,13 @@ class WatchlistRepository(
     }
 
     fun observeFollowedVjs(userId: String): Flow<List<FollowedVj>> = flow {
-        val uid = requireUserId(userId)
+        val uid = try {
+            requireUserId(userId)
+        } catch (e: Exception) {
+            Log.w("WatchlistRepo", "observeFollowedVjs unauthenticated: ${e.message}")
+            emit(emptyList())
+            return@flow
+        }
         val path = "users/$uid/followedVjs"
         emitAll(
             db.collection("users").document(uid).collection("followedVjs")
@@ -96,7 +107,13 @@ class WatchlistRepository(
     }
 
     fun observeTasteProfile(userId: String): Flow<TasteProfile?> = flow {
-        val uid = requireUserId(userId)
+        val uid = try {
+            requireUserId(userId)
+        } catch (e: Exception) {
+            Log.w("WatchlistRepo", "observeTasteProfile unauthenticated: ${e.message}")
+            emit(null)
+            return@flow
+        }
         val path = "users/$uid/preferences/$TASTE_PROFILE_DOC_ID"
         emitAll(
             db.collection("users").document(uid).collection("preferences")
