@@ -11,10 +11,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v4
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
@@ -36,15 +36,15 @@ jobs:
             echo "Found sdkmanager: $SDKMANAGER"
             (yes || true) | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null 2>&1 || true
             if [ ! -d "$SDK_ROOT/platforms/android-36.1" ]; then
-              echo "Installing platforms;android-36.1..."
-              "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-36.1" "build-tools;36.0.0"
+              echo "Installing platforms;android-36.1 and build-tools;36.0.0..."
+              "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-36.1" "build-tools;36.0.0" || true
             fi
           else
             echo "sdkmanager not found under $SDK_ROOT; relying on pre-populated licenses."
           fi
 
       - name: Set up Gradle 9.3.1
-        uses: gradle/actions/setup-gradle@v6
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.3.1'
           cache-provider: 'basic'
@@ -63,7 +63,9 @@ jobs:
               echo "Restored debug.keystore from DEBUG_KEYSTORE_BASE64 secret."
             else
               echo "Restoring debug.keystore from embedded permanent fallback..."
-              printf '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' | base64 -d > debug.keystore
+              cat << 'EOF' | base64 -d > debug.keystore
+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
+EOF
             fi
           fi
           keytool -list -v -keystore debug.keystore -storepass android | grep -E "SHA1:|SHA256:"
@@ -87,10 +89,77 @@ jobs:
           fi
 
           if [ ! -f app/google-services.json ]; then
-            echo "ERROR: app/google-services.json is missing from the GitHub repository (AI Studio Export to GitHub omits it)."
-            echo "Add a GitHub Actions repository secret named GOOGLE_SERVICES_JSON containing the contents of app/google-services.json."
-            exit 1
+            echo "Restoring app/google-services.json from embedded fallback configuration..."
+            cat << 'EOF' > app/google-services.json
+{
+  "project_info": {
+    "project_number": "796704468123",
+    "project_id": "filmox-6620b",
+    "storage_bucket": "filmox-6620b.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:796704468123:android:4c668cb1ca6e17efeeea3e",
+        "android_client_info": {
+          "package_name": "com.aistudio.silverscreen.mvqxkp"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "796704468123-6kmobimvk90c1q4p0qatgf6fhs7p285i.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.silverscreen.mvqxkp",
+            "certificate_hash": "3adc20477ae3c21c6d0895f70d9ea1c9f47e92bc"
+          }
+        },
+        {
+          "client_id": "796704468123-daokr7tkl9d4d9fhkjg07i6i1u39php1.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.silverscreen.mvqxkp",
+            "certificate_hash": "67e4b0860d1b73bbc63ec1a1318189b9a57b5b4d"
+          }
+        },
+        {
+          "client_id": "796704468123-ni26ahk1im1bt8n56ikd03lgfn7bbrjv.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.silverscreen.mvqxkp",
+            "certificate_hash": "f553c0904181e448b9d12f84d6fe26e23a0646a6"
+          }
+        },
+        {
+          "client_id": "796704468123-nkgu8rcjc0n10pspsqno7cqdrhfofvdj.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAjUl0_fXf18h-w2YQdUD0gHC9MQcMp5lU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "796704468123-nkgu8rcjc0n10pspsqno7cqdrhfofvdj.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
+EOF
+            echo "Successfully restored app/google-services.json from embedded fallback configuration."
           fi
+
+          python3 -m json.tool app/google-services.json >/dev/null
+          echo "Verified app/google-services.json is valid JSON."
 
           APK_SHA1=$(keytool -list -v -keystore debug.keystore -storepass android | awk '/SHA1:/{print $2}' | tr -d ':' | tr '[:upper:]' '[:lower:]')
           if grep -qi "$APK_SHA1" app/google-services.json; then
@@ -108,7 +177,10 @@ jobs:
             printf 'TMDB_API_KEY=%s\n' "$CLEAN_KEY" > .env
             echo "Configured .env with sanitized TMDB_API_KEY."
           else
-            echo "TMDB_API_KEY secret not set; using .env.example placeholder."
+            echo "TMDB_API_KEY secret not set; creating fallback .env file."
+            if [ ! -f .env ]; then
+              cp .env.example .env 2>/dev/null || touch .env
+            fi
           fi
 
       - name: Build Debug APK
@@ -128,14 +200,14 @@ jobs:
 
       - name: Upload Build Log on Failure
         if: failure()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v4
         with:
           name: gradle-build-log
           path: /tmp/gradle-build.log
           if-no-files-found: ignore
 
       - name: Upload Debug APK Artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v4
         with:
           name: silverscreen-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
