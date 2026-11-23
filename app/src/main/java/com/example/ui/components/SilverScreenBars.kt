@@ -1,14 +1,14 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -31,6 +32,7 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -47,29 +49,23 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
 import com.example.R
-import com.example.model.MoodPreset
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Regular
 import compose.icons.fontawesomeicons.Solid
-import compose.icons.fontawesomeicons.regular.Bookmark
 import compose.icons.fontawesomeicons.regular.Compass
-import compose.icons.fontawesomeicons.solid.Bookmark
+import compose.icons.fontawesomeicons.regular.Heart
 import compose.icons.fontawesomeicons.solid.Compass
-import compose.icons.fontawesomeicons.solid.Film
+import compose.icons.fontawesomeicons.solid.Heart
 import compose.icons.fontawesomeicons.solid.Microphone
 import compose.icons.fontawesomeicons.solid.MicrophoneAlt
 import compose.icons.fontawesomeicons.solid.Search
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.ui.res.painterResource
 import compose.icons.fontawesomeicons.solid.SignInAlt
 import compose.icons.fontawesomeicons.solid.SignOutAlt
 import compose.icons.fontawesomeicons.solid.Video
@@ -102,12 +98,12 @@ enum class TopDestination(
         unselectedIcon = FontAwesomeIcons.Solid.Microphone,
         testTag = "nav_vjs"
     ),
-    WATCHLIST(
-        route = "watchlist",
-        labelRes = R.string.nav_watchlist,
-        selectedIcon = FontAwesomeIcons.Solid.Bookmark,
-        unselectedIcon = FontAwesomeIcons.Regular.Bookmark,
-        testTag = "nav_watchlist"
+    FAVORITES(
+        route = "favorites",
+        labelRes = R.string.nav_favorites,
+        selectedIcon = FontAwesomeIcons.Solid.Heart,
+        unselectedIcon = FontAwesomeIcons.Regular.Heart,
+        testTag = "nav_favorites"
     )
 }
 
@@ -118,15 +114,12 @@ fun SilverScreenTopBar(
     userDisplayName: String?,
     userEmail: String?,
     userPhotoUrl: String?,
-    activeMood: MoodPreset,
     isCuratorAdmin: Boolean = false,
     onOpenStudioClick: () -> Unit = {},
-    onMoodSelected: (MoodPreset) -> Unit,
     onSignInClick: () -> Unit,
     onSignOutClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var showMoodMenu by remember { mutableStateOf(false) }
     var showProfileMenu by remember { mutableStateOf(false) }
 
     Column(modifier = modifier) {
@@ -166,89 +159,6 @@ fun SilverScreenTopBar(
                 }
             },
             actions = {
-                // Mood Pill Selector for Taste DNA
-                Box {
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        border = BorderStroke(
-                            1.dp,
-                            if (activeMood != MoodPreset.ALL) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.outline
-                        ),
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .clip(RoundedCornerShape(20.dp))
-                            .clickable { showMoodMenu = true }
-                            .testTag("top_bar_mood_pill")
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                        ) {
-                            Icon(
-                                imageVector = activeMood.faIcon(),
-                                contentDescription = "Mood",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = activeMood.label,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1
-                            )
-                        }
-                    }
-
-                    DropdownMenu(
-                        expanded = showMoodMenu,
-                        onDismissRequest = { showMoodMenu = false }
-                    ) {
-                        MoodPreset.entries.forEach { preset ->
-                            DropdownMenuItem(
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = preset.faIcon(),
-                                        contentDescription = null,
-                                        tint = if (preset == activeMood) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                },
-                                text = {
-                                    Column {
-                                        Text(
-                                            text = preset.label,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = if (preset == activeMood) {
-                                                MaterialTheme.colorScheme.primary
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurface
-                                            }
-                                        )
-                                        Text(
-                                            text = preset.subtitle,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                },
-                                onClick = {
-                                    showMoodMenu = false
-                                    onMoodSelected(preset)
-                                }
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.width(6.dp))
-
                 if (!isSignedIn) {
                     OutlinedButton(
                         onClick = onSignInClick,
@@ -276,8 +186,8 @@ fun SilverScreenTopBar(
                             maxLines = 1
                         )
                     }
+                    Spacer(modifier = Modifier.width(8.dp))
                 } else {
-                    // User Profile & Sign Out
                     Box {
                         IconButton(
                             onClick = { showProfileMenu = true },
@@ -285,86 +195,86 @@ fun SilverScreenTopBar(
                                 .minimumInteractiveComponentSize()
                                 .testTag("profile_menu_button")
                         ) {
-                        if (!userPhotoUrl.isNullOrBlank()) {
-                            SubcomposeAsyncImage(
-                                model = userPhotoUrl,
-                                contentDescription = "User profile",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape),
-                                error = {
-                                    UserInitialAvatar(userDisplayName = userDisplayName)
-                                }
-                            )
-                        } else {
-                            UserInitialAvatar(userDisplayName = userDisplayName)
-                        }
-                    }
-
-                    DropdownMenu(
-                        expanded = showProfileMenu,
-                        onDismissRequest = { showProfileMenu = false }
-                    ) {
-                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                            Text(
-                                text = userDisplayName?.takeIf { it.isNotBlank() } ?: "Cinema Member",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            if (!userEmail.isNullOrBlank()) {
-                                Text(
-                                    text = userEmail,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                            if (!userPhotoUrl.isNullOrBlank()) {
+                                SubcomposeAsyncImage(
+                                    model = userPhotoUrl,
+                                    contentDescription = "User profile",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(CircleShape),
+                                    error = {
+                                        UserInitialAvatar(userDisplayName = userDisplayName)
+                                    }
                                 )
+                            } else {
+                                UserInitialAvatar(userDisplayName = userDisplayName)
                             }
                         }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        if (isCuratorAdmin) {
+
+                        DropdownMenu(
+                            expanded = showProfileMenu,
+                            onDismissRequest = { showProfileMenu = false }
+                        ) {
+                            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                                Text(
+                                    text = userDisplayName?.takeIf { it.isNotBlank() } ?: "SilverScreen Member",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                if (!userEmail.isNullOrBlank()) {
+                                    Text(
+                                        text = userEmail,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            if (isCuratorAdmin) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = stringResource(R.string.action_studio_publish),
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = FontAwesomeIcons.Solid.Video,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    },
+                                    onClick = {
+                                        showProfileMenu = false
+                                        onOpenStudioClick()
+                                    }
+                                )
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            }
                             DropdownMenuItem(
                                 text = {
                                     Text(
-                                        text = stringResource(R.string.action_studio_publish),
-                                        color = MaterialTheme.colorScheme.primary
+                                        text = stringResource(R.string.action_sign_out),
+                                        color = MaterialTheme.colorScheme.error
                                     )
                                 },
                                 leadingIcon = {
                                     Icon(
-                                        imageVector = FontAwesomeIcons.Solid.Video,
+                                        imageVector = FontAwesomeIcons.Solid.SignOutAlt,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
+                                        tint = MaterialTheme.colorScheme.error,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 },
                                 onClick = {
                                     showProfileMenu = false
-                                    onOpenStudioClick()
+                                    onSignOutClick()
                                 }
                             )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         }
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = stringResource(R.string.action_sign_out),
-                                    color = MaterialTheme.colorScheme.error
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = FontAwesomeIcons.Solid.SignOutAlt,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            },
-                            onClick = {
-                                showProfileMenu = false
-                                onSignOutClick()
-                            }
-                        )
-                    }
                     }
                 }
             }

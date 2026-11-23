@@ -1,12 +1,15 @@
 package com.example.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,7 +24,6 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,6 +36,8 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -57,6 +61,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -65,6 +70,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.SubcomposeAsyncImage
+import com.example.data.remote.StreamCheckState
+import com.example.data.remote.StreamUrlValidator
 import com.example.model.PublishedMovie
 import com.example.ui.components.PosterFallback
 import com.example.ui.theme.EmeraldMatch
@@ -73,25 +80,29 @@ import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.ArrowLeft
 import compose.icons.fontawesomeicons.solid.BroadcastTower
+import compose.icons.fontawesomeicons.solid.CheckCircle
+import compose.icons.fontawesomeicons.solid.CloudUploadAlt
 import compose.icons.fontawesomeicons.solid.Edit
+import compose.icons.fontawesomeicons.solid.ExclamationTriangle
+import compose.icons.fontawesomeicons.solid.ExternalLinkAlt
 import compose.icons.fontawesomeicons.solid.Eye
 import compose.icons.fontawesomeicons.solid.EyeSlash
 import compose.icons.fontawesomeicons.solid.Film
 import compose.icons.fontawesomeicons.solid.Play
 import compose.icons.fontawesomeicons.solid.Plus
-import compose.icons.fontawesomeicons.solid.Search
 import compose.icons.fontawesomeicons.solid.Times
 import compose.icons.fontawesomeicons.solid.Trash
 import compose.icons.fontawesomeicons.solid.Video
+
+private const val CLOUDFLARE_R2_DASHBOARD_URL = "https://dash.cloudflare.com/?to=/:account/r2"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CuratorStudioScreen(
     uiState: CuratorStudioUiModel,
     onBack: () -> Unit,
-    onTmdbQueryChange: (String) -> Unit,
-    onSearchTmdb: () -> Unit,
-    onClearTmdbSearch: () -> Unit,
+    onVerifyStreamUrl: (String) -> Unit,
+    onResetStreamCheck: () -> Unit,
     onSaveMovie: (
         existingId: String?,
         title: String,
@@ -104,7 +115,6 @@ fun CuratorStudioScreen(
         genreIds: List<Int>,
         vjName: String,
         vjNote: String,
-        tmdbId: Int,
         isPublished: Boolean,
         onSaved: () -> Unit
     ) -> Unit,
@@ -115,9 +125,17 @@ fun CuratorStudioScreen(
 ) {
     BackHandler { onBack() }
 
+    val context = LocalContext.current
     var showEditor by remember { mutableStateOf(false) }
     var editingMovie by remember { mutableStateOf<PublishedMovie?>(null) }
     var deleteCandidate by remember { mutableStateOf<PublishedMovie?>(null) }
+
+    val openCloudflareR2: () -> Unit = {
+        runCatching {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(CLOUDFLARE_R2_DASHBOARD_URL))
+            context.startActivity(intent)
+        }
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -174,7 +192,7 @@ fun CuratorStudioScreen(
             FloatingActionButton(
                 onClick = {
                     editingMovie = null
-                    onClearTmdbSearch()
+                    onResetStreamCheck()
                     showEditor = true
                 },
                 containerColor = MaterialTheme.colorScheme.primary,
@@ -228,14 +246,14 @@ fun CuratorStudioScreen(
                             )
                         }
                         Text(
-                            text = "Add direct HTTPS video links (.mp4 or HLS .m3u8) with optional artwork and VJ commentary. Live films appear immediately under Streaming Now for every signed-in viewer.",
+                            text = "Use direct H.264/AAC .mp4 HTTPS URLs (FastStart / Web Optimized) so every film supports both instant online streaming and offline downloads.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Button(
                             onClick = {
                                 editingMovie = null
-                                onClearTmdbSearch()
+                                onResetStreamCheck()
                                 showEditor = true
                             },
                             colors = ButtonDefaults.buttonColors(
@@ -256,6 +274,10 @@ fun CuratorStudioScreen(
                         }
                     }
                 }
+            }
+
+            item(key = "studio_hosting_guide") {
+                CloudflareR2HostingCard(onOpenCloudflareR2 = openCloudflareR2)
             }
 
             if (uiState.studioMovies.isEmpty()) {
@@ -283,7 +305,7 @@ fun CuratorStudioScreen(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Tap Add & Publish Movie to stream your first film in SilverScreen.",
+                                text = "Upload an .mp4 file to Cloudflare R2, copy its public HTTPS link, and publish it here.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -297,7 +319,7 @@ fun CuratorStudioScreen(
                         onTestPlay = { onTestPlay(movie) },
                         onEdit = {
                             editingMovie = movie
-                            onClearTmdbSearch()
+                            onResetStreamCheck()
                             showEditor = true
                         },
                         onTogglePublished = { onTogglePublished(movie) },
@@ -314,10 +336,11 @@ fun CuratorStudioScreen(
         MovieEditorDialog(
             initial = editingMovie,
             uiState = uiState,
-            onTmdbQueryChange = onTmdbQueryChange,
-            onSearchTmdb = onSearchTmdb,
+            onVerifyStreamUrl = onVerifyStreamUrl,
+            onResetStreamCheck = onResetStreamCheck,
+            onOpenCloudflareR2 = openCloudflareR2,
             onDismiss = { showEditor = false },
-            onSave = { title, overview, streamUrl, posterUrl, backdropUrl, year, runtime, genres, vjName, vjNote, tmdbId, isPublished ->
+            onSave = { title, overview, streamUrl, posterUrl, backdropUrl, year, runtime, genres, vjName, vjNote, isPublished ->
                 onSaveMovie(
                     editingMovie?.id,
                     title,
@@ -330,7 +353,6 @@ fun CuratorStudioScreen(
                     genres,
                     vjName,
                     vjNote,
-                    tmdbId,
                     isPublished
                 ) {
                     showEditor = false
@@ -343,7 +365,7 @@ fun CuratorStudioScreen(
         AlertDialog(
             onDismissRequest = { deleteCandidate = null },
             title = { Text("Delete \"${movie.title}\"?") },
-            text = { Text("This permanently removes the stream from SilverScreen and viewers' Streaming Now shelf.") },
+            text = { Text("This permanently removes the movie from SilverScreen.") },
             confirmButton = {
                 Button(
                     onClick = {
@@ -364,6 +386,65 @@ fun CuratorStudioScreen(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun CloudflareR2HostingCard(
+    onOpenCloudflareR2: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = FontAwesomeIcons.Solid.CloudUploadAlt,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = "Zero-Cost Video Host: Cloudflare R2",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+            Text(
+                text = "1. Create an R2 bucket (10 GB free, $0 egress/bandwidth fees)\n2. Enable Public r2.dev access & upload H.264/AAC FastStart .mp4\n3. Paste the direct https://pub-...r2.dev/movie.mp4 link",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            OutlinedButton(
+                onClick = onOpenCloudflareR2,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                modifier = Modifier
+                    .height(48.dp)
+                    .testTag("studio_open_cloudflare_r2")
+            ) {
+                Icon(
+                    imageVector = FontAwesomeIcons.Solid.ExternalLinkAlt,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(13.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Open Cloudflare R2 Dashboard",
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
     }
 }
 
@@ -539,12 +620,14 @@ private fun StudioMovieItemCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MovieEditorDialog(
     initial: PublishedMovie?,
     uiState: CuratorStudioUiModel,
-    onTmdbQueryChange: (String) -> Unit,
-    onSearchTmdb: () -> Unit,
+    onVerifyStreamUrl: (String) -> Unit,
+    onResetStreamCheck: () -> Unit,
+    onOpenCloudflareR2: () -> Unit,
     onDismiss: () -> Unit,
     onSave: (
         title: String,
@@ -557,7 +640,6 @@ private fun MovieEditorDialog(
         genres: List<Int>,
         vjName: String,
         vjNote: String,
-        tmdbId: Int,
         isPublished: Boolean
     ) -> Unit
 ) {
@@ -572,9 +654,10 @@ private fun MovieEditorDialog(
     var overview by remember(initial) { mutableStateOf(initial?.overview.orEmpty()) }
     var vjName by remember(initial) { mutableStateOf(initial?.vjName.orEmpty()) }
     var vjNote by remember(initial) { mutableStateOf(initial?.vjNote.orEmpty()) }
-    var tmdbId by remember(initial) { mutableStateOf(initial?.tmdbId?.toInt() ?: 0) }
     var genreIds by remember(initial) { mutableStateOf(initial?.genreIds?.map { it.toInt() }.orEmpty()) }
     var isPublished by remember(initial) { mutableStateOf(initial?.isPublished ?: true) }
+
+    val urlAnalysis = remember(streamUrl) { StreamUrlValidator.analyzeUrl(streamUrl) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -587,7 +670,6 @@ private fun MovieEditorDialog(
             color = MaterialTheme.colorScheme.background
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
-                // Header
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -628,11 +710,10 @@ private fun MovieEditorDialog(
                                 genreIds,
                                 vjName,
                                 vjNote,
-                                tmdbId,
                                 isPublished
                             )
                         },
-                        enabled = !uiState.isSaving,
+                        enabled = !uiState.isSaving && !urlAnalysis.isBlockingError,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary
@@ -661,113 +742,6 @@ private fun MovieEditorDialog(
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    // Optional 1-Tap Autofill from TMDb
-                    Card(
-                        shape = MaterialTheme.shapes.medium,
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant
-                        ),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Text(
-                                text = "Quick Autofill Poster & Synopsis (Optional)",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                OutlinedTextField(
-                                    value = uiState.tmdbLookupQuery,
-                                    onValueChange = onTmdbQueryChange,
-                                    label = { Text("Search movie title") },
-                                    singleLine = true,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Button(
-                                    onClick = onSearchTmdb,
-                                    enabled = !uiState.isSearchingTmdb,
-                                    modifier = Modifier.height(52.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = FontAwesomeIcons.Solid.Search,
-                                        contentDescription = "Lookup",
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                }
-                            }
-                            if (uiState.tmdbLookupResults.isNotEmpty()) {
-                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    items(uiState.tmdbLookupResults, key = { it.id }) { match ->
-                                        Surface(
-                                            shape = RoundedCornerShape(10.dp),
-                                            color = MaterialTheme.colorScheme.surfaceContainer,
-                                            border = BorderStroke(
-                                                1.dp,
-                                                if (tmdbId == match.id) MaterialTheme.colorScheme.primary
-                                                else MaterialTheme.colorScheme.outlineVariant
-                                            ),
-                                            modifier = Modifier
-                                                .width(180.dp)
-                                                .clickable {
-                                                    title = match.title
-                                                    overview = match.overview
-                                                    posterUrl = match.posterUrl.orEmpty()
-                                                    backdropUrl = match.backdropUrl.orEmpty()
-                                                    releaseYear = match.releaseYear
-                                                    genreIds = match.genreIds
-                                                    tmdbId = match.id
-                                                }
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(8.dp),
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .width(36.dp)
-                                                        .height(52.dp)
-                                                        .clip(RoundedCornerShape(6.dp))
-                                                ) {
-                                                    if (match.posterUrl != null) {
-                                                        SubcomposeAsyncImage(
-                                                            model = match.posterUrl,
-                                                            contentDescription = match.title,
-                                                            contentScale = ContentScale.Crop,
-                                                            modifier = Modifier.fillMaxSize()
-                                                        )
-                                                    } else {
-                                                        PosterFallback(match.title)
-                                                    }
-                                                }
-                                                Column(modifier = Modifier.weight(1f)) {
-                                                    Text(
-                                                        text = match.title,
-                                                        style = MaterialTheme.typography.labelMedium,
-                                                        maxLines = 2,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                    Text(
-                                                        text = match.releaseYear,
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
                     OutlinedTextField(
                         value = title,
                         onValueChange = { title = it },
@@ -778,17 +752,165 @@ private fun MovieEditorDialog(
                             .testTag("studio_title_input")
                     )
 
-                    OutlinedTextField(
-                        value = streamUrl,
-                        onValueChange = { streamUrl = it },
-                        label = { Text("HTTPS Video Stream URL (.mp4 or .m3u8) *") },
-                        placeholder = { Text("https://cdn.example.com/movies/feature.mp4") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("studio_stream_url_input")
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = streamUrl,
+                            onValueChange = {
+                                streamUrl = it
+                                onResetStreamCheck()
+                            },
+                            label = { Text("Direct HTTPS Video URL (.mp4) *") },
+                            placeholder = { Text("https://pub-xxxx.r2.dev/movies/film.mp4") },
+                            singleLine = true,
+                            isError = urlAnalysis.isBlockingError,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("studio_stream_url_input")
+                        )
+
+                        OutlinedButton(
+                            onClick = { onVerifyStreamUrl(streamUrl) },
+                            enabled = streamUrl.isNotBlank() && uiState.streamCheckState !is StreamCheckState.Checking,
+                            contentPadding = PaddingValues(horizontal = 12.dp),
+                            modifier = Modifier
+                                .height(56.dp)
+                                .testTag("studio_verify_stream_button")
+                        ) {
+                            if (uiState.streamCheckState is StreamCheckState.Checking) {
+                                CircularProgressIndicator(
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            } else {
+                                Text("Test Link")
+                            }
+                        }
+                    }
+
+                    if (urlAnalysis.message.isNotBlank()) {
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = when {
+                                urlAnalysis.isBlockingError -> MaterialTheme.colorScheme.errorContainer
+                                urlAnalysis.isWarning -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                else -> EmeraldMatch.copy(alpha = 0.14f)
+                            },
+                            border = BorderStroke(
+                                1.dp,
+                                when {
+                                    urlAnalysis.isBlockingError -> MaterialTheme.colorScheme.error.copy(alpha = 0.6f)
+                                    urlAnalysis.isWarning -> MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                                    else -> EmeraldMatch.copy(alpha = 0.5f)
+                                }
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = if (urlAnalysis.isBlockingError || urlAnalysis.isWarning) {
+                                        FontAwesomeIcons.Solid.ExclamationTriangle
+                                    } else {
+                                        FontAwesomeIcons.Solid.CheckCircle
+                                    },
+                                    contentDescription = null,
+                                    tint = when {
+                                        urlAnalysis.isBlockingError -> MaterialTheme.colorScheme.error
+                                        urlAnalysis.isWarning -> MaterialTheme.colorScheme.primary
+                                        else -> EmeraldMatch
+                                    },
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = urlAnalysis.message,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (urlAnalysis.isBlockingError) {
+                                        MaterialTheme.colorScheme.onErrorContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+
+                    when (val check = uiState.streamCheckState) {
+                        is StreamCheckState.Verified -> {
+                            Surface(
+                                shape = MaterialTheme.shapes.small,
+                                color = EmeraldMatch.copy(alpha = 0.15f),
+                                border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.55f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = FontAwesomeIcons.Solid.CheckCircle,
+                                        contentDescription = null,
+                                        tint = EmeraldMatch,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = "Verified: ${check.summary}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+                        is StreamCheckState.Failed -> {
+                            Surface(
+                                shape = MaterialTheme.shapes.small,
+                                color = MaterialTheme.colorScheme.errorContainer,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = FontAwesomeIcons.Solid.ExclamationTriangle,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = check.reason,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onErrorContainer
+                                    )
+                                }
+                            }
+                        }
+                        else -> Unit
+                    }
+
+                    TextButton(
+                        onClick = onOpenCloudflareR2,
+                        modifier = Modifier.align(Alignment.Start)
+                    ) {
+                        Icon(
+                            imageVector = FontAwesomeIcons.Solid.ExternalLinkAlt,
+                            contentDescription = null,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Need free video hosting? Open Cloudflare R2")
+                    }
 
                     OutlinedTextField(
                         value = posterUrl,
@@ -828,6 +950,39 @@ private fun MovieEditorDialog(
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.weight(1f)
                         )
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Genres (select up to 10)",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            uiState.genres.forEach { genre ->
+                                val selected = genre.id in genreIds
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = {
+                                        genreIds = if (selected) {
+                                            genreIds - genre.id
+                                        } else if (genreIds.size < 10) {
+                                            genreIds + genre.id
+                                        } else {
+                                            genreIds
+                                        }
+                                    },
+                                    label = { Text(genre.name) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                    )
+                                )
+                            }
+                        }
                     }
 
                     OutlinedTextField(
@@ -876,7 +1031,7 @@ private fun MovieEditorDialog(
                                 )
                                 Text(
                                     text = if (isPublished) {
-                                        "Immediately appears in Streaming Now"
+                                        "Immediately appears in the app for viewers"
                                     } else {
                                         "Only visible inside your Curator Studio"
                                     },

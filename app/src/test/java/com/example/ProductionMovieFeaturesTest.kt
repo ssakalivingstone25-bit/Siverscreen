@@ -1,0 +1,119 @@
+package com.example
+
+import com.example.data.remote.StreamCheckState
+import com.example.data.remote.StreamUrlValidator
+import com.example.data.repository.MovieRatingsRepository
+import com.example.model.FavoriteMovie
+import com.example.model.GenreCatalog
+import com.example.model.MovieRating
+import com.example.model.PublishedMovie
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ProductionMovieFeaturesTest {
+
+    @Test
+    fun `aggregateRatings computes real averages, counts, and currentUserId rating without simulation`() {
+        val ratings = listOf(
+            MovieRating(id = "m1_u1", movieId = "m1", userId = "u1", rating = 5L),
+            MovieRating(id = "m1_u2", movieId = "m1", userId = "u2", rating = 3L),
+            MovieRating(id = "m2_u2", movieId = "m2", userId = "u2", rating = 4L),
+            MovieRating(id = "bad", movieId = "m1", userId = "u3", rating = 0L)
+        )
+
+        val statsForU1 = MovieRatingsRepository.aggregateRatings(ratings, currentUserId = "u1")
+        assertEquals(2, statsForU1["m1"]?.ratingCount)
+        assertEquals(4.0, statsForU1["m1"]?.averageRating ?: 0.0, 0.001)
+        assertEquals(5, statsForU1["m1"]?.userRating)
+
+        assertEquals(1, statsForU1["m2"]?.ratingCount)
+        assertEquals(4.0, statsForU1["m2"]?.averageRating ?: 0.0, 0.001)
+        assertNull(statsForU1["m2"]?.userRating)
+
+        val emptyStats = MovieRatingsRepository.aggregateRatings(emptyList(), currentUserId = "u1")
+        assertTrue(emptyStats.isEmpty())
+    }
+
+    @Test
+    fun `PublishedMovie toSummary defaults to zero rating when no community ratings exist`() {
+        val movie = PublishedMovie(
+            id = "doc_123",
+            title = "Silver Feature",
+            streamUrl = "https://cdn.example.com/film.mp4",
+            genreIds = listOf(28L, 18L)
+        )
+
+        val unratedSummary = movie.toSummary(ratingStats = null)
+        assertEquals(0.0, unratedSummary.voteAverage, 0.0)
+        assertEquals(0, unratedSummary.voteCount)
+
+        val stats = MovieRatingsRepository.aggregateRatings(
+            listOf(MovieRating(movieId = "doc_123", userId = "u1", rating = 5L)),
+            currentUserId = "u1"
+        )["doc_123"]
+        val ratedSummary = movie.toSummary(ratingStats = stats)
+        assertEquals(5.0, ratedSummary.voteAverage, 0.0)
+        assertEquals(1, ratedSummary.voteCount)
+    }
+
+    @Test
+    fun `GenreCatalog maps IDs and FavoriteMovie builds valid Firestore payload`() {
+        val items = GenreCatalog.itemsFor(listOf(28L, 878L, 99999L))
+        assertEquals(2, items.size)
+        assertEquals("Action", items[0].name)
+        assertEquals("Sci-Fi", items[1].name)
+
+        val movie = PublishedMovie(
+            id = "mov_1",
+            title = "Nightfall",
+            streamUrl = "https://cdn.example.com/nightfall.mp4",
+            posterUrl = "https://cdn.example.com/poster.jpg",
+            vjName = "VJ Emmy"
+        )
+        val payload = FavoriteMovie.createPayload("user_abc", movie)
+        assertEquals("user_abc", payload["userId"])
+        assertEquals("mov_1", payload["movieId"])
+        assertEquals("Nightfall", payload["title"])
+        assertEquals("VJ Emmy", payload["vjName"])
+    }
+
+    @Test
+    fun `StreamUrlValidator blocks HTML wrapper links and validates direct MP4 URLs`() {
+        val yt = StreamUrlValidator.analyzeUrl("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+        assertTrue(yt.isBlockingError)
+
+        val drive = StreamUrlValidator.analyzeUrl("https://drive.google.com/file/d/12345/view")
+        assertTrue(drive.isBlockingError)
+
+        val expiring = StreamUrlValidator.analyzeUrl("https://cdn.example.com/video.mp4?Expires=9999999")
+        assertFalse(expiring.isBlockingError)
+        assertTrue(expiring.isWarning)
+
+        val r2Mp4 = StreamUrlValidator.analyzeUrl("https://pub-abc123.r2.dev/movies/nightfall.mp4")
+        assertFalse(r2Mp4.isBlockingError)
+        assertFalse(r2Mp4.isWarning)
+        assertTrue(r2Mp4.supportsOfflineDownload)
+
+        val htmlCheck = StreamUrlValidator.evaluateResponse(
+            code = 200,
+            contentType = "text/html; charset=utf-8",
+            contentLength = 1024L,
+            acceptRanges = "",
+            isHls = false
+        )
+        assertTrue(htmlCheck is StreamCheckState.Failed)
+
+        val mp4Check = StreamUrlValidator.evaluateResponse(
+            code = 206,
+            contentType = "video/mp4",
+            contentLength = 734_003_200L,
+            acceptRanges = "bytes",
+            isHls = false
+        )
+        assertTrue(mp4Check is StreamCheckState.Verified)
+        assertTrue((mp4Check as StreamCheckState.Verified).supportsByteRanges)
+    }
+}

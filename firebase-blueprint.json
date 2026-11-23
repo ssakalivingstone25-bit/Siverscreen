@@ -2,7 +2,7 @@
   "entities": {
     "WatchlistMovie": {
       "title": "WatchlistMovie",
-      "description": "A movie saved to or watched by a user, synced with TMDb metadata for Taste DNA recommendations.",
+      "description": "Legacy per-user watchlist record.",
       "type": "object",
       "properties": {
         "userId": {
@@ -11,7 +11,7 @@
         },
         "movieId": {
           "type": "integer",
-          "description": "TMDb movie identifier."
+          "description": "Numeric movie identifier."
         },
         "title": {
           "type": "string",
@@ -19,11 +19,11 @@
         },
         "posterPath": {
           "type": "string",
-          "description": "TMDb poster path or empty string."
+          "description": "Poster path or URL."
         },
         "backdropPath": {
           "type": "string",
-          "description": "TMDb backdrop path or empty string."
+          "description": "Backdrop path or URL."
         },
         "overview": {
           "type": "string",
@@ -35,11 +35,11 @@
         },
         "voteAverage": {
           "type": "number",
-          "description": "TMDb rating from 0 to 10."
+          "description": "Rating from 0 to 10."
         },
         "genreIds": {
           "type": "array",
-          "description": "Bounded list of up to 10 TMDb genre IDs."
+          "description": "Bounded list of up to 10 genre IDs."
         },
         "status": {
           "type": "string",
@@ -48,11 +48,11 @@
         },
         "userRating": {
           "type": "number",
-          "description": "Optional user score from 0 to 10."
+          "description": "Optional user score."
         },
         "vjId": {
           "type": "string",
-          "description": "Optional VJ narrator identifier associated with this pick."
+          "description": "Optional VJ narrator identifier."
         },
         "createdAt": {
           "type": "string",
@@ -82,7 +82,7 @@
     },
     "FollowedVj": {
       "title": "FollowedVj",
-      "description": "A VJ narrator/curator followed by the user to personalize Taste DNA rankings.",
+      "description": "A VJ narrator/curator followed by the user.",
       "type": "object",
       "properties": {
         "userId": {
@@ -112,7 +112,7 @@
     },
     "TasteProfile": {
       "title": "TasteProfile",
-      "description": "User's active mood preset and preferred genres for Taste DNA recommendations.",
+      "description": "User preference record.",
       "type": "object",
       "properties": {
         "userId": {
@@ -122,11 +122,11 @@
         "selectedMood": {
           "type": "string",
           "enum": ["ALL", "ADRENALINE", "MIND_BENDER", "HEARTFELT", "CHILL_NIGHT", "CULT_CLASSIC"],
-          "description": "Selected Taste DNA mood preset."
+          "description": "Preference preset."
         },
         "preferredGenreIds": {
           "type": "array",
-          "description": "Bounded list of up to 10 preferred TMDb genre IDs."
+          "description": "Bounded list of up to 10 preferred genre IDs."
         },
         "createdAt": {
           "type": "string",
@@ -180,7 +180,7 @@
         },
         "genreIds": {
           "type": "array",
-          "description": "Bounded list of up to 10 TMDb genre IDs."
+          "description": "Bounded list of up to 10 genre IDs."
         },
         "vjName": {
           "type": "string",
@@ -192,7 +192,7 @@
         },
         "tmdbId": {
           "type": "integer",
-          "description": "Linked TMDb movie ID or 0 for standalone releases."
+          "description": "Legacy optional reference ID or 0."
         },
         "isPublished": {
           "type": "boolean",
@@ -227,6 +227,116 @@
         "updatedAt"
       ]
     },
+    "MovieRating": {
+      "title": "MovieRating",
+      "description": "Real-time per-user 1-to-5 star rating for a published movie, keyed as {movieId}_{userId}.",
+      "type": "object",
+      "properties": {
+        "movieId": {
+          "type": "string",
+          "description": "Document ID of the rated movie in publishedMovies."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Authenticated voter UID."
+        },
+        "rating": {
+          "type": "integer",
+          "description": "Integer star rating from 1 to 5."
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Always true so community rating averages can be read publicly."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when rated (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when rating updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["movieId", "userId", "rating", "isPublic", "createdAt", "updatedAt"]
+    },
+    "FavoriteMovie": {
+      "title": "FavoriteMovie",
+      "description": "A published movie saved to a signed-in user's real-time Favorites list.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID."
+        },
+        "movieId": {
+          "type": "string",
+          "description": "Document ID of the favorited movie in publishedMovies."
+        },
+        "title": {
+          "type": "string",
+          "description": "Movie display title."
+        },
+        "posterUrl": {
+          "type": "string",
+          "description": "HTTPS poster image URL or empty string."
+        },
+        "backdropUrl": {
+          "type": "string",
+          "description": "HTTPS backdrop image URL or empty string."
+        },
+        "streamUrl": {
+          "type": "string",
+          "description": "Direct HTTPS video stream URL."
+        },
+        "overview": {
+          "type": "string",
+          "description": "Movie synopsis."
+        },
+        "releaseYear": {
+          "type": "string",
+          "description": "Four-digit release year or empty string."
+        },
+        "runtimeMinutes": {
+          "type": "integer",
+          "description": "Duration in minutes (0..600)."
+        },
+        "genreIds": {
+          "type": "array",
+          "description": "Bounded list of up to 10 genre IDs."
+        },
+        "vjName": {
+          "type": "string",
+          "description": "Optional VJ narrator credit."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when favorited (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "movieId",
+        "title",
+        "posterUrl",
+        "backdropUrl",
+        "streamUrl",
+        "overview",
+        "releaseYear",
+        "runtimeMinutes",
+        "genreIds",
+        "vjName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
     "AdminUser": {
       "title": "AdminUser",
       "description": "Server/console-provisioned curator admin record.",
@@ -243,7 +353,11 @@
   "firestore": {
     "/users/{userId}/watchlist/{movieId}": {
       "schema": { "$ref": "#/entities/WatchlistMovie" },
-      "description": "Per-user personalized movie watchlist and watched history."
+      "description": "Legacy per-user watchlist collection."
+    },
+    "/users/{userId}/favorites/{movieId}": {
+      "schema": { "$ref": "#/entities/FavoriteMovie" },
+      "description": "Per-user real-time favorites list referencing publishedMovies."
     },
     "/users/{userId}/followedVjs/{vjId}": {
       "schema": { "$ref": "#/entities/FollowedVj" },
@@ -251,11 +365,15 @@
     },
     "/users/{userId}/preferences/{prefId}": {
       "schema": { "$ref": "#/entities/TasteProfile" },
-      "description": "User Taste DNA mood and genre preferences."
+      "description": "User preferences record."
     },
     "/publishedMovies/{movieId}": {
       "schema": { "$ref": "#/entities/PublishedMovie" },
       "description": "Curator-published streaming movies watchable online by visitors and downloadable by signed-in users."
+    },
+    "/movieRatings/{ratingDocId}": {
+      "schema": { "$ref": "#/entities/MovieRating" },
+      "description": "Real-time per-user community ratings (1..5 stars) for published movies."
     },
     "/admins/{adminId}": {
       "schema": { "$ref": "#/entities/AdminUser" },

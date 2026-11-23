@@ -57,6 +57,35 @@ service cloud.firestore {
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
+    function isValidFavoriteMovie(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             isValidId(data.movieId) &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+             data.posterUrl is string && data.posterUrl.size() <= 1000 &&
+             (data.posterUrl == '' || data.posterUrl.matches('^https://.*')) &&
+             data.backdropUrl is string && data.backdropUrl.size() <= 1000 &&
+             (data.backdropUrl == '' || data.backdropUrl.matches('^https://.*')) &&
+             data.streamUrl is string && data.streamUrl.size() >= 10 && data.streamUrl.size() <= 1000 &&
+             data.streamUrl.matches('^https://.*') &&
+             data.overview is string && data.overview.size() <= 2000 &&
+             data.releaseYear is string && data.releaseYear.size() <= 10 &&
+             data.runtimeMinutes is int && data.runtimeMinutes >= 0 && data.runtimeMinutes <= 600 &&
+             data.genreIds is list && data.genreIds.size() <= 10 &&
+             (data.genreIds.size() == 0 || data.genreIds[0] is int) &&
+             data.vjName is string && data.vjName.size() <= 80 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidMovieRating(data) {
+      return isValidId(data.movieId) &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.rating is int && data.rating >= 1 && data.rating <= 5 &&
+             data.isPublic is bool && data.isPublic == true &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
     function isValidFollowedVj(data, userId) {
       return data.userId is string && data.userId == userId &&
              data.vjId is string && data.vjId.size() >= 1 && data.vjId.size() <= 64 &&
@@ -137,6 +166,67 @@ service cloud.firestore {
                        ]);
 
       allow delete: if isCuratorAdmin() && isValidId(movieId);
+    }
+
+    match /movieRatings/{ratingDocId} {
+      allow get: if isValidId(ratingDocId) && existing().isPublic == true;
+      allow list: if existing().isPublic == true;
+
+      allow create: if isSignedIn() &&
+                       isValidId(ratingDocId) &&
+                       incoming().userId == request.auth.uid &&
+                       ratingDocId == incoming().movieId + '_' + request.auth.uid &&
+                       incoming().keys().hasAll(['movieId', 'userId', 'rating', 'isPublic', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['movieId', 'userId', 'rating', 'isPublic', 'createdAt', 'updatedAt']) &&
+                       isValidMovieRating(incoming()) &&
+                       exists(/databases/$(database)/documents/publishedMovies/$(incoming().movieId));
+
+      allow update: if isSignedIn() &&
+                       isValidId(ratingDocId) &&
+                       isOwner(existing().userId) &&
+                       isValidMovieRating(incoming()) &&
+                       incoming().movieId == existing().movieId &&
+                       incoming().userId == existing().userId &&
+                       incoming().isPublic == existing().isPublic &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['rating', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(ratingDocId) && isOwner(existing().userId);
+    }
+
+    match /users/{userId}/favorites/{movieId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(movieId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(movieId) &&
+                       incoming().movieId == movieId &&
+                       incoming().keys().hasAll([
+                         'userId', 'movieId', 'title', 'posterUrl', 'backdropUrl',
+                         'streamUrl', 'overview', 'releaseYear', 'runtimeMinutes',
+                         'genreIds', 'vjName', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'movieId', 'title', 'posterUrl', 'backdropUrl',
+                         'streamUrl', 'overview', 'releaseYear', 'runtimeMinutes',
+                         'genreIds', 'vjName', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidFavoriteMovie(incoming(), userId) &&
+                       exists(/databases/$(database)/documents/publishedMovies/$(movieId));
+
+      allow update: if isOwner(userId) &&
+                       isValidId(movieId) &&
+                       isValidFavoriteMovie(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().movieId == existing().movieId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'title', 'posterUrl', 'backdropUrl', 'streamUrl',
+                         'overview', 'releaseYear', 'runtimeMinutes', 'genreIds',
+                         'vjName', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(movieId);
     }
 
     match /users/{userId}/watchlist/{movieId} {

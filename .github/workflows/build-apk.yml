@@ -47,7 +47,6 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '9.3.1'
-          cache-provider: 'basic'
           cache-cleanup: 'always'
 
       - name: Restore debug keystore for Firebase Google Sign-In
@@ -60,19 +59,10 @@ jobs:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: bash .github/scripts/restore-google-services.sh
 
-      - name: Configure TMDB_API_KEY secret
-        env:
-          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+      - name: Ensure .env file exists for Secrets Gradle Plugin
         run: |
-          CLEAN_KEY=$(printf '%s' "$TMDB_API_KEY" | tr -d '\r\n"' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
-          if [ -n "$CLEAN_KEY" ]; then
-            printf 'TMDB_API_KEY=%s\n' "$CLEAN_KEY" > .env
-            echo "Configured .env with sanitized TMDB_API_KEY."
-          else
-            echo "TMDB_API_KEY secret not set; creating fallback .env file."
-            if [ ! -f .env ]; then
-              cp .env.example .env 2>/dev/null || touch .env
-            fi
+          if [ ! -f .env ]; then
+            cp .env.example .env 2>/dev/null || touch .env
           fi
 
       - name: Build Debug APK

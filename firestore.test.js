@@ -346,3 +346,210 @@ test("PublishedMovies: curator admin can publish/update/delete; regular & spoofe
   await assertSucceeds(ownerDb.collection("publishedMovies").doc("draft_1").delete());
 });
 
+test("MovieRatings: public read with isPublic filter, owner create/update/delete, validation & orphan guards", async () => {
+  const OWNER_UID = "owner_curator";
+  const ownerDb = testEnv
+    .authenticatedContext(OWNER_UID, {
+      email: "ssakalivingstone25@gmail.com",
+      email_verified: true,
+    })
+    .firestore(DATABASE_ID);
+
+  const aliceDb = dbFor(ALICE_UID);
+  const bobDb = dbFor(BOB_UID);
+  const unauthDb = dbFor(null);
+  const ts = new Date(Date.now() - 10000);
+
+  await assertSucceeds(
+    ownerDb.collection("publishedMovies").doc("neon_1").set({
+      publisherId: OWNER_UID,
+      title: "Neon Horizon",
+      overview: "Feature",
+      streamUrl: "https://cdn.example.com/neon.mp4",
+      posterUrl: "",
+      backdropUrl: "",
+      releaseYear: "2026",
+      runtimeMinutes: 100,
+      genreIds: [878],
+      vjName: "VJ Nova",
+      vjNote: "",
+      tmdbId: 0,
+      isPublished: true,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Visitors & signed-in users can query public ratings even when empty
+  await assertSucceeds(unauthDb.collection("movieRatings").where("isPublic", "==", true).get());
+  await assertSucceeds(aliceDb.collection("movieRatings").where("isPublic", "==", true).get());
+
+  // Unauthenticated user cannot rate
+  await assertFails(
+    unauthDb.collection("movieRatings").doc("neon_1_anon").set({
+      movieId: "neon_1",
+      userId: "anon",
+      rating: 5,
+      isPublic: true,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Rating non-existent movie fails (Global Consistency Invariant)
+  await assertFails(
+    aliceDb.collection("movieRatings").doc(`missing_movie_${ALICE_UID}`).set({
+      movieId: "missing_movie",
+      userId: ALICE_UID,
+      rating: 5,
+      isPublic: true,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Rating out of bounds (0 or 6) fails
+  await assertFails(
+    aliceDb.collection("movieRatings").doc(`neon_1_${ALICE_UID}`).set({
+      movieId: "neon_1",
+      userId: ALICE_UID,
+      rating: 6,
+      isPublic: true,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Mismatched doc ID fails
+  await assertFails(
+    aliceDb.collection("movieRatings").doc("wrong_doc_id").set({
+      movieId: "neon_1",
+      userId: ALICE_UID,
+      rating: 5,
+      isPublic: true,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Valid create & update by Alice
+  const aliceRatingRef = aliceDb.collection("movieRatings").doc(`neon_1_${ALICE_UID}`);
+  await assertSucceeds(
+    aliceRatingRef.set({
+      movieId: "neon_1",
+      userId: ALICE_UID,
+      rating: 4,
+      isPublic: true,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(
+    aliceRatingRef.update({
+      rating: 5,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Bob cannot overwrite or delete Alice's rating
+  await assertFails(
+    bobDb.collection("movieRatings").doc(`neon_1_${ALICE_UID}`).update({
+      rating: 1,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertFails(bobDb.collection("movieRatings").doc(`neon_1_${ALICE_UID}`).delete());
+
+  // Unfiltered scraping fails
+  await assertFails(unauthDb.collection("movieRatings").get());
+
+  // Alice can delete her own rating
+  await assertSucceeds(aliceRatingRef.delete());
+});
+
+test("Favorites: owner-scoped real-time favorites CRUD and cross-user isolation", async () => {
+  const OWNER_UID = "owner_curator";
+  const ownerDb = testEnv
+    .authenticatedContext(OWNER_UID, {
+      email: "ssakalivingstone25@gmail.com",
+      email_verified: true,
+    })
+    .firestore(DATABASE_ID);
+
+  const aliceDb = dbFor(ALICE_UID);
+  const bobDb = dbFor(BOB_UID);
+  const unauthDb = dbFor(null);
+  const ts = new Date(Date.now() - 10000);
+
+  await assertSucceeds(
+    ownerDb.collection("publishedMovies").doc("neon_1").set({
+      publisherId: OWNER_UID,
+      title: "Neon Horizon",
+      overview: "Feature",
+      streamUrl: "https://cdn.example.com/neon.mp4",
+      posterUrl: "https://cdn.example.com/poster.jpg",
+      backdropUrl: "",
+      releaseYear: "2026",
+      runtimeMinutes: 100,
+      genreIds: [878],
+      vjName: "VJ Nova",
+      vjNote: "",
+      tmdbId: 0,
+      isPublished: true,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Unauthenticated cannot list or write favorites
+  await assertFails(unauthDb.collection("users").doc(ALICE_UID).collection("favorites").get());
+
+  // Cannot favorite non-existent published movie
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("favorites").doc("non_existent").set({
+      userId: ALICE_UID,
+      movieId: "non_existent",
+      title: "Fake",
+      posterUrl: "",
+      backdropUrl: "",
+      streamUrl: "https://cdn.example.com/fake.mp4",
+      overview: "",
+      releaseYear: "2026",
+      runtimeMinutes: 90,
+      genreIds: [],
+      vjName: "",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Alice creates & lists her favorite cleanly
+  const favRef = aliceDb.collection("users").doc(ALICE_UID).collection("favorites").doc("neon_1");
+  await assertSucceeds(
+    favRef.set({
+      userId: ALICE_UID,
+      movieId: "neon_1",
+      title: "Neon Horizon",
+      posterUrl: "https://cdn.example.com/poster.jpg",
+      backdropUrl: "",
+      streamUrl: "https://cdn.example.com/neon.mp4",
+      overview: "Feature",
+      releaseYear: "2026",
+      runtimeMinutes: 100,
+      genreIds: [878],
+      vjName: "VJ Nova",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).collection("favorites").get());
+
+  // Cross-user isolation: Bob cannot read or delete Alice's favorites
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("favorites").get());
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("favorites").doc("neon_1").delete());
+
+  // Alice deletes her favorite cleanly
+  await assertSucceeds(favRef.delete());
+});
+
+

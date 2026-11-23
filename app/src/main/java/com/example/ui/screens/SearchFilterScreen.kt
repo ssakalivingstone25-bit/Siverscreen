@@ -61,16 +61,17 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.GenreItem
-import com.example.model.MovieSummary
+import com.example.model.PublishedMovie
 import com.example.model.SearchFilterState
 import com.example.model.SortOption
 import com.example.model.UiState
-import com.example.ui.components.MoviePosterCard
+import com.example.ui.components.ErrorStateCard
+import com.example.ui.components.PublishedMoviePosterCard
 import com.example.ui.components.ShimmerBox
-import com.example.ui.components.TmdbErrorOrMissingKeyCard
 import com.example.ui.viewmodel.SearchUiModel
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
+import compose.icons.fontawesomeicons.solid.Film
 import compose.icons.fontawesomeicons.solid.MicrophoneAlt
 import compose.icons.fontawesomeicons.solid.Search
 import compose.icons.fontawesomeicons.solid.SlidersH
@@ -88,15 +89,14 @@ fun SearchFilterScreen(
     onToggleQuickGenre: (Int) -> Unit,
     onApplyFilters: (SearchFilterState) -> Unit,
     onClearFilters: () -> Unit,
-    onMovieClick: (Int) -> Unit,
-    onToggleWatchlist: (MovieSummary, Boolean) -> Unit,
+    onMovieClick: (PublishedMovie) -> Unit,
+    onToggleFavorite: (PublishedMovie, Boolean) -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var showFilterSheet by remember { mutableStateOf(false) }
 
     Column(modifier = modifier.fillMaxSize()) {
-        // Search & Filter Header
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -181,7 +181,7 @@ fun SearchFilterScreen(
                     ) {
                         Icon(
                             imageVector = FontAwesomeIcons.Solid.SlidersH,
-                            contentDescription = "Detailed Search Filters",
+                            contentDescription = "Search Filters",
                             tint = if (filterState.activeFilterCount > 0) {
                                 MaterialTheme.colorScheme.primary
                             } else {
@@ -194,7 +194,6 @@ fun SearchFilterScreen(
             }
         }
 
-        // Quick Genre Chips Row
         val genres = (uiState as? UiState.Success)?.data?.genres.orEmpty()
         if (genres.isNotEmpty()) {
             LazyRow(
@@ -216,7 +215,6 @@ fun SearchFilterScreen(
             }
         }
 
-        // Active Filter Summary Bar
         if (filterState.activeFilterCount > 0) {
             Row(
                 modifier = Modifier
@@ -252,7 +250,7 @@ fun SearchFilterScreen(
                             append(" • ${filterState.minYear}-${filterState.maxYear}")
                         }
                         if (filterState.onlyVjPicks) {
-                            append(" • VJ Picks")
+                            append(" • VJ Narrated")
                         }
                     }
                     if (suffix.isNotEmpty()) {
@@ -271,7 +269,6 @@ fun SearchFilterScreen(
             Spacer(modifier = Modifier.height(6.dp))
         }
 
-        // Results Area
         when (uiState) {
             is UiState.Loading -> {
                 LazyVerticalGrid(
@@ -291,14 +288,15 @@ fun SearchFilterScreen(
                     }
                 }
             }
-            is UiState.Error -> TmdbErrorOrMissingKeyCard(
+            is UiState.Error -> ErrorStateCard(
                 message = uiState.message,
-                isMissingApiKey = uiState.isMissingApiKey,
-                onRetry = onRetry
+                onRetry = onRetry,
+                modifier = modifier
             )
             is UiState.Success -> {
                 val results = uiState.data.results
                 if (results.isEmpty()) {
+                    val hasActiveQueryOrFilters = filterState.query.isNotBlank() || filterState.activeFilterCount > 0
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -307,29 +305,38 @@ fun SearchFilterScreen(
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(
-                                imageVector = FontAwesomeIcons.Solid.Search,
+                                imageVector = if (hasActiveQueryOrFilters) FontAwesomeIcons.Solid.Search else FontAwesomeIcons.Solid.Film,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(40.dp)
                             )
                             Spacer(modifier = Modifier.height(12.dp))
                             Text(
-                                text = "No matching films found",
+                                text = if (hasActiveQueryOrFilters) "No matching movies found" else "No movies uploaded yet",
                                 style = MaterialTheme.typography.titleLarge,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                text = "Try widening your rating, release year, or genre filters.",
+                                text = if (hasActiveQueryOrFilters) {
+                                    "Try widening your search, minimum rating, or genre filters."
+                                } else {
+                                    "Published movies will appear here immediately for search and filtering."
+                                },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            Spacer(modifier = Modifier.height(16.dp))
-                            OutlinedButton(
-                                onClick = onClearFilters,
-                                modifier = Modifier.height(48.dp)
-                            ) {
-                                Text(stringResource(R.string.action_clear_filters))
+                            if (hasActiveQueryOrFilters) {
+                                Spacer(modifier = Modifier.height(16.dp))
+                                OutlinedButton(
+                                    onClick = {
+                                        onQueryChange("")
+                                        onClearFilters()
+                                    },
+                                    modifier = Modifier.height(48.dp)
+                                ) {
+                                    Text(stringResource(R.string.action_clear_filters))
+                                }
                             }
                         }
                     }
@@ -341,12 +348,14 @@ fun SearchFilterScreen(
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
-                        items(results, key = { it.movie.id }) { ranked ->
-                            MoviePosterCard(
-                                rankedMovie = ranked,
-                                isSaved = ranked.movie.id in uiState.data.savedMovieIds,
+                        items(results, key = { it.id }) { movie ->
+                            val isFav = movie.id in uiState.data.favoriteMovieIds
+                            PublishedMoviePosterCard(
+                                movie = movie,
+                                ratingStats = uiState.data.ratingStatsByMovieId[movie.id],
+                                isFavorite = isFav,
                                 onMovieClick = onMovieClick,
-                                onToggleWatchlist = onToggleWatchlist
+                                onToggleFavorite = onToggleFavorite
                             )
                         }
                     }
@@ -399,7 +408,7 @@ private fun DetailedFilterModalSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Detailed Search Filter",
+                    text = "Filter & Sort",
                     style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -410,10 +419,9 @@ private fun DetailedFilterModalSheet(
                 }
             }
 
-            // Sort Order
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Sort Results By",
+                    text = "Sort Movies By",
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -437,14 +445,13 @@ private fun DetailedFilterModalSheet(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-            // Minimum TMDb Rating
             Column {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "Minimum TMDb Rating",
+                        text = "Minimum Viewer Rating",
                         style = MaterialTheme.typography.titleSmall
                     )
                     if (draft.minRating == 0f) {
@@ -476,7 +483,7 @@ private fun DetailedFilterModalSheet(
                         val snapped = (it * 2f).roundToInt() / 2f
                         draft = draft.copy(minRating = snapped)
                     },
-                    valueRange = 0f..9f,
+                    valueRange = 0f..5f,
                     colors = SliderDefaults.colors(
                         thumbColor = MaterialTheme.colorScheme.primary,
                         activeTrackColor = MaterialTheme.colorScheme.primary
@@ -484,7 +491,6 @@ private fun DetailedFilterModalSheet(
                 )
             }
 
-            // Release Year Range
             Column {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -516,7 +522,6 @@ private fun DetailedFilterModalSheet(
                 )
             }
 
-            // VJ Curated Picks Only
             Surface(
                 shape = MaterialTheme.shapes.medium,
                 color = MaterialTheme.colorScheme.surfaceVariant,
@@ -542,11 +547,11 @@ private fun DetailedFilterModalSheet(
                         Spacer(modifier = Modifier.width(12.dp))
                         Column {
                             Text(
-                                text = "VJ Curated Picks Only",
+                                text = "VJ Narrated Only",
                                 style = MaterialTheme.typography.titleSmall
                             )
                             Text(
-                                text = "Limit results to films with VJ commentary",
+                                text = "Limit results to movies with a VJ narrator",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -563,7 +568,6 @@ private fun DetailedFilterModalSheet(
                 }
             }
 
-            // Genres Multi-Select
             if (genres.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(

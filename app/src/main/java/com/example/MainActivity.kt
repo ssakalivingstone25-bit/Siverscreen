@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -48,11 +49,9 @@ import com.example.auth.signOut
 import com.example.data.download.DownloadStartResult
 import com.example.data.download.MovieDownloadManager
 import com.example.data.download.MovieDownloadState
-import com.example.data.repository.MovieRepository
+import com.example.data.repository.FavoritesRepository
+import com.example.data.repository.MovieRatingsRepository
 import com.example.data.repository.PublishedMovieRepository
-import com.example.data.repository.VjRepository
-import com.example.data.repository.WatchlistRepository
-import com.example.model.MoodPreset
 import com.example.model.PublishedMovie
 import com.example.model.UiState
 import com.example.ui.components.SignInPromptSheet
@@ -62,23 +61,24 @@ import com.example.ui.components.SilverScreenTopBar
 import com.example.ui.components.TopDestination
 import com.example.ui.screens.CuratorStudioScreen
 import com.example.ui.screens.DiscoverScreen
+import com.example.ui.screens.FavoritesScreen
 import com.example.ui.screens.MovieDetailScreen
 import com.example.ui.screens.MoviePlayerScreen
 import com.example.ui.screens.SearchFilterScreen
 import com.example.ui.screens.VjHubScreen
-import com.example.ui.screens.WatchlistScreen
 import com.example.ui.theme.SilverScreenTheme
 import com.example.ui.viewmodel.CuratorStudioViewModel
 import com.example.ui.viewmodel.DiscoverViewModel
+import com.example.ui.viewmodel.FavoritesViewModel
 import com.example.ui.viewmodel.MovieDetailViewModel
 import com.example.ui.viewmodel.SearchFilterViewModel
 import com.example.ui.viewmodel.VjHubViewModel
-import com.example.ui.viewmodel.WatchlistViewModel
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -86,7 +86,9 @@ import kotlinx.coroutines.launch
 private data class SignInPromptRequest(
     val headline: String,
     val subtitle: String,
-    val pendingDownloadMovie: PublishedMovie? = null
+    val pendingDownloadMovie: PublishedMovie? = null,
+    val pendingFavoriteMovie: Pair<PublishedMovie, Boolean>? = null,
+    val pendingRating: Pair<PublishedMovie, Int>? = null
 )
 
 private object DetailRoutes {
@@ -94,9 +96,8 @@ private object DetailRoutes {
     const val CURATOR_STUDIO = "studio"
     const val MOVIE_PLAYER = "movie_player?title={title}&subtitle={subtitle}&streamUrl={streamUrl}"
 
-    fun movieDetail(movieId: Int, publishedDocId: String = ""): String =
-        if (publishedDocId.isBlank()) "movie_detail/$movieId"
-        else "movie_detail/$movieId?publishedId=${Uri.encode(publishedDocId)}"
+    fun movieDetail(movie: PublishedMovie): String =
+        "movie_detail/${movie.stableNumericId}?publishedId=${Uri.encode(movie.id)}"
 
     fun moviePlayer(movie: PublishedMovie): String {
         val subtitle = listOfNotNull(
@@ -118,7 +119,9 @@ private object DetailRoutes {
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        runCatching { com.google.android.gms.ads.MobileAds.initialize(this) {} }
+        lifecycleScope.launch(Dispatchers.IO) {
+            runCatching { com.google.android.gms.ads.MobileAds.initialize(applicationContext) {} }
+        }
         enableEdgeToEdge()
         setContent {
             SilverScreenTheme {
@@ -136,9 +139,18 @@ fun SilverScreenRoot(auth: FirebaseAuth = Firebase.auth) {
     val downloadManager = remember(appContext) { MovieDownloadManager(appContext) }
     val downloads by downloadManager.downloads.collectAsStateWithLifecycle()
 
+    val firestore = remember(appContext) {
+        FirebaseFirestore.getInstance(appContext.getString(R.string.firestore_database_id))
+    }
+    val publishedMovieRepository = remember(firestore) { PublishedMovieRepository(firestore) }
+    val movieRatingsRepository = remember(firestore) { MovieRatingsRepository(firestore) }
+    val favoritesRepository = remember(firestore) { FavoritesRepository(firestore) }
+
     var currentUser by remember { mutableStateOf(auth.currentUser) }
     var signInPrompt by remember { mutableStateOf<SignInPromptRequest?>(null) }
     var pendingDownloadAfterAuth by remember { mutableStateOf<PublishedMovie?>(null) }
+    var pendingFavoriteAfterAuth by remember { mutableStateOf<Pair<PublishedMovie, Boolean>?>(null) }
+    var pendingRatingAfterAuth by remember { mutableStateOf<Pair<PublishedMovie, Int>?>(null) }
     var pendingBannerMessage by remember { mutableStateOf<String?>(null) }
 
     DisposableEffect(auth) {
@@ -174,7 +186,7 @@ fun SilverScreenRoot(auth: FirebaseAuth = Firebase.auth) {
     val startMovieDownload: (PublishedMovie) -> String = { movie ->
         when (val result = downloadManager.startDownload(movie)) {
             is DownloadStartResult.Started ->
-                "Downloading \"${movie.title}\" — track progress in notifications or Watchlist."
+                "Downloading \"${movie.title}\" — track progress in Favorites → Downloads."
             is DownloadStartResult.AlreadyDownloaded ->
                 "\"${movie.title}\" is already downloaded for offline viewing."
             is DownloadStartResult.AlreadyInProgress ->
@@ -184,12 +196,46 @@ fun SilverScreenRoot(auth: FirebaseAuth = Firebase.auth) {
         }
     }
 
-    // Resume a requested download automatically once Google Sign-In completes
-    LaunchedEffect(currentUser?.uid, pendingDownloadAfterAuth) {
-        val queuedMovie = pendingDownloadAfterAuth
-        if (currentUser != null && queuedMovie != null) {
+    // Automatically execute any queued download / favorite / rating right after Google Sign-In completes
+    LaunchedEffect(
+        currentUser?.uid,
+        pendingDownloadAfterAuth,
+        pendingFavoriteAfterAuth,
+        pendingRatingAfterAuth
+    ) {
+        val signedInUser = currentUser ?: return@LaunchedEffect
+
+        pendingDownloadAfterAuth?.let { queuedMovie ->
             pendingBannerMessage = startMovieDownload(queuedMovie)
             pendingDownloadAfterAuth = null
+        }
+
+        pendingFavoriteAfterAuth?.let { (movie, isCurrentlyFavorite) ->
+            favoritesRepository.toggleFavorite(movie, isCurrentlyFavorite)
+                .onSuccess { nowFav ->
+                    pendingBannerMessage = if (nowFav) {
+                        "Added \"${movie.title}\" to Favorites"
+                    } else {
+                        "Removed \"${movie.title}\" from Favorites"
+                    }
+                }
+                .onFailure { err ->
+                    pendingBannerMessage = err.localizedMessage ?: "Failed to update favorites"
+                }
+            pendingFavoriteAfterAuth = null
+        }
+
+        pendingRatingAfterAuth?.let { (movie, stars) ->
+            if (signedInUser.uid.isNotBlank()) {
+                movieRatingsRepository.submitRating(movie.id, stars)
+                    .onSuccess {
+                        pendingBannerMessage = "Rated \"${movie.title}\" $stars ★"
+                    }
+                    .onFailure { err ->
+                        pendingBannerMessage = err.localizedMessage ?: "Failed to submit rating"
+                    }
+            }
+            pendingRatingAfterAuth = null
         }
     }
 
@@ -198,12 +244,13 @@ fun SilverScreenRoot(auth: FirebaseAuth = Firebase.auth) {
         SilverScreenAppShell(
             user = user,
             credentialManager = credentialManager,
+            publishedMovieRepository = publishedMovieRepository,
+            movieRatingsRepository = movieRatingsRepository,
+            favoritesRepository = favoritesRepository,
             downloads = downloads,
             pendingBannerMessage = pendingBannerMessage,
             onConsumeBannerMessage = { pendingBannerMessage = null },
-            onRequestSignIn = { request ->
-                signInPrompt = request
-            },
+            onRequestSignIn = { request -> signInPrompt = request },
             onStartDownload = startMovieDownload,
             onRemoveDownload = { movieId ->
                 downloadManager.removeDownload(movieId)
@@ -221,6 +268,8 @@ fun SilverScreenRoot(auth: FirebaseAuth = Firebase.auth) {
             onDismiss = { signInPrompt = null },
             onAuthSuccess = {
                 val movieToDownload = activePrompt.pendingDownloadMovie
+                val pendingFav = activePrompt.pendingFavoriteMovie
+                val pendingRate = activePrompt.pendingRating
                 signInPrompt = null
                 currentUser = auth.currentUser
                 if (movieToDownload != null) {
@@ -229,8 +278,15 @@ fun SilverScreenRoot(auth: FirebaseAuth = Firebase.auth) {
                     } else {
                         pendingDownloadAfterAuth = movieToDownload
                     }
-                } else {
-                    pendingBannerMessage = "Signed in! Downloads and watchlist sync are unlocked."
+                }
+                if (pendingFav != null) {
+                    pendingFavoriteAfterAuth = pendingFav
+                }
+                if (pendingRate != null) {
+                    pendingRatingAfterAuth = pendingRate
+                }
+                if (movieToDownload == null && pendingFav == null && pendingRate == null) {
+                    pendingBannerMessage = "Signed in! Downloads, Favorites, and ratings are unlocked."
                 }
             }
         )
@@ -241,6 +297,9 @@ fun SilverScreenRoot(auth: FirebaseAuth = Firebase.auth) {
 private fun SilverScreenAppShell(
     user: FirebaseUser?,
     credentialManager: CredentialManager,
+    publishedMovieRepository: PublishedMovieRepository,
+    movieRatingsRepository: MovieRatingsRepository,
+    favoritesRepository: FavoritesRepository,
     downloads: Map<String, MovieDownloadState>,
     pendingBannerMessage: String?,
     onConsumeBannerMessage: () -> Unit,
@@ -256,25 +315,14 @@ private fun SilverScreenAppShell(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
-    val context = LocalContext.current
-    val appContext = context.applicationContext
-    val movieRepository = remember { MovieRepository() }
-    val vjRepository = remember(movieRepository) { VjRepository(movieRepository) }
-    val firestore = remember(appContext) {
-        FirebaseFirestore.getInstance(appContext.getString(R.string.firestore_database_id))
-    }
-    val watchlistRepository = remember(firestore) { WatchlistRepository(firestore) }
-    val publishedMovieRepository = remember(firestore) { PublishedMovieRepository(firestore) }
-
     val discoverViewModel: DiscoverViewModel = viewModel(
         key = "discover_$shellKey",
         factory = viewModelFactory {
             initializer {
                 DiscoverViewModel(
-                    movieRepository = movieRepository,
-                    watchlistRepository = watchlistRepository,
                     publishedMovieRepository = publishedMovieRepository,
-                    vjRepository = vjRepository,
+                    movieRatingsRepository = movieRatingsRepository,
+                    favoritesRepository = favoritesRepository,
                     currentUserId = uid,
                     currentUserEmail = userEmail
                 )
@@ -286,7 +334,12 @@ private fun SilverScreenAppShell(
         key = "search_$shellKey",
         factory = viewModelFactory {
             initializer {
-                SearchFilterViewModel(movieRepository, watchlistRepository, vjRepository, uid)
+                SearchFilterViewModel(
+                    publishedMovieRepository = publishedMovieRepository,
+                    movieRatingsRepository = movieRatingsRepository,
+                    favoritesRepository = favoritesRepository,
+                    currentUserId = uid
+                )
             }
         }
     )
@@ -295,16 +348,26 @@ private fun SilverScreenAppShell(
         key = "vjhub_$shellKey",
         factory = viewModelFactory {
             initializer {
-                VjHubViewModel(vjRepository, movieRepository, watchlistRepository, uid)
+                VjHubViewModel(
+                    publishedMovieRepository = publishedMovieRepository,
+                    movieRatingsRepository = movieRatingsRepository,
+                    favoritesRepository = favoritesRepository,
+                    currentUserId = uid
+                )
             }
         }
     )
 
-    val watchlistViewModel: WatchlistViewModel = viewModel(
-        key = "watchlist_$shellKey",
+    val favoritesViewModel: FavoritesViewModel = viewModel(
+        key = "favorites_$shellKey",
         factory = viewModelFactory {
             initializer {
-                WatchlistViewModel(watchlistRepository, movieRepository, uid)
+                FavoritesViewModel(
+                    favoritesRepository = favoritesRepository,
+                    publishedMovieRepository = publishedMovieRepository,
+                    movieRatingsRepository = movieRatingsRepository,
+                    currentUserId = uid
+                )
             }
         }
     )
@@ -317,7 +380,7 @@ private fun SilverScreenAppShell(
         }
     }
 
-    LaunchedEffect(discoverViewModel, searchViewModel, vjHubViewModel, watchlistViewModel) {
+    LaunchedEffect(discoverViewModel) {
         discoverViewModel.events.collect { msg -> snackbarHostState.showSnackbar(msg) }
     }
     LaunchedEffect(searchViewModel) {
@@ -326,13 +389,12 @@ private fun SilverScreenAppShell(
     LaunchedEffect(vjHubViewModel) {
         vjHubViewModel.events.collect { msg -> snackbarHostState.showSnackbar(msg) }
     }
-    LaunchedEffect(watchlistViewModel) {
-        watchlistViewModel.events.collect { msg -> snackbarHostState.showSnackbar(msg) }
+    LaunchedEffect(favoritesViewModel) {
+        favoritesViewModel.events.collect { msg -> snackbarHostState.showSnackbar(msg) }
     }
 
     val discoverUiState by discoverViewModel.uiState.collectAsStateWithLifecycle()
     val discoverSuccess = (discoverUiState as? UiState.Success)?.data
-    val activeMood = discoverSuccess?.selectedMood ?: MoodPreset.ALL
     val isCuratorAdmin = discoverSuccess?.isCuratorAdmin ?: false
 
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -356,7 +418,7 @@ private fun SilverScreenAppShell(
             onRequestSignIn(
                 SignInPromptRequest(
                     headline = "Sign in to Download",
-                    subtitle = "Watching online is free for all visitors. Sign in or create an account with Google to download \"${movie.title}\" for offline viewing.",
+                    subtitle = "Watching online is free for all visitors. Sign in with Google to download \"${movie.title}\" for offline viewing.",
                     pendingDownloadMovie = movie
                 )
             )
@@ -366,11 +428,39 @@ private fun SilverScreenAppShell(
         }
     }
 
+    val promptFavoriteSignIn: (PublishedMovie, Boolean, () -> Unit) -> Unit = { movie, isCurrentlyFav, whenSignedIn ->
+        if (!isSignedIn) {
+            onRequestSignIn(
+                SignInPromptRequest(
+                    headline = "Sign in to Save Favorites",
+                    subtitle = "Sign in with Google to save \"${movie.title}\" to your real-time Favorites list.",
+                    pendingFavoriteMovie = movie to isCurrentlyFav
+                )
+            )
+        } else {
+            whenSignedIn()
+        }
+    }
+
+    val promptRatingSignIn: (PublishedMovie, Int, () -> Unit) -> Unit = { movie, stars, whenSignedIn ->
+        if (!isSignedIn) {
+            onRequestSignIn(
+                SignInPromptRequest(
+                    headline = "Sign in to Rate Movies",
+                    subtitle = "Sign in with Google to submit your $stars ★ rating for \"${movie.title}\".",
+                    pendingRating = movie to stars
+                )
+            )
+        } else {
+            whenSignedIn()
+        }
+    }
+
     val promptAccountSignIn: () -> Unit = {
         onRequestSignIn(
             SignInPromptRequest(
                 headline = "Sign in to SilverScreen",
-                subtitle = "Streaming online is free for visitors. Sign in with Google to download movies offline, save your watchlist, and sync your Taste DNA."
+                subtitle = "Streaming online is free for visitors. Sign in with Google to download movies offline, save Favorites, and rate films."
             )
         )
     }
@@ -388,7 +478,6 @@ private fun SilverScreenAppShell(
                         userDisplayName = user?.displayName,
                         userEmail = user?.email,
                         userPhotoUrl = user?.photoUrl?.toString(),
-                        activeMood = activeMood,
                         isCuratorAdmin = isCuratorAdmin,
                         onOpenStudioClick = {
                             if (isSignedIn) {
@@ -397,7 +486,6 @@ private fun SilverScreenAppShell(
                                 promptAccountSignIn()
                             }
                         },
-                        onMoodSelected = { mood -> discoverViewModel.selectMood(mood) },
                         onSignInClick = promptAccountSignIn,
                         onSignOutClick = {
                             signOut(
@@ -449,16 +537,20 @@ private fun SilverScreenAppShell(
                             DiscoverScreen(
                                 uiState = discoverUiState,
                                 downloads = downloads,
-                                onMovieClick = { id -> navController.navigate(DetailRoutes.movieDetail(id)) },
-                                onOpenPublishedDetail = { numericId, docId ->
-                                    navController.navigate(DetailRoutes.movieDetail(numericId, docId))
+                                onOpenMovieDetail = { movie ->
+                                    navController.navigate(DetailRoutes.movieDetail(movie))
                                 },
-                                onWatchPublishedMovie = { movie ->
+                                onWatchMovie = { movie ->
                                     navController.navigate(DetailRoutes.moviePlayer(movie))
                                 },
-                                onDownloadPublishedMovie = promptDownloadSignIn,
+                                onDownloadMovie = promptDownloadSignIn,
                                 onPlayDownloadedMovie = { dl ->
                                     navController.navigate(DetailRoutes.offlineMoviePlayer(dl))
+                                },
+                                onToggleFavorite = { movie, isCurrentlyFav ->
+                                    promptFavoriteSignIn(movie, isCurrentlyFav) {
+                                        discoverViewModel.toggleFavorite(movie, isCurrentlyFav)
+                                    }
                                 },
                                 onOpenCuratorStudio = {
                                     if (isSignedIn) {
@@ -467,22 +559,12 @@ private fun SilverScreenAppShell(
                                         promptAccountSignIn()
                                     }
                                 },
-                                onToggleWatchlist = { movie, saved ->
-                                    if (!isSignedIn) {
-                                        promptAccountSignIn()
-                                    } else {
-                                        discoverViewModel.toggleWatchlist(movie, saved)
-                                    }
-                                },
                                 onSelectQuickGenre = { gid -> discoverViewModel.selectQuickGenre(gid) },
-                                onOpenVjProfile = { vjId ->
-                                    vjHubViewModel.selectVj(vjId)
+                                onOpenVjNarrator = { vjName ->
+                                    vjHubViewModel.selectVj(vjName)
                                     navigateToTopDestination(TopDestination.VJS)
                                 },
-                                onRetry = { discoverViewModel.refresh() },
-                                onShowMessage = { msg ->
-                                    scope.launch { snackbarHostState.showSnackbar(msg) }
-                                }
+                                onRetry = {}
                             )
                         }
 
@@ -496,15 +578,15 @@ private fun SilverScreenAppShell(
                                 onToggleQuickGenre = searchViewModel::toggleQuickGenre,
                                 onApplyFilters = searchViewModel::applyFilters,
                                 onClearFilters = searchViewModel::clearFilters,
-                                onMovieClick = { id -> navController.navigate(DetailRoutes.movieDetail(id)) },
-                                onToggleWatchlist = { movie, saved ->
-                                    if (!isSignedIn) {
-                                        promptAccountSignIn()
-                                    } else {
-                                        searchViewModel.toggleWatchlist(movie, saved)
+                                onMovieClick = { movie ->
+                                    navController.navigate(DetailRoutes.movieDetail(movie))
+                                },
+                                onToggleFavorite = { movie, isCurrentlyFav ->
+                                    promptFavoriteSignIn(movie, isCurrentlyFav) {
+                                        searchViewModel.toggleFavorite(movie, isCurrentlyFav)
                                     }
                                 },
-                                onRetry = searchViewModel::retry
+                                onRetry = {}
                             )
                         }
 
@@ -512,44 +594,46 @@ private fun SilverScreenAppShell(
                             val vjUiState by vjHubViewModel.uiState.collectAsStateWithLifecycle()
                             VjHubScreen(
                                 uiState = vjUiState,
+                                downloads = downloads,
                                 onSelectVj = vjHubViewModel::selectVj,
-                                onToggleFollowVj = { vj, following ->
-                                    if (!isSignedIn) {
-                                        promptAccountSignIn()
-                                    } else {
-                                        vjHubViewModel.toggleFollowVj(vj, following)
+                                onOpenMovieDetail = { movie ->
+                                    navController.navigate(DetailRoutes.movieDetail(movie))
+                                },
+                                onWatchMovie = { movie ->
+                                    navController.navigate(DetailRoutes.moviePlayer(movie))
+                                },
+                                onDownloadMovie = promptDownloadSignIn,
+                                onPlayDownloadedMovie = { dl ->
+                                    navController.navigate(DetailRoutes.offlineMoviePlayer(dl))
+                                },
+                                onToggleFavorite = { movie, isCurrentlyFav ->
+                                    promptFavoriteSignIn(movie, isCurrentlyFav) {
+                                        vjHubViewModel.toggleFavorite(movie, isCurrentlyFav)
                                     }
                                 },
-                                onMovieClick = { id -> navController.navigate(DetailRoutes.movieDetail(id)) },
-                                onToggleWatchlist = { movie, vjId, saved ->
-                                    if (!isSignedIn) {
-                                        promptAccountSignIn()
-                                    } else {
-                                        vjHubViewModel.toggleWatchlist(movie, vjId, saved)
-                                    }
-                                },
-                                onRetry = vjHubViewModel::refresh,
-                                onShowMessage = { msg ->
-                                    scope.launch { snackbarHostState.showSnackbar(msg) }
-                                }
+                                onRetry = {}
                             )
                         }
 
-                        composable(TopDestination.WATCHLIST.route) {
-                            val wlUiState by watchlistViewModel.uiState.collectAsStateWithLifecycle()
-                            WatchlistScreen(
-                                uiState = wlUiState,
+                        composable(TopDestination.FAVORITES.route) {
+                            val favUiState by favoritesViewModel.uiState.collectAsStateWithLifecycle()
+                            FavoritesScreen(
+                                uiState = favUiState,
                                 isSignedIn = isSignedIn,
-                                downloads = downloads.values.toList(),
+                                downloads = downloads,
                                 onSignInClick = promptAccountSignIn,
+                                onOpenMovieDetail = { movie ->
+                                    navController.navigate(DetailRoutes.movieDetail(movie))
+                                },
+                                onWatchMovie = { movie ->
+                                    navController.navigate(DetailRoutes.moviePlayer(movie))
+                                },
+                                onDownloadMovie = promptDownloadSignIn,
                                 onPlayDownloadedMovie = { dl ->
                                     navController.navigate(DetailRoutes.offlineMoviePlayer(dl))
                                 },
                                 onRemoveDownload = onRemoveDownload,
-                                onMovieClick = { id -> navController.navigate(DetailRoutes.movieDetail(id)) },
-                                onToggleWatchedStatus = watchlistViewModel::toggleWatchedStatus,
-                                onRemoveMovie = watchlistViewModel::removeMovie,
-                                onSelectMood = watchlistViewModel::selectMood,
+                                onRemoveFavorite = favoritesViewModel::removeFavorite,
                                 onExploreClick = { navigateToTopDestination(TopDestination.DISCOVER) }
                             )
                         }
@@ -571,12 +655,11 @@ private fun SilverScreenAppShell(
                                 factory = viewModelFactory {
                                     initializer {
                                         MovieDetailViewModel(
-                                            movieId = movieId,
                                             publishedDocId = publishedId,
-                                            movieRepository = movieRepository,
-                                            watchlistRepository = watchlistRepository,
+                                            fallbackNumericId = movieId,
                                             publishedMovieRepository = publishedMovieRepository,
-                                            vjRepository = vjRepository,
+                                            movieRatingsRepository = movieRatingsRepository,
+                                            favoritesRepository = favoritesRepository,
                                             currentUserId = uid
                                         )
                                     }
@@ -598,39 +681,20 @@ private fun SilverScreenAppShell(
                                     navController.navigate(DetailRoutes.offlineMoviePlayer(dl))
                                 },
                                 onRemoveDownload = onRemoveDownload,
-                                onMovieClick = { id -> navController.navigate(DetailRoutes.movieDetail(id)) },
-                                onToggleWatchlist = { detail, saved ->
-                                    if (!isSignedIn) {
-                                        promptAccountSignIn()
-                                    } else {
-                                        detailViewModel.toggleWatchlist(detail, saved)
+                                onOpenMovieDetail = { related ->
+                                    navController.navigate(DetailRoutes.movieDetail(related))
+                                },
+                                onToggleFavorite = { movie, isCurrentlyFav ->
+                                    promptFavoriteSignIn(movie, isCurrentlyFav) {
+                                        detailViewModel.toggleFavorite(movie, isCurrentlyFav)
                                     }
                                 },
-                                onToggleSimilarWatchlist = { summary, saved ->
-                                    if (!isSignedIn) {
-                                        promptAccountSignIn()
-                                    } else {
-                                        detailViewModel.toggleSummaryWatchlist(summary, saved)
+                                onRateMovie = { movie, stars ->
+                                    promptRatingSignIn(movie, stars) {
+                                        detailViewModel.submitRating(movie.id, movie.title, stars)
                                     }
                                 },
-                                onToggleWatched = { detail, watched ->
-                                    if (!isSignedIn) {
-                                        promptAccountSignIn()
-                                    } else {
-                                        detailViewModel.toggleWatched(detail, watched)
-                                    }
-                                },
-                                onRateMovie = { detail, score ->
-                                    if (!isSignedIn) {
-                                        promptAccountSignIn()
-                                    } else {
-                                        detailViewModel.rateMovie(detail, score)
-                                    }
-                                },
-                                onRetry = detailViewModel::refresh,
-                                onShowMessage = { msg ->
-                                    scope.launch { snackbarHostState.showSnackbar(msg) }
-                                }
+                                onRetry = { navController.popBackStack() }
                             )
                         }
 
@@ -641,7 +705,6 @@ private fun SilverScreenAppShell(
                                     initializer {
                                         CuratorStudioViewModel(
                                             publishedMovieRepository = publishedMovieRepository,
-                                            movieRepository = movieRepository,
                                             publisherId = uid
                                         )
                                     }
@@ -654,9 +717,8 @@ private fun SilverScreenAppShell(
                             CuratorStudioScreen(
                                 uiState = studioUiState,
                                 onBack = { navController.popBackStack() },
-                                onTmdbQueryChange = studioViewModel::onTmdbQueryChange,
-                                onSearchTmdb = studioViewModel::searchTmdbCatalog,
-                                onClearTmdbSearch = studioViewModel::clearTmdbSearch,
+                                onVerifyStreamUrl = studioViewModel::verifyStreamUrl,
+                                onResetStreamCheck = studioViewModel::resetStreamCheck,
                                 onSaveMovie = studioViewModel::saveMovie,
                                 onTogglePublished = studioViewModel::togglePublished,
                                 onDeleteMovie = studioViewModel::deleteMovie,

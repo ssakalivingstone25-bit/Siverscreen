@@ -6,8 +6,7 @@ sealed interface UiState<out T> {
     data object Loading : UiState<Nothing>
     data class Success<T>(val data: T) : UiState<T>
     data class Error(
-        val message: String,
-        val isMissingApiKey: Boolean = false
+        val message: String
     ) : UiState<Nothing>
 }
 
@@ -36,13 +35,13 @@ data class MovieSummary(
     val posterUrl: String?
         get() = posterPath.takeIf { it.isNotBlank() }?.let { path ->
             if (path.startsWith("http://") || path.startsWith("https://")) path
-            else "https://image.tmdb.org/t/p/w500$path"
+            else null
         }
 
     val backdropUrl: String?
         get() = backdropPath.takeIf { it.isNotBlank() }?.let { path ->
             if (path.startsWith("http://") || path.startsWith("https://")) path
-            else "https://image.tmdb.org/t/p/w780$path"
+            else null
         } ?: posterUrl
 }
 
@@ -54,7 +53,7 @@ data class CastMember(
     val profilePath: String
 ) {
     val profileUrl: String?
-        get() = profilePath.takeIf { it.isNotBlank() }?.let { "https://image.tmdb.org/t/p/w185$it" }
+        get() = profilePath.takeIf { it.isNotBlank() && (it.startsWith("http://") || it.startsWith("https://")) }
 }
 
 @Immutable
@@ -93,23 +92,14 @@ data class MovieDetail(
     val posterUrl: String?
         get() = posterPath.takeIf { it.isNotBlank() }?.let { path ->
             if (path.startsWith("http://") || path.startsWith("https://")) path
-            else "https://image.tmdb.org/t/p/w500$path"
+            else null
         }
 
     val backdropUrl: String?
         get() = backdropPath.takeIf { it.isNotBlank() }?.let { path ->
             if (path.startsWith("http://") || path.startsWith("https://")) path
-            else "https://image.tmdb.org/t/p/w780$path"
+            else null
         } ?: posterUrl
-
-    val primaryTrailer: VideoTrailer?
-        get() = trailers
-            .filter { it.site.equals("YouTube", ignoreCase = true) && it.key.isNotBlank() }
-            .sortedWith(
-                compareByDescending<VideoTrailer> { it.type.equals("Trailer", ignoreCase = true) }
-                    .thenByDescending { it.official }
-            )
-            .firstOrNull()
 
     fun toSummary(): MovieSummary = MovieSummary(
         id = id,
@@ -120,7 +110,7 @@ data class MovieDetail(
         releaseDate = releaseDate,
         voteAverage = voteAverage,
         voteCount = voteCount,
-        popularity = 100.0,
+        popularity = voteCount.toDouble(),
         genreIds = genres.map { it.id }
     )
 }
@@ -144,13 +134,12 @@ enum class MoodPreset(
 }
 
 enum class SortOption(
-    val label: String,
-    val tmdbValue: String
+    val label: String
 ) {
-    POPULARITY("Most Popular", "popularity.desc"),
-    TOP_RATED("Highest Rated", "vote_average.desc"),
-    NEWEST("Newest Releases", "primary_release_date.desc"),
-    TASTE_DNA("Taste DNA Match", "popularity.desc")
+    POPULARITY("Latest Uploads"),
+    TOP_RATED("Highest Rated"),
+    NEWEST("Newest Releases"),
+    TITLE_AZ("Title (A–Z)")
 }
 
 @Immutable

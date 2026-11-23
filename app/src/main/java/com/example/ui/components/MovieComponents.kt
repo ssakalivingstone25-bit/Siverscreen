@@ -39,7 +39,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -48,36 +47,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
 import com.example.R
-import com.example.domain.RankedMovie
-import com.example.model.MoodPreset
-import com.example.model.MovieSummary
-import com.example.ui.theme.EmeraldMatch
+import com.example.model.MovieRatingStats
+import com.example.model.PublishedMovie
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Regular
 import compose.icons.fontawesomeicons.Solid
-import compose.icons.fontawesomeicons.regular.Bookmark
-import compose.icons.fontawesomeicons.solid.Bolt
-import compose.icons.fontawesomeicons.solid.Bookmark
-import compose.icons.fontawesomeicons.solid.Brain
-import compose.icons.fontawesomeicons.solid.Dna
+import compose.icons.fontawesomeicons.regular.Heart
 import compose.icons.fontawesomeicons.solid.Film
 import compose.icons.fontawesomeicons.solid.Heart
-import compose.icons.fontawesomeicons.solid.Key
 import compose.icons.fontawesomeicons.solid.MicrophoneAlt
-import compose.icons.fontawesomeicons.solid.Moon
 import compose.icons.fontawesomeicons.solid.Star
 import compose.icons.fontawesomeicons.solid.SyncAlt
-import compose.icons.fontawesomeicons.solid.TheaterMasks
 import java.util.Locale
-
-fun MoodPreset.faIcon(): ImageVector = when (this) {
-    MoodPreset.ALL -> FontAwesomeIcons.Solid.Dna
-    MoodPreset.ADRENALINE -> FontAwesomeIcons.Solid.Bolt
-    MoodPreset.MIND_BENDER -> FontAwesomeIcons.Solid.Brain
-    MoodPreset.HEARTFELT -> FontAwesomeIcons.Solid.Heart
-    MoodPreset.CHILL_NIGHT -> FontAwesomeIcons.Solid.Moon
-    MoodPreset.CULT_CLASSIC -> FontAwesomeIcons.Solid.TheaterMasks
-}
 
 @Composable
 fun SectionHeader(
@@ -131,20 +112,21 @@ fun SectionHeader(
 }
 
 @Composable
-fun MoviePosterCard(
-    rankedMovie: RankedMovie,
-    isSaved: Boolean,
-    onMovieClick: (Int) -> Unit,
-    onToggleWatchlist: (MovieSummary, Boolean) -> Unit,
+fun PublishedMoviePosterCard(
+    movie: PublishedMovie,
+    ratingStats: MovieRatingStats?,
+    isFavorite: Boolean,
+    onMovieClick: (PublishedMovie) -> Unit,
+    onToggleFavorite: (PublishedMovie, Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val movie = rankedMovie.movie
-    val vjPick = rankedMovie.vjPick
+    val posterUrl = movie.effectivePosterUrl
+    val hasRatings = (ratingStats?.ratingCount ?: 0) > 0
 
     Card(
         modifier = modifier
             .testTag("movie_card_${movie.id}")
-            .clickable { onMovieClick(movie.id) },
+            .clickable { onMovieClick(movie) },
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant
@@ -159,9 +141,9 @@ fun MoviePosterCard(
                     .clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainer)
             ) {
-                if (movie.posterUrl != null) {
+                if (!posterUrl.isNullOrBlank()) {
                     SubcomposeAsyncImage(
-                        model = movie.posterUrl,
+                        model = posterUrl,
                         contentDescription = movie.title,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
@@ -176,7 +158,6 @@ fun MoviePosterCard(
                     PosterFallback(title = movie.title)
                 }
 
-                // Subtle bottom gradient for badge legibility
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -192,43 +173,56 @@ fun MoviePosterCard(
                         )
                 )
 
-                // Taste DNA Match Badge
+                // Real-time community rating badge
                 Surface(
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(8.dp),
                     shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.background.copy(alpha = 0.88f),
-                    border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.55f))
+                    color = MaterialTheme.colorScheme.background.copy(alpha = 0.86f),
+                    border = BorderStroke(
+                        1.dp,
+                        if (hasRatings) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                        else MaterialTheme.colorScheme.outlineVariant
+                    )
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
                     ) {
-                        Icon(
-                            imageVector = FontAwesomeIcons.Solid.Dna,
-                            contentDescription = null,
-                            tint = EmeraldMatch,
-                            modifier = Modifier.size(11.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "${rankedMovie.tasteMatch.scorePercent}% DNA",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = EmeraldMatch,
-                            fontWeight = FontWeight.Bold
-                        )
+                        if (hasRatings) {
+                            Icon(
+                                imageVector = FontAwesomeIcons.Solid.Star,
+                                contentDescription = "Average rating",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(11.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = String.format(Locale.US, "%.1f", ratingStats?.averageRating ?: 0.0),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.Bold
+                            )
+                        } else {
+                            Text(
+                                text = "NEW",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
 
-                // Watchlist Quick Toggle (48dp touch target)
+                // Real-time Heart Favorite Toggle (48dp touch target)
                 IconButton(
-                    onClick = { onToggleWatchlist(movie, isSaved) },
+                    onClick = { onToggleFavorite(movie, isFavorite) },
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .minimumInteractiveComponentSize()
                         .padding(4.dp)
-                        .testTag("watchlist_toggle_${movie.id}")
+                        .testTag("favorite_toggle_${movie.id}")
                 ) {
                     Surface(
                         shape = CircleShape,
@@ -237,13 +231,13 @@ fun MoviePosterCard(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = if (isSaved) FontAwesomeIcons.Solid.Bookmark else FontAwesomeIcons.Regular.Bookmark,
-                                contentDescription = if (isSaved) {
-                                    stringResource(R.string.action_in_watchlist)
+                                imageVector = if (isFavorite) FontAwesomeIcons.Solid.Heart else FontAwesomeIcons.Regular.Heart,
+                                contentDescription = if (isFavorite) {
+                                    stringResource(R.string.action_favorited)
                                 } else {
-                                    stringResource(R.string.action_add_watchlist)
+                                    stringResource(R.string.action_add_favorite)
                                 },
-                                tint = if (isSaved) {
+                                tint = if (isFavorite) {
                                     MaterialTheme.colorScheme.primary
                                 } else {
                                     MaterialTheme.colorScheme.onSurface
@@ -255,7 +249,7 @@ fun MoviePosterCard(
                 }
 
                 // Optional VJ Spotlight Badge
-                if (vjPick != null) {
+                if (movie.vjName.isNotBlank()) {
                     Surface(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
@@ -276,10 +270,11 @@ fun MoviePosterCard(
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = vjPick.vjName,
+                                text = movie.vjName,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                maxLines = 1
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -305,24 +300,20 @@ fun MoviePosterCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = movie.releaseYear.ifBlank { "—" },
+                        text = movie.releaseYear.ifBlank { "Feature" },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = FontAwesomeIcons.Solid.Star,
-                            contentDescription = "Rating",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = String.format(Locale.US, "%.1f", movie.voteAverage),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
+                    val metaRight = when {
+                        movie.runtimeMinutes > 0L -> "${movie.runtimeMinutes}m"
+                        hasRatings -> "${ratingStats?.ratingCount} ★"
+                        else -> "HD"
                     }
+                    Text(
+                        text = metaRight,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }
@@ -384,9 +375,8 @@ fun ShimmerBox(modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun TmdbErrorOrMissingKeyCard(
+fun ErrorStateCard(
     message: String,
-    isMissingApiKey: Boolean,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -401,11 +391,7 @@ fun TmdbErrorOrMissingKeyCard(
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surfaceVariant
             ),
-            border = BorderStroke(
-                1.dp,
-                if (isMissingApiKey) MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
-                else MaterialTheme.colorScheme.error.copy(alpha = 0.5f)
-            ),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -414,27 +400,21 @@ fun TmdbErrorOrMissingKeyCard(
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = if (isMissingApiKey) MaterialTheme.colorScheme.primaryContainer
-                    else MaterialTheme.colorScheme.errorContainer,
+                    color = MaterialTheme.colorScheme.errorContainer,
                     modifier = Modifier.size(56.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = if (isMissingApiKey) FontAwesomeIcons.Solid.Key else FontAwesomeIcons.Solid.Film,
+                            imageVector = FontAwesomeIcons.Solid.Film,
                             contentDescription = null,
-                            tint = if (isMissingApiKey) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.error,
+                            tint = MaterialTheme.colorScheme.error,
                             modifier = Modifier.size(24.dp)
                         )
                     }
                 }
                 Spacer(modifier = Modifier.height(16.dp))
                 Text(
-                    text = if (isMissingApiKey) {
-                        stringResource(R.string.tmdb_missing_key_title)
-                    } else {
-                        "Unable to Load Movies"
-                    },
+                    text = "Unable to Load Movies",
                     style = MaterialTheme.typography.headlineSmall,
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -453,7 +433,7 @@ fun TmdbErrorOrMissingKeyCard(
                     ),
                     modifier = Modifier
                         .height(48.dp)
-                        .testTag("retry_tmdb_button")
+                        .testTag("retry_movies_button")
                 ) {
                     Icon(
                         imageVector = FontAwesomeIcons.Solid.SyncAlt,

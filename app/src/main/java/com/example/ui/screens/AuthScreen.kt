@@ -191,7 +191,7 @@ fun AuthScreen(
                         )
 
                         Text(
-                            text = "Sign in to sync your watchlist across devices.",
+                            text = "Sign in to sync your favorites and offline downloads across devices.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

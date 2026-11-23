@@ -3,80 +3,59 @@ package com.example.ui.viewmodel
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.data.repository.MovieRepository
+import com.example.data.repository.FavoritesRepository
+import com.example.data.repository.MovieRatingsRepository
 import com.example.data.repository.PublishedMovieRepository
-import com.example.data.repository.VjRepository
-import com.example.data.repository.WatchlistRepository
-import com.example.domain.TasteDnaEngine
-import com.example.domain.TasteDnaMatch
-import com.example.model.MoodPreset
-import com.example.model.MovieDetail
-import com.example.model.MovieSummary
+import com.example.model.GenreCatalog
+import com.example.model.GenreItem
+import com.example.model.MovieRatingStats
 import com.example.model.PublishedMovie
 import com.example.model.UiState
-import com.example.model.VjMoviePick
-import com.example.model.VjProfile
-import com.example.model.WatchlistMovie
-import com.example.model.WatchlistStatus
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 data class MovieDetailUiModel(
-    val detail: MovieDetail,
-    val publishedMovie: PublishedMovie?,
-    val tasteMatch: TasteDnaMatch,
-    val vjPick: VjMoviePick?,
-    val vjProfile: VjProfile?,
-    val savedEntry: WatchlistMovie?,
-    val savedMovieIds: Set<Int>
+    val movie: PublishedMovie,
+    val ratingStats: MovieRatingStats,
+    val genres: List<GenreItem>,
+    val isFavorite: Boolean,
+    val relatedMovies: List<PublishedMovie>,
+    val ratingStatsByMovieId: Map<String, MovieRatingStats>,
+    val favoriteMovieIds: Set<String>
 )
 
 class MovieDetailViewModel(
-    private val movieId: Int,
-    private val publishedDocId: String = "",
-    private val movieRepository: MovieRepository,
-    private val watchlistRepository: WatchlistRepository,
+    private val publishedDocId: String,
+    private val fallbackNumericId: Int,
     private val publishedMovieRepository: PublishedMovieRepository,
-    private val vjRepository: VjRepository,
+    private val movieRatingsRepository: MovieRatingsRepository,
+    private val favoritesRepository: FavoritesRepository,
     private val currentUserId: String
 ) : ViewModel() {
 
-    private val detailState = MutableStateFlow<UiState<MovieDetail>>(UiState.Loading)
     private val _events = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val events: SharedFlow<String> = _events.asSharedFlow()
 
-    private val watchlistSafeFlow = watchlistRepository.observeWatchlist(currentUserId)
+    private val liveMoviesFlow = publishedMovieRepository.observeLiveMovies()
         .catch { error ->
             val firestoreError = generateSequence(error) { it.cause }
                 .filterIsInstance<FirebaseFirestoreException>()
                 .firstOrNull()
             if (firestoreError == null && error is CancellationException) throw error
-            Log.w(TAG, "Watchlist fallback in Detail", firestoreError ?: error)
+            Log.w(TAG, "observeLiveMovies fallback in Detail", firestoreError ?: error)
             emit(emptyList())
         }
 
-    private val followedVjsSafeFlow = watchlistRepository.observeFollowedVjs(currentUserId)
-        .catch { error ->
-            val firestoreError = generateSequence(error) { it.cause }
-                .filterIsInstance<FirebaseFirestoreException>()
-                .firstOrNull()
-            if (firestoreError == null && error is CancellationException) throw error
-            emit(emptyList())
-        }
-
-    private val tasteProfileSafeFlow = watchlistRepository.observeTasteProfile(currentUserId)
+    private val singleMovieFlow = publishedMovieRepository.observeById(publishedDocId)
         .catch { error ->
             val firestoreError = generateSequence(error) { it.cause }
                 .filterIsInstance<FirebaseFirestoreException>()
@@ -85,66 +64,61 @@ class MovieDetailViewModel(
             emit(null)
         }
 
-    private val publishedMovieFlow: Flow<PublishedMovie?> = when {
-        publishedDocId.isNotBlank() -> publishedMovieRepository.observeById(publishedDocId)
-        movieId >= 10_000_000 -> publishedMovieRepository.observeLiveMovies()
-            .map { list -> list.firstOrNull { it.stableNumericId == movieId } }
-        else -> publishedMovieRepository.observeByTmdbId(movieId)
-    }.catch { error ->
-        val firestoreError = generateSequence(error) { it.cause }
-            .filterIsInstance<FirebaseFirestoreException>()
-            .firstOrNull()
-        if (firestoreError == null && error is CancellationException) throw error
-        emit(null)
-    }
-
-    val uiState: StateFlow<UiState<MovieDetailUiModel>> = combine(
-        detailState,
-        publishedMovieFlow,
-        watchlistSafeFlow,
-        followedVjsSafeFlow,
-        tasteProfileSafeFlow
-    ) { rawDetail, publishedMovie, watchlist, followedVjs, profile ->
-        val resolvedDetail: MovieDetail? = when (rawDetail) {
-            is UiState.Success -> rawDetail.data
-            else -> publishedMovie?.toMovieDetail()
+    private val ratingsFlow = movieRatingsRepository.observeAllRatings()
+        .catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+            emit(emptyList())
         }
 
-        when {
-            resolvedDetail != null -> {
-                val vjPick = vjRepository.getPickForMovie(resolvedDetail.id)
-                val vjProfile = vjPick?.let { pick ->
-                    vjRepository.getAllVjs().firstOrNull { it.id == pick.vjId }
+    private val favoritesFlow = favoritesRepository.observeFavorites(currentUserId)
+        .catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+            emit(emptyList())
+        }
+
+    val uiState: StateFlow<UiState<MovieDetailUiModel>> = combine(
+        singleMovieFlow,
+        liveMoviesFlow,
+        ratingsFlow,
+        favoritesFlow
+    ) { directDoc, allLive, rawRatings, favorites ->
+        val movie = directDoc
+            ?: allLive.firstOrNull { it.id == publishedDocId }
+            ?: allLive.firstOrNull { fallbackNumericId > 0 && it.stableNumericId == fallbackNumericId }
+
+        if (movie == null) {
+            UiState.Error("This movie is not currently available.")
+        } else {
+            val allStats = MovieRatingsRepository.aggregateRatings(rawRatings, currentUserId)
+            val stats = allStats[movie.id] ?: MovieRatingStats()
+            val favIds = favorites.map { it.movieId.ifBlank { it.id } }.toSet()
+            val movieGenres = GenreCatalog.itemsFor(movie.genreIds)
+            val genreSet = movie.genreIds.toSet()
+
+            val related = allLive
+                .filter { it.id != movie.id }
+                .sortedByDescending { other ->
+                    other.genreIds.count { it in genreSet }
                 }
-                val mood = profile?.moodPreset ?: MoodPreset.ALL
-                val prefGenres = profile?.preferredGenreIds?.map { it.toInt() }?.toSet().orEmpty()
-                val followedIds = followedVjs.map { it.vjId }.toSet()
-                val genreLookup = resolvedDetail.genres.associate { it.id to it.name }
+                .take(8)
 
-                val match = TasteDnaEngine.scoreMovie(
-                    movie = resolvedDetail.toSummary(),
-                    watchlist = watchlist,
-                    followedVjIds = followedIds,
-                    activeMood = mood,
-                    preferredGenreIds = prefGenres,
-                    vjPick = vjPick,
-                    genreNameLookup = genreLookup
+            UiState.Success(
+                MovieDetailUiModel(
+                    movie = movie,
+                    ratingStats = stats,
+                    genres = movieGenres,
+                    isFavorite = movie.id in favIds,
+                    relatedMovies = related,
+                    ratingStatsByMovieId = allStats,
+                    favoriteMovieIds = favIds
                 )
-
-                UiState.Success(
-                    MovieDetailUiModel(
-                        detail = resolvedDetail,
-                        publishedMovie = publishedMovie,
-                        tasteMatch = match,
-                        vjPick = vjPick,
-                        vjProfile = vjProfile,
-                        savedEntry = watchlist.firstOrNull { it.movieId.toInt() == resolvedDetail.id },
-                        savedMovieIds = watchlist.map { it.movieId.toInt() }.toSet()
-                    )
-                )
-            }
-            rawDetail is UiState.Error -> rawDetail
-            else -> UiState.Loading
+            )
         }
     }.stateIn(
         scope = viewModelScope,
@@ -152,90 +126,30 @@ class MovieDetailViewModel(
         initialValue = UiState.Loading
     )
 
-    init {
-        refresh()
-    }
-
-    fun refresh() {
-        if (movieId <= 0 || movieId >= 10_000_000) {
-            detailState.value = UiState.Error("Loading published film...")
-            return
-        }
+    fun toggleFavorite(movie: PublishedMovie, isCurrentlyFavorite: Boolean) {
         viewModelScope.launch {
-            detailState.value = UiState.Loading
-            try {
-                val detail = movieRepository.getMovieDetail(movieId)
-                detailState.value = UiState.Success(detail)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                val (msg, missingKey) = movieRepository.mapErrorMessage(e)
-                detailState.value = UiState.Error(msg, isMissingApiKey = missingKey)
-            }
+            favoritesRepository.toggleFavorite(movie, isCurrentlyFavorite)
+                .onSuccess { nowFav ->
+                    _events.tryEmit(
+                        if (nowFav) "Added \"${movie.title}\" to Favorites"
+                        else "Removed \"${movie.title}\" from Favorites"
+                    )
+                }
+                .onFailure { err ->
+                    _events.tryEmit(err.localizedMessage ?: "Failed to update favorites")
+                }
         }
     }
 
-    fun toggleWatchlist(detail: MovieDetail, isCurrentlySaved: Boolean) {
-        toggleSummaryWatchlist(detail.toSummary(), isCurrentlySaved)
-    }
-
-    fun toggleSummaryWatchlist(movie: MovieSummary, isCurrentlySaved: Boolean) {
+    fun submitRating(movieId: String, title: String, stars: Int) {
         viewModelScope.launch {
-            val vjId = vjRepository.getPickForMovie(movie.id)?.vjId
-            val result = if (isCurrentlySaved) {
-                watchlistRepository.removeFromWatchlist(currentUserId, movie.id)
-            } else {
-                watchlistRepository.addToWatchlist(
-                    userId = currentUserId,
-                    movie = movie,
-                    status = WatchlistStatus.WANT_TO_WATCH,
-                    vjId = vjId
-                )
-            }
-            result.onSuccess {
-                _events.tryEmit(
-                    if (isCurrentlySaved) "Removed from Watchlist"
-                    else "Added ${movie.title} to Watchlist"
-                )
-            }.onFailure { err ->
-                _events.tryEmit(err.localizedMessage ?: "Failed to update watchlist")
-            }
-        }
-    }
-
-    fun toggleWatched(detail: MovieDetail, currentlyWatched: Boolean) {
-        viewModelScope.launch {
-            val newStatus = if (currentlyWatched) WatchlistStatus.WANT_TO_WATCH else WatchlistStatus.WATCHED
-            val vjId = vjRepository.getPickForMovie(detail.id)?.vjId
-            val result = watchlistRepository.addToWatchlist(
-                userId = currentUserId,
-                movie = detail.toSummary(),
-                status = newStatus,
-                vjId = vjId
-            )
-            result.onSuccess {
-                _events.tryEmit(
-                    if (currentlyWatched) "Moved back to Want to Watch"
-                    else "Marked ${detail.title} as Watched"
-                )
-            }.onFailure { err ->
-                _events.tryEmit(err.localizedMessage ?: "Failed to update status")
-            }
-        }
-    }
-
-    fun rateMovie(detail: MovieDetail, rating: Double) {
-        viewModelScope.launch {
-            val result = watchlistRepository.updateMovieRating(
-                userId = currentUserId,
-                movie = detail.toSummary(),
-                rating = rating
-            )
-            result.onSuccess {
-                _events.tryEmit("Rated ${detail.title} ${rating.toInt()}/10")
-            }.onFailure { err ->
-                _events.tryEmit(err.localizedMessage ?: "Failed to save rating")
-            }
+            movieRatingsRepository.submitRating(movieId, stars)
+                .onSuccess {
+                    _events.tryEmit("Rated \"$title\" $stars ★")
+                }
+                .onFailure { err ->
+                    _events.tryEmit(err.localizedMessage ?: "Failed to submit rating")
+                }
         }
     }
 

@@ -3,11 +3,10 @@ set -e
 
 if [ ! -f debug.keystore ]; then
   if [ -f debug.keystore.base64 ]; then
-    base64 -d debug.keystore.base64 > debug.keystore
+    tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
     echo "Restored debug.keystore from repository debug.keystore.base64."
-  elif [ -n "" ]; then
-    printf '%s' "" | tr -d '
- ' | base64 -d > debug.keystore
+  elif [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+    printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > debug.keystore
     echo "Restored debug.keystore from DEBUG_KEYSTORE_BASE64 secret."
   else
     echo "Restoring debug.keystore from embedded fallback..."

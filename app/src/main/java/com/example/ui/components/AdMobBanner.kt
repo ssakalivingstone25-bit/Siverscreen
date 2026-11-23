@@ -19,7 +19,7 @@ fun AdMobBanner(
             AdView(context).apply {
                 setAdSize(AdSize.BANNER)
                 this.adUnitId = adUnitId
-                loadAd(AdRequest.Builder().build())
+                runCatching { loadAd(AdRequest.Builder().build()) }
             }
         }
     )

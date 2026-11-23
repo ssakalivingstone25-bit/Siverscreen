@@ -3,12 +3,12 @@ package com.example.ui.viewmodel
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.data.repository.MovieRepository
+import com.example.data.remote.StreamCheckState
+import com.example.data.remote.StreamUrlValidator
 import com.example.data.repository.PublishedMovieRepository
+import com.example.model.GenreCatalog
 import com.example.model.GenreItem
-import com.example.model.MovieSummary
 import com.example.model.PublishedMovie
-import com.example.model.SearchFilterState
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -24,25 +24,18 @@ import kotlinx.coroutines.launch
 
 data class CuratorStudioUiModel(
     val studioMovies: List<PublishedMovie> = emptyList(),
-    val genres: List<GenreItem> = emptyList(),
-    val tmdbLookupQuery: String = "",
-    val tmdbLookupResults: List<MovieSummary> = emptyList(),
-    val isSearchingTmdb: Boolean = false,
-    val isSaving: Boolean = false
+    val genres: List<GenreItem> = GenreCatalog.allGenres,
+    val isSaving: Boolean = false,
+    val streamCheckState: StreamCheckState = StreamCheckState.Idle
 )
 
 class CuratorStudioViewModel(
     private val publishedMovieRepository: PublishedMovieRepository,
-    private val movieRepository: MovieRepository,
     private val publisherId: String
 ) : ViewModel() {
 
-    private val tmdbQuery = MutableStateFlow("")
-    private val tmdbResults = MutableStateFlow<List<MovieSummary>>(emptyList())
-    private val genresState = MutableStateFlow<List<GenreItem>>(emptyList())
-    private val isSearchingTmdb = MutableStateFlow(false)
     private val isSaving = MutableStateFlow(false)
-
+    private val streamCheckState = MutableStateFlow<StreamCheckState>(StreamCheckState.Idle)
     private val _events = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val events: SharedFlow<String> = _events.asSharedFlow()
 
@@ -58,20 +51,14 @@ class CuratorStudioViewModel(
 
     val uiState: StateFlow<CuratorStudioUiModel> = combine(
         studioMoviesSafeFlow,
-        genresState,
-        tmdbQuery,
-        tmdbResults,
-        isSearchingTmdb,
-        isSaving
-    ) { values ->
-        @Suppress("UNCHECKED_CAST")
+        isSaving,
+        streamCheckState
+    ) { movies, saving, checkState ->
         CuratorStudioUiModel(
-            studioMovies = values[0] as List<PublishedMovie>,
-            genres = values[1] as List<GenreItem>,
-            tmdbLookupQuery = values[2] as String,
-            tmdbLookupResults = values[3] as List<MovieSummary>,
-            isSearchingTmdb = values[4] as Boolean,
-            isSaving = values[5] as Boolean
+            studioMovies = movies,
+            genres = GenreCatalog.allGenres,
+            isSaving = saving,
+            streamCheckState = checkState
         )
     }.stateIn(
         scope = viewModelScope,
@@ -79,48 +66,19 @@ class CuratorStudioViewModel(
         initialValue = CuratorStudioUiModel()
     )
 
-    init {
-        viewModelScope.launch {
-            runCatching { movieRepository.getGenres() }
-                .onSuccess { genresState.value = it }
-        }
-    }
-
-    fun onTmdbQueryChange(query: String) {
-        tmdbQuery.value = query
-    }
-
-    fun searchTmdbCatalog() {
-        val q = tmdbQuery.value.trim()
-        if (q.length < 2) {
-            tmdbResults.value = emptyList()
+    fun verifyStreamUrl(url: String) {
+        if (url.isBlank()) {
+            streamCheckState.value = StreamCheckState.Failed("Enter a stream URL first.")
             return
         }
         viewModelScope.launch {
-            isSearchingTmdb.value = true
-            try {
-                val results = movieRepository.searchAndFilter(
-                    filter = SearchFilterState(query = q),
-                    vjPickMovieIds = emptySet()
-                )
-                tmdbResults.value = results.take(8)
-                if (results.isEmpty()) {
-                    _events.tryEmit("No TMDb matches for \"$q\". You can still enter details manually.")
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                val (msg, _) = movieRepository.mapErrorMessage(e)
-                _events.tryEmit(msg)
-            } finally {
-                isSearchingTmdb.value = false
-            }
+            streamCheckState.value = StreamCheckState.Checking
+            streamCheckState.value = StreamUrlValidator.verifyRemoteStream(url)
         }
     }
 
-    fun clearTmdbSearch() {
-        tmdbQuery.value = ""
-        tmdbResults.value = emptyList()
+    fun resetStreamCheck() {
+        streamCheckState.value = StreamCheckState.Idle
     }
 
     fun saveMovie(
@@ -135,7 +93,6 @@ class CuratorStudioViewModel(
         genreIds: List<Int>,
         vjName: String,
         vjNote: String,
-        tmdbId: Int,
         isPublished: Boolean,
         onSaved: () -> Unit
     ) {
@@ -144,8 +101,9 @@ class CuratorStudioViewModel(
             return
         }
         val cleanStream = streamUrl.trim()
-        if (!cleanStream.startsWith("https://")) {
-            _events.tryEmit("Stream URL must start with https:// (e.g. direct .mp4 or .m3u8 link).")
+        val analysis = StreamUrlValidator.analyzeUrl(cleanStream)
+        if (analysis.isBlockingError) {
+            _events.tryEmit(analysis.message)
             return
         }
         viewModelScope.launch {
@@ -163,13 +121,14 @@ class CuratorStudioViewModel(
                 genreIds = genreIds,
                 vjName = vjName,
                 vjNote = vjNote,
-                tmdbId = tmdbId,
+                tmdbId = 0,
                 isPublished = isPublished
             )
             isSaving.value = false
             result.onSuccess {
+                streamCheckState.value = StreamCheckState.Idle
                 _events.tryEmit(
-                    if (isPublished) "Published \"$title\" — now live for users!"
+                    if (isPublished) "Published \"$title\" — now live for viewers!"
                     else "Saved \"$title\" as draft"
                 )
                 onSaved()

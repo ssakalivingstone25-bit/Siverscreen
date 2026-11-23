@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -30,10 +29,12 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,43 +42,39 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
 import com.example.R
-import com.example.domain.RankedMovie
-import com.example.model.MovieSummary
+import com.example.data.download.DownloadPhase
+import com.example.data.download.MovieDownloadState
+import com.example.model.MovieRatingStats
 import com.example.model.PublishedMovie
 import com.example.model.UiState
-import com.example.model.VjProfile
-import com.example.ui.components.MoviePosterCard
+import com.example.ui.components.AdMobBanner
+import com.example.ui.components.ErrorStateCard
 import com.example.ui.components.PosterFallback
+import com.example.ui.components.PublishedMoviePosterCard
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.ShimmerBox
-import com.example.ui.components.TmdbErrorOrMissingKeyCard
-import com.example.ui.components.openYoutubeTrailer
 import com.example.ui.theme.EmeraldMatch
 import com.example.ui.viewmodel.DiscoverUiModel
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Regular
 import compose.icons.fontawesomeicons.Solid
-import compose.icons.fontawesomeicons.regular.Bookmark
-import compose.icons.fontawesomeicons.solid.Bookmark
+import compose.icons.fontawesomeicons.regular.Heart
 import compose.icons.fontawesomeicons.solid.BroadcastTower
-import compose.icons.fontawesomeicons.solid.Dna
-import compose.icons.fontawesomeicons.solid.MicrophoneAlt
-import compose.icons.fontawesomeicons.solid.Play
-import compose.icons.fontawesomeicons.solid.Star
-import com.example.data.download.DownloadPhase
-import com.example.data.download.MovieDownloadState
 import compose.icons.fontawesomeicons.solid.CheckCircle
 import compose.icons.fontawesomeicons.solid.Download
-import compose.icons.fontawesomeicons.solid.SyncAlt
+import compose.icons.fontawesomeicons.solid.Film
+import compose.icons.fontawesomeicons.solid.Heart
+import compose.icons.fontawesomeicons.solid.MicrophoneAlt
+import compose.icons.fontawesomeicons.solid.Play
+import compose.icons.fontawesomeicons.solid.Plus
+import compose.icons.fontawesomeicons.solid.Star
 import compose.icons.fontawesomeicons.solid.Video
 import java.util.Locale
 
@@ -85,141 +82,118 @@ import java.util.Locale
 fun DiscoverScreen(
     uiState: UiState<DiscoverUiModel>,
     downloads: Map<String, MovieDownloadState>,
-    onMovieClick: (Int) -> Unit,
-    onOpenPublishedDetail: (Int, String) -> Unit,
-    onWatchPublishedMovie: (PublishedMovie) -> Unit,
-    onDownloadPublishedMovie: (PublishedMovie) -> Unit,
+    onOpenMovieDetail: (PublishedMovie) -> Unit,
+    onWatchMovie: (PublishedMovie) -> Unit,
+    onDownloadMovie: (PublishedMovie) -> Unit,
     onPlayDownloadedMovie: (MovieDownloadState) -> Unit,
+    onToggleFavorite: (PublishedMovie, Boolean) -> Unit,
     onOpenCuratorStudio: () -> Unit,
-    onToggleWatchlist: (MovieSummary, Boolean) -> Unit,
     onSelectQuickGenre: (Int?) -> Unit,
-    onOpenVjProfile: (String) -> Unit,
+    onOpenVjNarrator: (String) -> Unit,
     onRetry: () -> Unit,
-    onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     when (uiState) {
         is UiState.Loading -> DiscoverSkeleton(modifier = modifier)
-        is UiState.Error -> TmdbErrorOrMissingKeyCard(
+        is UiState.Error -> ErrorStateCard(
             message = uiState.message,
-            isMissingApiKey = uiState.isMissingApiKey,
             onRetry = onRetry,
             modifier = modifier
         )
         is UiState.Success -> {
             val data = uiState.data
-            val context = LocalContext.current
 
             LazyColumn(
                 modifier = modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(24.dp)
+                contentPadding = PaddingValues(top = 12.dp, bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(22.dp)
             ) {
-                // 0. Curator Studio Card (only visible to owner/admin curators)
                 if (data.isCuratorAdmin) {
                     item(key = "curator_studio_card") {
                         CuratorStudioBannerCard(
                             publishedCount = data.publishedMovies.size,
                             onOpenStudio = onOpenCuratorStudio,
-                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)
+                            modifier = Modifier.padding(horizontal = 16.dp)
                         )
                     }
                 }
 
-                // 0b. Live Streaming Now Shelf (Real Watchable Movies)
-                if (data.publishedMovies.isNotEmpty()) {
-                    item(key = "streaming_now_shelf") {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            SectionHeader(
-                                title = "Streaming Now",
-                                subtitle = "Full-length features ready to watch in-app"
-                            )
-                            LazyRow(
-                                contentPadding = PaddingValues(horizontal = 16.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                items(data.publishedMovies, key = { it.id }) { movie ->
-                                    val dlState = downloads[movie.id]
-                                    PublishedMovieWatchCard(
-                                        movie = movie,
-                                        downloadState = dlState,
-                                        onWatchNow = { onWatchPublishedMovie(movie) },
-                                        onDownloadOrPlayOffline = {
-                                            if (dlState?.phase == DownloadPhase.COMPLETED && !dlState.localUri.isNullOrBlank()) {
-                                                onPlayDownloadedMovie(dlState)
-                                            } else {
-                                                onDownloadPublishedMovie(movie)
-                                            }
-                                        },
-                                        onOpenDetails = {
-                                            onOpenPublishedDetail(movie.stableNumericId, movie.id)
-                                        }
-                                    )
-                                }
-                            }
-                        }
+                if (data.publishedMovies.isEmpty()) {
+                    item(key = "empty_catalog") {
+                        EmptyCatalogCard(
+                            isCuratorAdmin = data.isCuratorAdmin,
+                            onOpenCuratorStudio = onOpenCuratorStudio,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                        )
                     }
+                    return@LazyColumn
                 }
 
-                // 1. Hero Featured Carousel
-                if (data.heroMovies.isNotEmpty()) {
+                // 1. Featured Uploaded Movies Hero Carousel
+                if (data.featuredMovies.isNotEmpty()) {
                     item(key = "hero_pager") {
-                        val pagerState = rememberPagerState(pageCount = { data.heroMovies.size })
+                        val pagerState = rememberPagerState(pageCount = { data.featuredMovies.size })
                         Column {
                             HorizontalPager(
                                 state = pagerState,
                                 contentPadding = PaddingValues(horizontal = 16.dp),
                                 pageSpacing = 12.dp
                             ) { page ->
-                                val ranked = data.heroMovies[page]
-                                val isSaved = ranked.movie.id in data.savedMovieIds
-                                HeroMovieBanner(
-                                    rankedMovie = ranked,
-                                    isSaved = isSaved,
-                                    onCardClick = { onMovieClick(ranked.movie.id) },
-                                    onWatchTrailer = {
-                                        openYoutubeTrailer(
-                                            context = context,
-                                            trailer = null,
-                                            movieTitle = ranked.movie.title,
-                                            onFeedback = onShowMessage
-                                        )
+                                val movie = data.featuredMovies[page]
+                                val isFav = movie.id in data.favoriteMovieIds
+                                val dlState = downloads[movie.id]
+                                val stats = data.ratingStatsByMovieId[movie.id]
+                                FeaturedMovieHeroBanner(
+                                    movie = movie,
+                                    ratingStats = stats,
+                                    isFavorite = isFav,
+                                    downloadState = dlState,
+                                    onCardClick = { onOpenMovieDetail(movie) },
+                                    onWatchOnline = { onWatchMovie(movie) },
+                                    onDownloadOrPlayOffline = {
+                                        if (dlState?.phase == DownloadPhase.COMPLETED && !dlState.localUri.isNullOrBlank()) {
+                                            onPlayDownloadedMovie(dlState)
+                                        } else {
+                                            onDownloadMovie(movie)
+                                        }
                                     },
-                                    onToggleWatchlist = { onToggleWatchlist(ranked.movie, isSaved) }
+                                    onToggleFavorite = { onToggleFavorite(movie, isFav) }
                                 )
                             }
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                repeat(data.heroMovies.size) { index ->
-                                    val selected = pagerState.currentPage == index
-                                    Box(
-                                        modifier = Modifier
-                                            .padding(horizontal = 3.dp)
-                                            .height(6.dp)
-                                            .width(if (selected) 20.dp else 6.dp)
-                                            .clip(CircleShape)
-                                            .background(
-                                                if (selected) MaterialTheme.colorScheme.primary
-                                                else MaterialTheme.colorScheme.outline
-                                            )
-                                    )
+                            if (data.featuredMovies.size > 1) {
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    repeat(data.featuredMovies.size) { index ->
+                                        val selected = pagerState.currentPage == index
+                                        Box(
+                                            modifier = Modifier
+                                                .padding(horizontal = 3.dp)
+                                                .height(6.dp)
+                                                .width(if (selected) 20.dp else 6.dp)
+                                                .clip(CircleShape)
+                                                .background(
+                                                    if (selected) MaterialTheme.colorScheme.primary
+                                                    else MaterialTheme.colorScheme.outline
+                                                )
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
 
-                // 2. Quick Genre Filter Bar
-                if (data.genres.isNotEmpty()) {
+                // 2. Genre Filter Chips (derived strictly from uploaded movies)
+                if (data.availableGenres.isNotEmpty()) {
                     item(key = "genre_chips") {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             SectionHeader(
-                                title = "Explore Genres",
-                                subtitle = "Tap any genre for real-time TMDb picks"
+                                title = "Browse by Genre",
+                                subtitle = "${data.publishedMovies.size} live ${if (data.publishedMovies.size == 1) "movie" else "movies"} ready to stream"
                             )
                             LazyRow(
                                 contentPadding = PaddingValues(horizontal = 16.dp),
@@ -229,14 +203,14 @@ fun DiscoverScreen(
                                     FilterChip(
                                         selected = data.selectedQuickGenreId == null,
                                         onClick = { onSelectQuickGenre(null) },
-                                        label = { Text("All Genres") },
+                                        label = { Text("All Movies") },
                                         colors = FilterChipDefaults.filterChipColors(
                                             selectedContainerColor = MaterialTheme.colorScheme.primary,
                                             selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                                         )
                                     )
                                 }
-                                items(data.genres, key = { it.id }) { genre ->
+                                items(data.availableGenres, key = { it.id }) { genre ->
                                     FilterChip(
                                         selected = data.selectedQuickGenreId == genre.id,
                                         onClick = {
@@ -255,167 +229,234 @@ fun DiscoverScreen(
                     }
                 }
 
-                // Dynamic Quick Genre Shelf when selected
-                if (data.selectedQuickGenreId != null && data.quickGenreMovies.isNotEmpty()) {
-                    val genreName = data.genreNameLookup[data.selectedQuickGenreId] ?: "Genre"
-                    item(key = "quick_genre_shelf") {
-                        MovieShelf(
-                            title = "$genreName Spotlight",
-                            subtitle = "Live TMDb picks ranked by your Taste DNA",
-                            movies = data.quickGenreMovies,
-                            savedIds = data.savedMovieIds,
-                            onMovieClick = onMovieClick,
-                            onToggleWatchlist = onToggleWatchlist
+                // 3. Filtered Genre Shelf OR Standard Production Shelves
+                if (data.selectedQuickGenreId != null) {
+                    val genreName = data.availableGenres
+                        .firstOrNull { it.id == data.selectedQuickGenreId }?.name ?: "Filtered"
+                    item(key = "filtered_genre_shelf") {
+                        PublishedPosterShelf(
+                            title = "$genreName Movies",
+                            subtitle = "${data.filteredMovies.size} available to stream & download",
+                            movies = data.filteredMovies,
+                            ratingStatsByMovieId = data.ratingStatsByMovieId,
+                            favoriteMovieIds = data.favoriteMovieIds,
+                            onMovieClick = onOpenMovieDetail,
+                            onToggleFavorite = onToggleFavorite
                         )
                     }
-                }
-
-                // 3. Taste DNA Personalized Shelf
-                if (data.tasteDnaForYou.isNotEmpty()) {
-                    item(key = "taste_dna_shelf") {
-                        MovieShelf(
-                            title = "Taste DNA For You",
-                            subtitle = "${data.selectedMood.label} • Tuned to your watchlist & VJs",
-                            movies = data.tasteDnaForYou,
-                            savedIds = data.savedMovieIds,
-                            onMovieClick = onMovieClick,
-                            onToggleWatchlist = onToggleWatchlist
-                        )
-                    }
-                }
-
-                // 4. Featured VJs Rail
-                item(key = "featured_vjs") {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        SectionHeader(
-                            title = "Featured VJs",
-                            subtitle = "Narrators & curators shaping your feed"
-                        )
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            items(data.featuredVjs, key = { it.id }) { vj ->
-                                VjSpotlightCard(
-                                    vj = vj,
-                                    isFollowed = vj.id in data.followedVjIds,
-                                    onClick = { onOpenVjProfile(vj.id) }
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // 5. Genre Shelves
-                if (data.actionMovies.isNotEmpty()) {
-                    item(key = "action_shelf") {
-                        MovieShelf(
-                            title = "Action & Adventure",
-                            subtitle = "High-octane cinema",
-                            movies = data.actionMovies,
-                            savedIds = data.savedMovieIds,
-                            onMovieClick = onMovieClick,
-                            onToggleWatchlist = onToggleWatchlist
-                        )
-                    }
-                }
-
-                if (data.sciFiMovies.isNotEmpty()) {
-                    item(key = "scifi_shelf") {
-                        MovieShelf(
-                            title = "Sci-Fi & Mind-Benders",
-                            subtitle = "Worlds beyond imagination",
-                            movies = data.sciFiMovies,
-                            savedIds = data.savedMovieIds,
-                            onMovieClick = onMovieClick,
-                            onToggleWatchlist = onToggleWatchlist
-                        )
-                    }
-                }
-
-                if (data.dramaMovies.isNotEmpty()) {
-                    item(key = "drama_shelf") {
-                        MovieShelf(
-                            title = "Prestige Drama",
-                            subtitle = "Powerful performances & storytelling",
-                            movies = data.dramaMovies,
-                            savedIds = data.savedMovieIds,
-                            onMovieClick = onMovieClick,
-                            onToggleWatchlist = onToggleWatchlist
-                        )
-                    }
-                }
-
-                if (data.comedyAnimationMovies.isNotEmpty()) {
-                    item(key = "comedy_shelf") {
-                        MovieShelf(
-                            title = "Comedy & Animation",
-                            subtitle = "Feel-good nights & vibrant worlds",
-                            movies = data.comedyAnimationMovies,
-                            savedIds = data.savedMovieIds,
-                            onMovieClick = onMovieClick,
-                            onToggleWatchlist = onToggleWatchlist
-                        )
-                    }
-                }
-
-                if (data.topRatedMovies.isNotEmpty()) {
-                    item(key = "top_rated_shelf") {
-                        MovieShelf(
-                            title = "All-Time Top Rated",
-                            subtitle = "Highest rated on TMDb",
-                            movies = data.topRatedMovies,
-                            savedIds = data.savedMovieIds,
-                            onMovieClick = onMovieClick,
-                            onToggleWatchlist = onToggleWatchlist
-                        )
-                    }
-                }
-
-                if (data.tmdbErrorMessage != null) {
-                    item(key = "tmdb_notice_banner") {
-                        Card(
-                            shape = MaterialTheme.shapes.medium,
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant
-                            ),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(14.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                } else {
+                    // Recently Uploaded Watch Cards (Watch Online + Download)
+                    item(key = "recently_uploaded_shelf") {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            SectionHeader(
+                                title = "Recently Uploaded",
+                                subtitle = "Watch online free or download for offline playback"
+                            )
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = if (data.isTmdbMissingKey) "Catalog Notice" else "Catalog Offline",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.primary
+                                items(data.publishedMovies, key = { it.id }) { movie ->
+                                    val dlState = downloads[movie.id]
+                                    val isFav = movie.id in data.favoriteMovieIds
+                                    PublishedMovieWatchCard(
+                                        movie = movie,
+                                        ratingStats = data.ratingStatsByMovieId[movie.id],
+                                        isFavorite = isFav,
+                                        downloadState = dlState,
+                                        onWatchNow = { onWatchMovie(movie) },
+                                        onDownloadOrPlayOffline = {
+                                            if (dlState?.phase == DownloadPhase.COMPLETED && !dlState.localUri.isNullOrBlank()) {
+                                                onPlayDownloadedMovie(dlState)
+                                            } else {
+                                                onDownloadMovie(movie)
+                                            }
+                                        },
+                                        onToggleFavorite = { onToggleFavorite(movie, isFav) },
+                                        onOpenDetails = { onOpenMovieDetail(movie) }
                                     )
-                                    Text(
-                                        text = data.tmdbErrorMessage,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                OutlinedButton(
-                                    onClick = onRetry,
-                                    modifier = Modifier.height(48.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = FontAwesomeIcons.Solid.SyncAlt,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Retry")
                                 }
                             }
                         }
                     }
+
+                    // Top Rated by Viewers (only shown once real community ratings exist)
+                    if (data.topRatedMovies.isNotEmpty()) {
+                        item(key = "top_rated_shelf") {
+                            PublishedPosterShelf(
+                                title = "Top Rated by Viewers",
+                                subtitle = "Live ratings from SilverScreen viewers",
+                                movies = data.topRatedMovies,
+                                ratingStatsByMovieId = data.ratingStatsByMovieId,
+                                favoriteMovieIds = data.favoriteMovieIds,
+                                onMovieClick = onOpenMovieDetail,
+                                onToggleFavorite = onToggleFavorite
+                            )
+                        }
+                    }
+
+                    // Active VJ Narrators Strip (only from real uploaded movies)
+                    if (data.vjNarrators.isNotEmpty()) {
+                        item(key = "vj_narrators_strip") {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                SectionHeader(
+                                    title = "Featured VJs",
+                                    subtitle = "Browse films by narrator"
+                                )
+                                LazyRow(
+                                    contentPadding = PaddingValues(horizontal = 16.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    items(data.vjNarrators, key = { it }) { vjName ->
+                                        val count = data.publishedMovies.count {
+                                            it.vjName.equals(vjName, ignoreCase = true)
+                                        }
+                                        Surface(
+                                            shape = MaterialTheme.shapes.medium,
+                                            color = MaterialTheme.colorScheme.surfaceVariant,
+                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                                            modifier = Modifier
+                                                .clip(MaterialTheme.shapes.medium)
+                                                .clickable { onOpenVjNarrator(vjName) }
+                                                .testTag("discover_vj_chip_$vjName")
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Surface(
+                                                    shape = CircleShape,
+                                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                                    modifier = Modifier.size(36.dp)
+                                                ) {
+                                                    Box(contentAlignment = Alignment.Center) {
+                                                        Icon(
+                                                            imageVector = FontAwesomeIcons.Solid.MicrophoneAlt,
+                                                            contentDescription = null,
+                                                            tint = MaterialTheme.colorScheme.primary,
+                                                            modifier = Modifier.size(15.dp)
+                                                        )
+                                                    }
+                                                }
+                                                Column {
+                                                    Text(
+                                                        text = vjName,
+                                                        style = MaterialTheme.typography.titleSmall,
+                                                        color = MaterialTheme.colorScheme.onSurface
+                                                    )
+                                                    Text(
+                                                        text = "$count ${if (count == 1) "Movie" else "Movies"}",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.primary
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Dynamic Genre Shelves from uploaded catalog
+                    data.genreShelves.forEach { shelf ->
+                        item(key = "genre_shelf_${shelf.genre.id}") {
+                            PublishedPosterShelf(
+                                title = shelf.genre.name,
+                                subtitle = "${shelf.movies.size} uploaded ${if (shelf.movies.size == 1) "film" else "films"}",
+                                movies = shelf.movies,
+                                ratingStatsByMovieId = data.ratingStatsByMovieId,
+                                favoriteMovieIds = data.favoriteMovieIds,
+                                onMovieClick = onOpenMovieDetail,
+                                onToggleFavorite = onToggleFavorite
+                            )
+                        }
+                    }
+                }
+
+                // AdMob Banner footer
+                item(key = "admob_footer") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        AdMobBanner()
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyCatalogCard(
+    isCuratorAdmin: Boolean,
+    onOpenCuratorStudio: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier.size(64.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = FontAwesomeIcons.Solid.Film,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
+            }
+            Text(
+                text = "No Movies Published Yet",
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = if (isCuratorAdmin) {
+                    "Your SilverScreen catalog is live. Open Curator Studio to upload your first movie stream for viewers."
+                } else {
+                    "New movies uploaded to SilverScreen will appear here in real time. Check back soon!"
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (isCuratorAdmin) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Button(
+                    onClick = onOpenCuratorStudio,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("empty_open_curator_studio")
+                ) {
+                    Icon(
+                        imageVector = FontAwesomeIcons.Solid.Plus,
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Upload First Movie")
                 }
             }
         }
@@ -468,9 +509,9 @@ private fun CuratorStudioBannerCard(
                 )
                 Text(
                     text = if (publishedCount == 0) {
-                        "Publish your first full movie stream for users"
+                        "Publish your first movie stream for users"
                     } else {
-                        "$publishedCount live ${if (publishedCount == 1) "film" else "films"} • Tap to manage"
+                        "$publishedCount live ${if (publishedCount == 1) "film" else "films"} • Tap to upload or manage"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -492,13 +533,252 @@ private fun CuratorStudioBannerCard(
 }
 
 @Composable
+private fun FeaturedMovieHeroBanner(
+    movie: PublishedMovie,
+    ratingStats: MovieRatingStats?,
+    isFavorite: Boolean,
+    downloadState: MovieDownloadState?,
+    onCardClick: () -> Unit,
+    onWatchOnline: () -> Unit,
+    onDownloadOrPlayOffline: () -> Unit,
+    onToggleFavorite: () -> Unit
+) {
+    val hasRatings = (ratingStats?.ratingCount ?: 0) > 0
+    val isDlDone = downloadState?.phase == DownloadPhase.COMPLETED && !downloadState.localUri.isNullOrBlank()
+    val isDlBusy = downloadState?.phase == DownloadPhase.QUEUED || downloadState?.phase == DownloadPhase.DOWNLOADING
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(290.dp)
+            .testTag("hero_movie_${movie.id}")
+            .clickable { onCardClick() },
+        shape = MaterialTheme.shapes.large,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            val imageUrl = movie.effectiveBackdropUrl
+            if (!imageUrl.isNullOrBlank()) {
+                SubcomposeAsyncImage(
+                    model = imageUrl,
+                    contentDescription = movie.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                    loading = { ShimmerBox(Modifier.fillMaxSize()) },
+                    error = { PosterFallback(movie.title) }
+                )
+            } else {
+                PosterFallback(movie.title)
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                MaterialTheme.colorScheme.background.copy(alpha = 0.55f),
+                                MaterialTheme.colorScheme.background.copy(alpha = 0.96f)
+                            )
+                        )
+                    )
+            )
+
+            // Top row pills: Watch Now / VJ + Live Rating
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp)
+                    .align(Alignment.TopCenter),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.background.copy(alpha = 0.85f),
+                    border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.65f))
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    ) {
+                        Icon(
+                            imageVector = FontAwesomeIcons.Solid.BroadcastTower,
+                            contentDescription = null,
+                            tint = EmeraldMatch,
+                            modifier = Modifier.size(11.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (movie.vjName.isNotBlank()) movie.vjName else "Streaming Free",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = EmeraldMatch,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.background.copy(alpha = 0.85f)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                        ) {
+                            Icon(
+                                imageVector = FontAwesomeIcons.Solid.Star,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = if (hasRatings) {
+                                    String.format(
+                                        Locale.US,
+                                        "%.1f (%d)",
+                                        ratingStats?.averageRating ?: 0.0,
+                                        ratingStats?.ratingCount ?: 0
+                                    )
+                                } else {
+                                    "New"
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+
+                    IconButton(
+                        onClick = onToggleFavorite,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("hero_favorite_${movie.id}")
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.background.copy(alpha = 0.85f),
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = if (isFavorite) FontAwesomeIcons.Solid.Heart else FontAwesomeIcons.Regular.Heart,
+                                    contentDescription = if (isFavorite) "Remove from Favorites" else "Add to Favorites",
+                                    tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Bottom content & CTAs
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(16.dp)
+            ) {
+                Text(
+                    text = movie.title,
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (movie.overview.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = movie.overview,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(modifier = Modifier.height(14.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Button(
+                        onClick = onWatchOnline,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        ),
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("hero_watch_${movie.id}")
+                    ) {
+                        Icon(
+                            imageVector = FontAwesomeIcons.Solid.Play,
+                            contentDescription = null,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.action_watch_movie), maxLines = 1)
+                    }
+
+                    OutlinedButton(
+                        onClick = onDownloadOrPlayOffline,
+                        border = BorderStroke(
+                            1.dp,
+                            if (isDlDone) EmeraldMatch else MaterialTheme.colorScheme.primary
+                        ),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
+                            contentColor = if (isDlDone) EmeraldMatch else MaterialTheme.colorScheme.primary
+                        ),
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("hero_download_${movie.id}")
+                    ) {
+                        Icon(
+                            imageVector = if (isDlDone) FontAwesomeIcons.Solid.CheckCircle else FontAwesomeIcons.Solid.Download,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(7.dp))
+                        Text(
+                            text = when {
+                                isDlDone -> "Play Offline"
+                                isDlBusy -> "${downloadState?.progressPercent ?: 0}%"
+                                else -> stringResource(R.string.action_download_movie)
+                            },
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun PublishedMovieWatchCard(
     movie: PublishedMovie,
+    ratingStats: MovieRatingStats?,
+    isFavorite: Boolean,
     downloadState: MovieDownloadState?,
     onWatchNow: () -> Unit,
     onDownloadOrPlayOffline: () -> Unit,
+    onToggleFavorite: () -> Unit,
     onOpenDetails: () -> Unit
 ) {
+    val hasRatings = (ratingStats?.ratingCount ?: 0) > 0
+
     Card(
         modifier = Modifier
             .width(292.dp)
@@ -545,7 +825,7 @@ private fun PublishedMovieWatchCard(
                 Surface(
                     shape = RoundedCornerShape(8.dp),
                     color = MaterialTheme.colorScheme.background.copy(alpha = 0.88f),
-                    border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.7f)),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(10.dp)
@@ -554,19 +834,52 @@ private fun PublishedMovieWatchCard(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     ) {
-                        Icon(
-                            imageVector = FontAwesomeIcons.Solid.BroadcastTower,
-                            contentDescription = null,
-                            tint = EmeraldMatch,
-                            modifier = Modifier.size(11.dp)
-                        )
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text(
-                            text = "Watch Now",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = EmeraldMatch,
-                            fontWeight = FontWeight.Bold
-                        )
+                        if (hasRatings) {
+                            Icon(
+                                imageVector = FontAwesomeIcons.Solid.Star,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(11.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = String.format(Locale.US, "%.1f", ratingStats?.averageRating ?: 0.0),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.Bold
+                            )
+                        } else {
+                            Text(
+                                text = "NEW",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+
+                IconButton(
+                    onClick = onToggleFavorite,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .minimumInteractiveComponentSize()
+                        .padding(4.dp)
+                        .testTag("watch_card_favorite_${movie.id}")
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.background.copy(alpha = 0.82f),
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (isFavorite) FontAwesomeIcons.Solid.Heart else FontAwesomeIcons.Regular.Heart,
+                                contentDescription = if (isFavorite) "Remove from Favorites" else "Add to Favorites",
+                                tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
                     }
                 }
 
@@ -696,195 +1009,14 @@ private fun PublishedMovieWatchCard(
 }
 
 @Composable
-private fun HeroMovieBanner(
-    rankedMovie: RankedMovie,
-    isSaved: Boolean,
-    onCardClick: () -> Unit,
-    onWatchTrailer: () -> Unit,
-    onToggleWatchlist: () -> Unit
-) {
-    val movie = rankedMovie.movie
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(290.dp)
-            .testTag("hero_movie_${movie.id}")
-            .clickable { onCardClick() },
-        shape = MaterialTheme.shapes.large,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            if (movie.backdropUrl != null) {
-                SubcomposeAsyncImage(
-                    model = movie.backdropUrl,
-                    contentDescription = movie.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                    loading = { ShimmerBox(Modifier.fillMaxSize()) }
-                )
-            }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                MaterialTheme.colorScheme.background.copy(alpha = 0.55f),
-                                MaterialTheme.colorScheme.background.copy(alpha = 0.96f)
-                            )
-                        )
-                    )
-            )
-
-            // Top row pills
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp)
-                    .align(Alignment.TopCenter),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.background.copy(alpha = 0.85f),
-                    border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.65f))
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                    ) {
-                        Icon(
-                            imageVector = FontAwesomeIcons.Solid.Dna,
-                            contentDescription = null,
-                            tint = EmeraldMatch,
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text(
-                            text = "${rankedMovie.tasteMatch.scorePercent}% Match • ${rankedMovie.tasteMatch.primaryReason}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = EmeraldMatch,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.background.copy(alpha = 0.85f)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
-                    ) {
-                        Icon(
-                            imageVector = FontAwesomeIcons.Solid.Star,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = String.format(Locale.US, "%.1f", movie.voteAverage),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                }
-            }
-
-            // Bottom content & CTA buttons
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth()
-                    .padding(16.dp)
-            ) {
-                Text(
-                    text = movie.title,
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = movie.overview,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(14.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Button(
-                        onClick = onWatchTrailer,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
-                        ),
-                        shape = MaterialTheme.shapes.small,
-                        modifier = Modifier
-                            .height(48.dp)
-                            .testTag("hero_watch_trailer_${movie.id}")
-                    ) {
-                        Icon(
-                            imageVector = FontAwesomeIcons.Solid.Play,
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(stringResource(R.string.action_watch_trailer))
-                    }
-
-                    OutlinedButton(
-                        onClick = onToggleWatchlist,
-                        border = BorderStroke(
-                            1.dp,
-                            if (isSaved) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.outline
-                        ),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
-                            contentColor = if (isSaved) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurface
-                        ),
-                        shape = MaterialTheme.shapes.small,
-                        modifier = Modifier
-                            .height(48.dp)
-                            .testTag("hero_watchlist_${movie.id}")
-                    ) {
-                        Icon(
-                            imageVector = if (isSaved) FontAwesomeIcons.Solid.Bookmark else FontAwesomeIcons.Regular.Bookmark,
-                            contentDescription = null,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Spacer(modifier = Modifier.width(7.dp))
-                        Text(
-                            if (isSaved) stringResource(R.string.action_in_watchlist)
-                            else stringResource(R.string.action_add_watchlist)
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun MovieShelf(
+private fun PublishedPosterShelf(
     title: String,
     subtitle: String,
-    movies: List<RankedMovie>,
-    savedIds: Set<Int>,
-    onMovieClick: (Int) -> Unit,
-    onToggleWatchlist: (MovieSummary, Boolean) -> Unit
+    movies: List<PublishedMovie>,
+    ratingStatsByMovieId: Map<String, MovieRatingStats>,
+    favoriteMovieIds: Set<String>,
+    onMovieClick: (PublishedMovie) -> Unit,
+    onToggleFavorite: (PublishedMovie, Boolean) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionHeader(title = title, subtitle = subtitle)
@@ -892,72 +1024,14 @@ private fun MovieShelf(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            items(movies, key = { it.movie.id }) { ranked ->
-                MoviePosterCard(
-                    rankedMovie = ranked,
-                    isSaved = ranked.movie.id in savedIds,
+            items(movies, key = { it.id }) { movie ->
+                PublishedMoviePosterCard(
+                    movie = movie,
+                    ratingStats = ratingStatsByMovieId[movie.id],
+                    isFavorite = movie.id in favoriteMovieIds,
                     onMovieClick = onMovieClick,
-                    onToggleWatchlist = onToggleWatchlist,
+                    onToggleFavorite = onToggleFavorite,
                     modifier = Modifier.width(154.dp)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun VjSpotlightCard(
-    vj: VjProfile,
-    isFollowed: Boolean,
-    onClick: () -> Unit
-) {
-    Card(
-        modifier = Modifier
-            .width(236.dp)
-            .testTag("vj_spotlight_${vj.id}")
-            .clickable { onClick() },
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant
-        ),
-        border = BorderStroke(
-            1.dp,
-            if (isFollowed) MaterialTheme.colorScheme.primary
-            else MaterialTheme.colorScheme.outlineVariant
-        )
-    ) {
-        Row(
-            modifier = Modifier.padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Image(
-                painter = painterResource(id = vj.avatarRes),
-                contentDescription = vj.name,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(58.dp)
-                    .clip(CircleShape)
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = vj.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1
-                )
-                Text(
-                    text = vj.specialty,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = if (isFollowed) "Following • ${vj.picks.size} Picks" else "${vj.picks.size} Curated Picks",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -979,27 +1053,23 @@ private fun DiscoverSkeleton(modifier: Modifier = Modifier) {
                     .clip(MaterialTheme.shapes.large)
             )
         }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                repeat(3) {
-                    ShimmerBox(
-                        modifier = Modifier
-                            .width(146.dp)
-                            .height(225.dp)
-                            .clip(MaterialTheme.shapes.medium)
-                    )
-                }
-            }
-        }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                repeat(3) {
-                    ShimmerBox(
-                        modifier = Modifier
-                            .width(146.dp)
-                            .height(225.dp)
-                            .clip(MaterialTheme.shapes.medium)
-                    )
+        items(2) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                ShimmerBox(
+                    modifier = Modifier
+                        .width(180.dp)
+                        .height(22.dp)
+                        .clip(MaterialTheme.shapes.small)
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    repeat(3) {
+                        ShimmerBox(
+                            modifier = Modifier
+                                .width(148.dp)
+                                .height(220.dp)
+                                .clip(MaterialTheme.shapes.medium)
+                        )
+                    }
                 }
             }
         }

@@ -1,6 +1,7 @@
 package com.example.model
 
 import androidx.annotation.Keep
+import androidx.compose.runtime.Immutable
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.FieldValue
@@ -43,7 +44,7 @@ data class WatchlistMovie(
     val posterUrl: String?
         get() = posterPath.takeIf { it.isNotBlank() }?.let { path ->
             if (path.startsWith("http://") || path.startsWith("https://")) path
-            else "https://image.tmdb.org/t/p/w500$path"
+            else null
         }
 
     fun toSummary(): MovieSummary = MovieSummary(
@@ -54,8 +55,8 @@ data class WatchlistMovie(
         backdropPath = backdropPath,
         releaseDate = releaseYear,
         voteAverage = voteAverage,
-        voteCount = 100,
-        popularity = 50.0,
+        voteCount = 0,
+        popularity = 0.0,
         genreIds = genreIds.map { it.toInt() }
     )
 
@@ -114,6 +115,98 @@ data class TasteProfile(
         get() = MoodPreset.fromRaw(selectedMood)
 }
 
+@Immutable
+data class MovieRatingStats(
+    val averageRating: Double = 0.0,
+    val ratingCount: Int = 0,
+    val userRating: Int? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class MovieRating(
+    @DocumentId val id: String = "",
+    val movieId: String = "",
+    val userId: String = "",
+    val rating: Long = 0L,
+    @get:PropertyName("isPublic")
+    @PropertyName("isPublic")
+    val isPublic: Boolean = true,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    companion object {
+        fun docId(movieId: String, userId: String): String = "${movieId}_$userId"
+
+        fun createPayload(
+            movieId: String,
+            userId: String,
+            rating: Int
+        ): Map<String, Any> = mapOf(
+            "movieId" to movieId,
+            "userId" to userId,
+            "rating" to rating.coerceIn(1, 5).toLong(),
+            "isPublic" to true,
+            "createdAt" to FieldValue.serverTimestamp(),
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+    }
+}
+
+@Keep
+@IgnoreExtraProperties
+data class FavoriteMovie(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val movieId: String = "",
+    val title: String = "",
+    val posterUrl: String = "",
+    val backdropUrl: String = "",
+    val streamUrl: String = "",
+    val overview: String = "",
+    val releaseYear: String = "",
+    val runtimeMinutes: Long = 0L,
+    val genreIds: List<Long> = emptyList(),
+    val vjName: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    val effectiveBackdropUrl: String?
+        get() = backdropUrl.takeIf { it.isNotBlank() } ?: posterUrl.takeIf { it.isNotBlank() }
+
+    fun toPublishedMovie(): PublishedMovie = PublishedMovie(
+        id = movieId.ifBlank { id },
+        title = title,
+        overview = overview,
+        streamUrl = streamUrl,
+        posterUrl = posterUrl,
+        backdropUrl = backdropUrl,
+        releaseYear = releaseYear,
+        runtimeMinutes = runtimeMinutes,
+        genreIds = genreIds,
+        vjName = vjName,
+        isPublished = true
+    )
+
+    companion object {
+        fun createPayload(userId: String, movie: PublishedMovie): Map<String, Any> = mapOf(
+            "userId" to userId,
+            "movieId" to movie.id,
+            "title" to movie.title.trim().take(200).ifBlank { "Untitled Film" },
+            "posterUrl" to movie.posterUrl.trim().take(1000).let { if (it.startsWith("https://")) it else "" },
+            "backdropUrl" to movie.backdropUrl.trim().take(1000).let { if (it.startsWith("https://")) it else "" },
+            "streamUrl" to movie.streamUrl.trim().take(1000),
+            "overview" to movie.overview.trim().take(2000),
+            "releaseYear" to movie.releaseYear.trim().take(10),
+            "runtimeMinutes" to movie.runtimeMinutes.coerceIn(0L, 600L),
+            "genreIds" to movie.genreIds.take(10),
+            "vjName" to movie.vjName.trim().take(80),
+            "createdAt" to FieldValue.serverTimestamp(),
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+    }
+}
+
 @Keep
 @IgnoreExtraProperties
 data class PublishedMovie(
@@ -146,30 +239,36 @@ data class PublishedMovie(
     val effectiveBackdropUrl: String?
         get() = backdropUrl.takeIf { it.isNotBlank() } ?: posterUrl.takeIf { it.isNotBlank() }
 
-    fun toSummary(): MovieSummary = MovieSummary(
+    val effectivePosterUrl: String?
+        get() = posterUrl.takeIf { it.isNotBlank() } ?: backdropUrl.takeIf { it.isNotBlank() }
+
+    fun toSummary(ratingStats: MovieRatingStats? = null): MovieSummary = MovieSummary(
         id = stableNumericId,
         title = title,
         overview = overview,
         posterPath = posterUrl,
         backdropPath = backdropUrl.ifBlank { posterUrl },
         releaseDate = releaseYear,
-        voteAverage = 8.5,
-        voteCount = 120,
-        popularity = 100.0,
+        voteAverage = ratingStats?.averageRating ?: 0.0,
+        voteCount = ratingStats?.ratingCount ?: 0,
+        popularity = (ratingStats?.ratingCount ?: 0).toDouble(),
         genreIds = genreIds.map { it.toInt() }
     )
 
-    fun toMovieDetail(genreNameLookup: Map<Int, String> = emptyMap()): MovieDetail = MovieDetail(
+    fun toMovieDetail(
+        ratingStats: MovieRatingStats? = null,
+        genreNameLookup: Map<Int, String> = GenreCatalog.nameLookup
+    ): MovieDetail = MovieDetail(
         id = stableNumericId,
         title = title,
-        tagline = if (vjName.isNotBlank()) "Presented by $vjName" else "SilverScreen Feature",
+        tagline = if (vjName.isNotBlank()) "Narrated by $vjName" else "SilverScreen Stream",
         overview = overview,
         posterPath = posterUrl,
         backdropPath = backdropUrl.ifBlank { posterUrl },
         releaseDate = releaseYear,
         runtimeMinutes = runtimeMinutes.toInt(),
-        voteAverage = 8.5,
-        voteCount = 120,
+        voteAverage = ratingStats?.averageRating ?: 0.0,
+        voteCount = ratingStats?.ratingCount ?: 0,
         genres = genreIds.mapNotNull { gid ->
             val intId = gid.toInt()
             genreNameLookup[intId]?.let { GenreItem(id = intId, name = it) }
@@ -242,4 +341,3 @@ data class PublishedMovie(
         )
     }
 }
-

@@ -90,13 +90,27 @@ fun MoviePlayerScreen(
     var isLandscapeFullscreen by remember { mutableStateOf(false) }
 
     val exoPlayer = remember(trimmedUrl) {
-        ExoPlayer.Builder(context).build().apply {
-            if (trimmedUrl.isNotBlank()) {
-                setMediaItem(MediaItem.fromUri(trimmedUrl))
-                playWhenReady = true
-                prepare()
+        val httpDataSourceFactory = androidx.media3.datasource.DefaultHttpDataSource.Factory()
+            .setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(15_000)
+            .setReadTimeoutMs(20_000)
+            .setUserAgent("SilverScreen-Android/1.0")
+        val dataSourceFactory = androidx.media3.datasource.DefaultDataSource.Factory(
+            context,
+            httpDataSourceFactory
+        )
+        val mediaSourceFactory = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(dataSourceFactory)
+
+        ExoPlayer.Builder(context)
+            .setMediaSourceFactory(mediaSourceFactory)
+            .build()
+            .apply {
+                if (trimmedUrl.isNotBlank()) {
+                    setMediaItem(MediaItem.fromUri(trimmedUrl))
+                    playWhenReady = true
+                    prepare()
+                }
             }
-        }
     }
 
     val exitPlayer: () -> Unit = {
