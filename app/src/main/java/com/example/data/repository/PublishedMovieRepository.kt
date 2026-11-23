@@ -152,7 +152,12 @@ class PublishedMovieRepository(
         tmdbId: Int,
         isPublished: Boolean
     ): Result<String> {
-        val cleanStream = streamUrl.trim()
+        val rawStream = streamUrl.trim()
+        val cleanStream = when {
+            rawStream.startsWith("http://") -> rawStream.replace("http://", "https://")
+            !rawStream.startsWith("https://") && rawStream.isNotBlank() -> "https://$rawStream"
+            else -> rawStream
+        }
         if (!cleanStream.startsWith("https://")) {
             return Result.failure(IllegalArgumentException("Stream URL must start with https://"))
         }

@@ -683,6 +683,8 @@ private fun MovieEditorDialog(
     var isPublished by remember(initial) { mutableStateOf(initial?.isPublished ?: true) }
     var showBucketPickerInEditor by remember { mutableStateOf(false) }
 
+    var validationError by remember { mutableStateOf<String?>(null) }
+
     val isUploading = uiState.r2State.uploadState is R2UploadState.Preparing ||
         uiState.r2State.uploadState is R2UploadState.Uploading
     val urlAnalysis = remember(streamUrl) { StreamUrlValidator.analyzeUrl(streamUrl) }
@@ -770,12 +772,23 @@ private fun MovieEditorDialog(
 
                     Button(
                         onClick = {
+                            val cleanTitle = title.trim()
+                            val cleanStream = streamUrl.trim()
+                            if (cleanTitle.isBlank()) {
+                                validationError = "Please enter a movie title."
+                                return@Button
+                            }
+                            if (cleanStream.isBlank()) {
+                                validationError = "Please enter or upload a video stream URL."
+                                return@Button
+                            }
+                            validationError = null
                             val mins = runtimeText.toIntOrNull() ?: 0
                             val finalSecs = if (extractedRuntimeSeconds > 0L) extractedRuntimeSeconds else (mins * 60L)
                             onSave(
-                                title,
+                                cleanTitle,
                                 overview,
-                                streamUrl,
+                                cleanStream,
                                 posterUrl,
                                 backdropUrl,
                                 releaseYear,
@@ -787,7 +800,7 @@ private fun MovieEditorDialog(
                                 isPublished
                             )
                         },
-                        enabled = !uiState.isSaving && !isUploading && !urlAnalysis.isBlockingError,
+                        enabled = !uiState.isSaving && !isUploading,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary
@@ -816,6 +829,33 @@ private fun MovieEditorDialog(
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
+                    if (validationError != null) {
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = FontAwesomeIcons.Solid.ExclamationTriangle,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = validationError.orEmpty(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                )
+                            }
+                        }
+                    }
+
                     OutlinedTextField(
                         value = title,
                         onValueChange = { title = it },

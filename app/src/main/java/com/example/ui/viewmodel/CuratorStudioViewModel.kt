@@ -400,7 +400,16 @@ class CuratorStudioViewModel(
             _events.tryEmit("Please enter a movie title.")
             return
         }
-        val cleanStream = streamUrl.trim()
+        val rawStream = streamUrl.trim()
+        val cleanStream = when {
+            rawStream.startsWith("http://") -> rawStream.replace("http://", "https://")
+            !rawStream.startsWith("https://") && rawStream.isNotBlank() -> "https://$rawStream"
+            else -> rawStream
+        }
+        if (cleanStream.isBlank()) {
+            _events.tryEmit("Please provide a valid stream URL.")
+            return
+        }
         val analysis = StreamUrlValidator.analyzeUrl(cleanStream)
         if (analysis.isBlockingError) {
             _events.tryEmit(analysis.message)
