@@ -127,18 +127,18 @@ fun PublishedMoviePosterCard(
         modifier = modifier
             .testTag("movie_card_${movie.id}")
             .clickable { onMovieClick(movie) },
-        shape = MaterialTheme.shapes.medium,
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant
         ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
     ) {
         Column {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(2f / 3f)
-                    .clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))
+                    .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainer)
             ) {
                 if (!posterUrl.isNullOrBlank()) {
@@ -161,13 +161,13 @@ fun PublishedMoviePosterCard(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(56.dp)
+                        .height(64.dp)
                         .align(Alignment.BottomCenter)
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(
                                     Color.Transparent,
-                                    MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
+                                    MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
                                 )
                             )
                         )
@@ -179,7 +179,7 @@ fun PublishedMoviePosterCard(
                         .align(Alignment.TopStart)
                         .padding(8.dp),
                     shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.background.copy(alpha = 0.86f),
+                    color = MaterialTheme.colorScheme.background.copy(alpha = 0.88f),
                     border = BorderStroke(
                         1.dp,
                         if (hasRatings) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
@@ -206,7 +206,7 @@ fun PublishedMoviePosterCard(
                             )
                         } else {
                             Text(
-                                text = "NEW",
+                                text = "HD",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.Bold
@@ -226,7 +226,7 @@ fun PublishedMoviePosterCard(
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.background.copy(alpha = 0.82f),
+                        color = MaterialTheme.colorScheme.background.copy(alpha = 0.85f),
                         modifier = Modifier.size(34.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -255,7 +255,7 @@ fun PublishedMoviePosterCard(
                             .align(Alignment.BottomStart)
                             .padding(8.dp),
                         shape = RoundedCornerShape(6.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.95f),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
                     ) {
                         Row(
@@ -284,14 +284,15 @@ fun PublishedMoviePosterCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 10.dp)
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
             ) {
                 Text(
                     text = movie.title,
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    fontWeight = FontWeight.SemiBold
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Row(
@@ -304,15 +305,11 @@ fun PublishedMoviePosterCard(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    val metaRight = when {
-                        movie.runtimeMinutes > 0L -> "${movie.runtimeMinutes}m"
-                        hasRatings -> "${ratingStats?.ratingCount} ★"
-                        else -> "HD"
-                    }
                     Text(
-                        text = metaRight,
+                        text = movie.formattedRuntime,
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Medium
                     )
                 }
             }

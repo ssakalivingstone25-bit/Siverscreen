@@ -55,6 +55,12 @@ data class CuratorStudioUiModel(
     val r2State: R2StudioState = R2StudioState()
 )
 
+data class VideoAutoMeta(
+    val runtimeSeconds: Long,
+    val posterUrl: String,
+    val backdropUrl: String
+)
+
 class CuratorStudioViewModel(
     appContext: Context,
     private val publishedMovieRepository: PublishedMovieRepository,
@@ -200,7 +206,7 @@ class CuratorStudioViewModel(
     fun uploadFileToR2(
         uri: Uri,
         target: R2UploadTarget,
-        onUploaded: (publicUrl: String, suggestedTitle: String?) -> Unit
+        onUploaded: (publicUrl: String, suggestedTitle: String?, posterUrl: String?, backdropUrl: String?, runtimeSeconds: Long) -> Unit
     ) {
         val config = r2State.value.config
         if (config == null || !config.isComplete) {
@@ -267,14 +273,25 @@ class CuratorStudioViewModel(
                         )
                     )
                 }
+
+                var autoPoster: String? = null
+                var autoBackdrop: String? = null
+                var autoRuntimeSecs = 0L
+
                 if (target == R2UploadTarget.VIDEO) {
                     streamCheckState.value = StreamCheckState.Verified(
                         summary = "Uploaded to Cloudflare R2 • Direct HTTPS stream ready",
                         supportsByteRanges = true
                     )
+                    val baseName = metadata.displayName.substringBeforeLast('.')
+                    val autoMeta = extractAndUploadVideoMeta(config, uri, baseName)
+                    autoPoster = autoMeta.posterUrl.takeIf { it.isNotBlank() }
+                    autoBackdrop = autoMeta.backdropUrl.takeIf { it.isNotBlank() }
+                    autoRuntimeSecs = autoMeta.runtimeSeconds
                 }
+
                 _events.tryEmit("${target.label} uploaded to Cloudflare R2!")
-                onUploaded(publicUrl, suggestedTitle)
+                onUploaded(publicUrl, suggestedTitle, autoPoster, autoBackdrop, autoRuntimeSecs)
                 refreshR2Bucket()
             }.onFailure { err ->
                 val reason = err.localizedMessage ?: "Upload failed. Check your network and R2 API token."
@@ -284,6 +301,52 @@ class CuratorStudioViewModel(
                 _events.tryEmit(reason)
             }
         }
+    }
+
+    private suspend fun extractAndUploadVideoMeta(
+        config: R2Config,
+        videoUri: Uri,
+        baseName: String
+    ): VideoAutoMeta = withContext(Dispatchers.IO) {
+        var runtimeSecs = 0L
+        var poster = ""
+        var backdrop = ""
+        val retriever = android.media.MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(context, videoUri)
+            val durationMs = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            runtimeSecs = durationMs / 1000L
+
+            // Poster frame at 2 seconds
+            val posterBmp = retriever.getFrameAtTime(2_000_000L, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            if (posterBmp != null) {
+                val bytes = java.io.ByteArrayOutputStream().use { out ->
+                    posterBmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, out)
+                    out.toByteArray()
+                }
+                val key = R2Config.sanitizeObjectKey("posters", "${baseName}_poster", "jpg")
+                val res = CloudflareR2Client.uploadStream(config, key, "image/jpeg", bytes.size.toLong(), { java.io.ByteArrayInputStream(bytes) }, { _, _, _, _ -> })
+                res.onSuccess { poster = it }
+            }
+
+            // Backdrop frame at 30% duration
+            val backdropTimeUs = (durationMs * 1000L * 3) / 10
+            val backdropBmp = retriever.getFrameAtTime(backdropTimeUs, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            if (backdropBmp != null) {
+                val bytes = java.io.ByteArrayOutputStream().use { out ->
+                    backdropBmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, out)
+                    out.toByteArray()
+                }
+                val key = R2Config.sanitizeObjectKey("backdrops", "${baseName}_backdrop", "jpg")
+                val res = CloudflareR2Client.uploadStream(config, key, "image/jpeg", bytes.size.toLong(), { java.io.ByteArrayInputStream(bytes) }, { _, _, _, _ -> })
+                res.onSuccess { backdrop = it }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed extracting video meta", e)
+        } finally {
+            runCatching { retriever.release() }
+        }
+        VideoAutoMeta(runtimeSecs, poster, backdrop)
     }
 
     fun cancelR2Upload() {
@@ -325,13 +388,15 @@ class CuratorStudioViewModel(
         backdropUrl: String,
         releaseYear: String,
         runtimeMinutes: Int,
+        runtimeSeconds: Long,
         genreIds: List<Int>,
         vjName: String,
         vjNote: String,
         isPublished: Boolean,
         onSaved: () -> Unit
     ) {
-        if (title.isBlank()) {
+        val cleanTitle = title.trim()
+        if (cleanTitle.isBlank()) {
             _events.tryEmit("Please enter a movie title.")
             return
         }
@@ -343,16 +408,20 @@ class CuratorStudioViewModel(
         }
         viewModelScope.launch {
             isSaving.value = true
+            val effectiveSeconds = if (runtimeSeconds > 0L) runtimeSeconds else (runtimeMinutes * 60L)
+            val effectiveMinutes = if (runtimeMinutes > 0) runtimeMinutes else ((effectiveSeconds + 59L) / 60L).toInt()
+
             val result = publishedMovieRepository.saveMovie(
                 existingId = existingId,
                 publisherId = publisherId,
-                title = title,
+                title = cleanTitle,
                 overview = overview,
                 streamUrl = cleanStream,
                 posterUrl = posterUrl,
                 backdropUrl = backdropUrl,
                 releaseYear = releaseYear,
-                runtimeMinutes = runtimeMinutes,
+                runtimeMinutes = effectiveMinutes,
+                runtimeSeconds = effectiveSeconds,
                 genreIds = genreIds,
                 vjName = vjName,
                 vjNote = vjNote,
@@ -364,8 +433,8 @@ class CuratorStudioViewModel(
                 streamCheckState.value = StreamCheckState.Idle
                 resetR2UploadState()
                 _events.tryEmit(
-                    if (isPublished) "Published \"$title\" — now live for viewers!"
-                    else "Saved \"$title\" as draft"
+                    if (isPublished) "Published \"$cleanTitle\" — now live for viewers!"
+                    else "Saved \"$cleanTitle\" as draft"
                 )
                 onSaved()
             }.onFailure { err ->

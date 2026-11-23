@@ -420,7 +420,7 @@ private fun VjMovieRowCard(
                     )
                     if (movie.runtimeMinutes > 0L) {
                         Text(
-                            text = " • ${movie.runtimeMinutes}m",
+                            text = " • ${movie.formattedRuntime}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

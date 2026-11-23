@@ -927,7 +927,7 @@ private fun PublishedMovieWatchCard(
 
                 val meta = listOfNotNull(
                     movie.releaseYear.takeIf { it.isNotBlank() },
-                    movie.runtimeMinutes.takeIf { it > 0L }?.let { "${it}m" }
+                    movie.runtimeMinutes.takeIf { it > 0L }?.let { movie.formattedRuntime }
                 ).joinToString(" • ")
 
                 if (meta.isNotBlank()) {

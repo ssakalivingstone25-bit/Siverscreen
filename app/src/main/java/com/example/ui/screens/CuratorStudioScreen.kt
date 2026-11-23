@@ -111,7 +111,7 @@ fun CuratorStudioScreen(
     onSaveAndTestR2Config: (R2Config, onConnected: () -> Unit) -> Unit,
     onDisconnectR2: () -> Unit,
     onRefreshR2Bucket: () -> Unit,
-    onUploadMediaToR2: (Uri, R2UploadTarget, onUploaded: (String, String?) -> Unit) -> Unit,
+    onUploadMediaToR2: (Uri, R2UploadTarget, onUploaded: (String, String?, String?, String?, Long) -> Unit) -> Unit,
     onCancelR2Upload: () -> Unit,
     onResetR2UploadState: () -> Unit,
     onVerifyStreamUrl: (String) -> Unit,
@@ -125,6 +125,7 @@ fun CuratorStudioScreen(
         backdropUrl: String,
         releaseYear: String,
         runtimeMinutes: Int,
+        runtimeSeconds: Long,
         genreIds: List<Int>,
         vjName: String,
         vjNote: String,
@@ -268,7 +269,7 @@ fun CuratorStudioScreen(
                             )
                         }
                         Text(
-                            text = "Use direct H.264/AAC .mp4 HTTPS URLs (FastStart / Web Optimized) so every film supports both instant online streaming and offline downloads.",
+                            text = "Upload movies directly from your device. Auto-detects runtime and generates gorgeous posters & backdrops instantly.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -338,7 +339,7 @@ fun CuratorStudioScreen(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Upload an .mp4 file to Cloudflare R2, copy its public HTTPS link, and publish it here.",
+                                text = "Connect R2 and upload your first movie stream for viewers.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -385,7 +386,7 @@ fun CuratorStudioScreen(
                 onCancelR2Upload()
                 showEditor = false
             },
-            onSave = { title, overview, streamUrl, posterUrl, backdropUrl, year, runtime, genres, vjName, vjNote, isPublished ->
+            onSave = { title, overview, streamUrl, posterUrl, backdropUrl, year, runtimeMinutes, runtimeSeconds, genres, vjName, vjNote, isPublished ->
                 onSaveMovie(
                     editingMovie?.id,
                     title,
@@ -394,7 +395,8 @@ fun CuratorStudioScreen(
                     posterUrl,
                     backdropUrl,
                     year,
-                    runtime,
+                    runtimeMinutes,
+                    runtimeSeconds,
                     genres,
                     vjName,
                     vjNote,
@@ -467,8 +469,6 @@ fun CuratorStudioScreen(
     }
 }
 
-
-
 @Composable
 private fun StudioMovieItemCard(
     movie: PublishedMovie,
@@ -504,62 +504,55 @@ private fun StudioMovieItemCard(
                             contentDescription = movie.title,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),
-                            error = { PosterFallback(movie.title) }
+                            error = { PosterFallback(title = movie.title) }
                         )
                     } else {
-                        PosterFallback(movie.title)
+                        PosterFallback(title = movie.title)
                     }
                 }
 
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Surface(
                             shape = RoundedCornerShape(6.dp),
-                            color = if (movie.isPublished) {
-                                EmeraldMatch.copy(alpha = 0.18f)
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerHigh
-                            },
-                            border = BorderStroke(
-                                1.dp,
-                                if (movie.isPublished) EmeraldMatch.copy(alpha = 0.6f)
-                                else MaterialTheme.colorScheme.outline
-                            )
+                            color = if (movie.isPublished) EmeraldMatch.copy(alpha = 0.16f)
+                            else MaterialTheme.colorScheme.surfaceContainerHighest
                         ) {
                             Text(
-                                text = if (movie.isPublished) "LIVE" else "DRAFT",
+                                text = if (movie.isPublished) "Live for Viewers" else "Draft",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (movie.isPublished) EmeraldMatch
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                color = if (movie.isPublished) EmeraldMatch else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                             )
                         }
-                        if (movie.releaseYear.isNotBlank()) {
-                            Text(
-                                text = movie.releaseYear,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+
+                        Text(
+                            text = movie.formattedRuntime,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Medium
+                        )
                     }
 
                     Text(
                         text = movie.title,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
 
                     if (movie.vjName.isNotBlank()) {
                         Text(
-                            text = "Narrator: ${movie.vjName}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
+                            text = "VJ: ${movie.vjName}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
 
@@ -575,15 +568,12 @@ private fun StudioMovieItemCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Button(
+                OutlinedButton(
                     onClick = onTestPlay,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    ),
-                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp),
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
@@ -594,7 +584,7 @@ private fun StudioMovieItemCard(
                         modifier = Modifier.size(12.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Stream", maxLines = 1)
+                    Text("Test Stream", maxLines = 1)
                 }
 
                 OutlinedButton(
@@ -650,7 +640,7 @@ private fun MovieEditorDialog(
     uiState: CuratorStudioUiModel,
     onVerifyStreamUrl: (String) -> Unit,
     onResetStreamCheck: () -> Unit,
-    onUploadMediaToR2: (Uri, R2UploadTarget, onUploaded: (String, String?) -> Unit) -> Unit,
+    onUploadMediaToR2: (Uri, R2UploadTarget, onUploaded: (String, String?, String?, String?, Long) -> Unit) -> Unit,
     onCancelR2Upload: () -> Unit,
     onRefreshR2Bucket: () -> Unit,
     onOpenR2Config: () -> Unit,
@@ -663,7 +653,8 @@ private fun MovieEditorDialog(
         posterUrl: String,
         backdropUrl: String,
         year: String,
-        runtime: Int,
+        runtimeMinutes: Int,
+        runtimeSeconds: Long,
         genres: List<Int>,
         vjName: String,
         vjNote: String,
@@ -682,6 +673,9 @@ private fun MovieEditorDialog(
     var runtimeText by remember(initial) {
         mutableStateOf(initial?.runtimeMinutes?.takeIf { it > 0L }?.toString().orEmpty())
     }
+    var extractedRuntimeSeconds by remember(initial) {
+        mutableStateOf(initial?.runtimeSeconds ?: (initial?.runtimeMinutes ?: 0L) * 60L)
+    }
     var overview by remember(initial) { mutableStateOf(initial?.overview.orEmpty()) }
     var vjName by remember(initial) { mutableStateOf(initial?.vjName.orEmpty()) }
     var vjNote by remember(initial) { mutableStateOf(initial?.vjNote.orEmpty()) }
@@ -697,10 +691,20 @@ private fun MovieEditorDialog(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         uri?.let {
-            onUploadMediaToR2(it, R2UploadTarget.VIDEO) { uploadedUrl, suggestedTitle ->
+            onUploadMediaToR2(it, R2UploadTarget.VIDEO) { uploadedUrl, suggestedTitle, autoPoster, autoBackdrop, autoRuntimeSecs ->
                 streamUrl = uploadedUrl
                 if (title.isBlank() && !suggestedTitle.isNullOrBlank()) {
                     title = suggestedTitle
+                }
+                if (posterUrl.isBlank() && !autoPoster.isNullOrBlank()) {
+                    posterUrl = autoPoster
+                }
+                if (backdropUrl.isBlank() && !autoBackdrop.isNullOrBlank()) {
+                    backdropUrl = autoBackdrop
+                }
+                if (autoRuntimeSecs > 0L) {
+                    extractedRuntimeSeconds = autoRuntimeSecs
+                    runtimeText = ((autoRuntimeSecs + 59L) / 60L).toString()
                 }
             }
         }
@@ -710,7 +714,7 @@ private fun MovieEditorDialog(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         uri?.let {
-            onUploadMediaToR2(it, R2UploadTarget.POSTER) { uploadedUrl, _ ->
+            onUploadMediaToR2(it, R2UploadTarget.POSTER) { uploadedUrl, _, _, _, _ ->
                 posterUrl = uploadedUrl
             }
         }
@@ -720,7 +724,7 @@ private fun MovieEditorDialog(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         uri?.let {
-            onUploadMediaToR2(it, R2UploadTarget.BACKDROP) { uploadedUrl, _ ->
+            onUploadMediaToR2(it, R2UploadTarget.BACKDROP) { uploadedUrl, _, _, _, _ ->
                 backdropUrl = uploadedUrl
             }
         }
@@ -766,6 +770,8 @@ private fun MovieEditorDialog(
 
                     Button(
                         onClick = {
+                            val mins = runtimeText.toIntOrNull() ?: 0
+                            val finalSecs = if (extractedRuntimeSeconds > 0L) extractedRuntimeSeconds else (mins * 60L)
                             onSave(
                                 title,
                                 overview,
@@ -773,7 +779,8 @@ private fun MovieEditorDialog(
                                 posterUrl,
                                 backdropUrl,
                                 releaseYear,
-                                runtimeText.toIntOrNull() ?: 0,
+                                mins,
+                                finalSecs,
                                 genreIds,
                                 vjName,
                                 vjNote,
@@ -813,6 +820,7 @@ private fun MovieEditorDialog(
                         value = title,
                         onValueChange = { title = it },
                         label = { Text("Movie Title *") },
+                        supportingText = { Text("Customized display title for viewers.") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1004,7 +1012,7 @@ private fun MovieEditorDialog(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = if (uiState.r2State.isConnected) "Upload Video to R2" else "Connect R2 to Upload",
+                                text = if (uiState.r2State.isConnected) "Upload Video & Auto-Generate Art" else "Connect R2 to Upload",
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -1053,7 +1061,7 @@ private fun MovieEditorDialog(
                         OutlinedTextField(
                             value = posterUrl,
                             onValueChange = { posterUrl = it },
-                            label = { Text("Poster Image HTTPS URL (optional)") },
+                            label = { Text("Poster Image HTTPS URL (auto-generated or optional)") },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                             modifier = Modifier.weight(1f)
@@ -1084,7 +1092,7 @@ private fun MovieEditorDialog(
                         OutlinedTextField(
                             value = backdropUrl,
                             onValueChange = { backdropUrl = it },
-                            label = { Text("Backdrop Banner HTTPS URL (optional)") },
+                            label = { Text("Backdrop Banner HTTPS URL (auto-generated or optional)") },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                             modifier = Modifier.weight(1f)
@@ -1122,7 +1130,7 @@ private fun MovieEditorDialog(
                         OutlinedTextField(
                             value = runtimeText,
                             onValueChange = { runtimeText = it.filter(Char::isDigit).take(3) },
-                            label = { Text("Runtime (min)") },
+                            label = { Text("Runtime (min / auto)") },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.weight(1f)

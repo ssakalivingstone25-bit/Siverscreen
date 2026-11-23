@@ -219,6 +219,7 @@ data class PublishedMovie(
     val backdropUrl: String = "",
     val releaseYear: String = "",
     val runtimeMinutes: Long = 0L,
+    val runtimeSeconds: Long = 0L,
     val genreIds: List<Long> = emptyList(),
     val vjName: String = "",
     val vjNote: String = "",
@@ -234,6 +235,22 @@ data class PublishedMovie(
             tmdbId.toInt()
         } else {
             (id.hashCode() and 0x3FFFFFFF).coerceAtLeast(10_000_000)
+        }
+
+    val formattedRuntime: String
+        get() {
+            val totalSecs = if (runtimeSeconds > 0L) runtimeSeconds else runtimeMinutes * 60L
+            if (totalSecs <= 0L) return "HD"
+            val h = totalSecs / 3600
+            val m = (totalSecs % 3600) / 60
+            val s = totalSecs % 60
+            return when {
+                h > 0 && s > 0 -> "${h}h ${m}m ${s}s"
+                h > 0 -> "${h}h ${m}m"
+                m > 0 && s > 0 -> "${m}m ${s}s"
+                m > 0 -> "${m}m"
+                else -> "${s}s"
+            }
         }
 
     val effectiveBackdropUrl: String?
@@ -288,6 +305,7 @@ data class PublishedMovie(
             backdropUrl: String,
             releaseYear: String,
             runtimeMinutes: Int,
+            runtimeSeconds: Long = 0L,
             genreIds: List<Int>,
             vjName: String,
             vjNote: String,
@@ -302,6 +320,7 @@ data class PublishedMovie(
             "backdropUrl" to backdropUrl.trim().take(1000),
             "releaseYear" to releaseYear.trim().take(10),
             "runtimeMinutes" to runtimeMinutes.coerceIn(0, 600).toLong(),
+            "runtimeSeconds" to if (runtimeSeconds > 0L) runtimeSeconds.coerceIn(0L, 36000L) else (runtimeMinutes * 60L).coerceIn(0L, 36000L),
             "genreIds" to genreIds.take(10).map { it.toLong() },
             "vjName" to vjName.trim().take(80),
             "vjNote" to vjNote.trim().take(600),
@@ -319,6 +338,7 @@ data class PublishedMovie(
             backdropUrl: String,
             releaseYear: String,
             runtimeMinutes: Int,
+            runtimeSeconds: Long = 0L,
             genreIds: List<Int>,
             vjName: String,
             vjNote: String,
@@ -332,6 +352,7 @@ data class PublishedMovie(
             "backdropUrl" to backdropUrl.trim().take(1000),
             "releaseYear" to releaseYear.trim().take(10),
             "runtimeMinutes" to runtimeMinutes.coerceIn(0, 600).toLong(),
+            "runtimeSeconds" to if (runtimeSeconds > 0L) runtimeSeconds.coerceIn(0L, 36000L) else (runtimeMinutes * 60L).coerceIn(0L, 36000L),
             "genreIds" to genreIds.take(10).map { it.toLong() },
             "vjName" to vjName.trim().take(80),
             "vjNote" to vjNote.trim().take(600),
