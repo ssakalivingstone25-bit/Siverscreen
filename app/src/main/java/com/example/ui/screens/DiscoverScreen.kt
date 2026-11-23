@@ -781,18 +781,18 @@ private fun PublishedMovieWatchCard(
 
     Card(
         modifier = Modifier
-            .width(292.dp)
+            .width(254.dp)
             .testTag("streaming_now_card_${movie.id}")
             .clickable { onOpenDetails() },
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(148.dp)
+                    .height(134.dp)
                     .background(MaterialTheme.colorScheme.surfaceContainer)
             ) {
                 val imageUrl = movie.effectiveBackdropUrl
@@ -809,23 +809,10 @@ private fun PublishedMovieWatchCard(
                     PosterFallback(movie.title)
                 }
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.Transparent,
-                                    MaterialTheme.colorScheme.background.copy(alpha = 0.72f)
-                                )
-                            )
-                        )
-                )
-
                 Surface(
                     shape = RoundedCornerShape(8.dp),
                     color = MaterialTheme.colorScheme.background.copy(alpha = 0.88f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(10.dp)
@@ -850,7 +837,7 @@ private fun PublishedMovieWatchCard(
                             )
                         } else {
                             Text(
-                                text = "NEW",
+                                text = "HD",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.Bold
@@ -869,7 +856,7 @@ private fun PublishedMovieWatchCard(
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.background.copy(alpha = 0.82f),
+                        color = MaterialTheme.colorScheme.background.copy(alpha = 0.85f),
                         modifier = Modifier.size(34.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -886,7 +873,8 @@ private fun PublishedMovieWatchCard(
                 if (movie.vjName.isNotBlank()) {
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier
                             .align(Alignment.BottomStart)
                             .padding(10.dp)
@@ -905,7 +893,7 @@ private fun PublishedMovieWatchCard(
                             Text(
                                 text = movie.vjName,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1
                             )
                         }
@@ -952,7 +940,7 @@ private fun PublishedMovieWatchCard(
                         contentPadding = PaddingValues(horizontal = 10.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp)
+                            .height(44.dp)
                             .testTag("watch_published_movie_${movie.id}")
                     ) {
                         Icon(
@@ -975,13 +963,17 @@ private fun PublishedMovieWatchCard(
                         onClick = onDownloadOrPlayOffline,
                         border = BorderStroke(
                             1.dp,
-                            if (isDone) EmeraldMatch else MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
+                            if (isDone) EmeraldMatch else MaterialTheme.colorScheme.outlineVariant
+                        ),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            contentColor = if (isDone) EmeraldMatch else MaterialTheme.colorScheme.onSurface
                         ),
                         shape = MaterialTheme.shapes.small,
                         contentPadding = PaddingValues(horizontal = 10.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp)
+                            .height(44.dp)
                             .testTag("download_published_movie_${movie.id}")
                     ) {
                         Icon(
@@ -993,11 +985,11 @@ private fun PublishedMovieWatchCard(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = when {
-                                isDone -> "Offline"
+                                isDone -> "Downloaded"
                                 isBusy -> "${downloadState?.progressPercent ?: 0}%"
-                                else -> stringResource(R.string.action_download_movie)
+                                else -> "Download"
                             },
-                            color = if (isDone) EmeraldMatch else MaterialTheme.colorScheme.primary,
+                            color = if (isDone) EmeraldMatch else MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1031,7 +1023,7 @@ private fun PublishedPosterShelf(
                     isFavorite = movie.id in favoriteMovieIds,
                     onMovieClick = onMovieClick,
                     onToggleFavorite = onToggleFavorite,
-                    modifier = Modifier.width(154.dp)
+                    modifier = Modifier.width(132.dp)
                 )
             }
         }

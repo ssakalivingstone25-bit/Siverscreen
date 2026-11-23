@@ -158,20 +158,8 @@ fun PublishedMoviePosterCard(
                     PosterFallback(title = movie.title)
                 }
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(64.dp)
-                        .align(Alignment.BottomCenter)
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.Transparent,
-                                    MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
-                                )
-                            )
-                        )
-                )
+                // Professional clean solid dark framing instead of AI gradients
+
 
                 // Real-time community rating badge
                 Surface(
