@@ -54,19 +54,17 @@ jobs:
         env:
           DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
-          if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
-            base64 -d debug.keystore.base64 > debug.keystore
-            echo "Restored debug.keystore from repository debug.keystore.base64."
-          elif [ ! -f debug.keystore ] && [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
-            printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > debug.keystore
-            echo "Restored debug.keystore from DEBUG_KEYSTORE_BASE64 secret."
-          fi
-          if [ ! -s debug.keystore ]; then
-            echo "::warning::debug.keystore.base64 missing; generating fallback debug keystore (Google Sign-In requires this keystore's SHA-1 to be registered in Firebase Console!)."
-            keytool -genkey -v -keystore debug.keystore \
-              -storepass android -alias androiddebugkey -keypass android \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
+          if [ ! -f debug.keystore ]; then
+            if [ -f debug.keystore.base64 ]; then
+              base64 -d debug.keystore.base64 > debug.keystore
+              echo "Restored debug.keystore from repository debug.keystore.base64."
+            elif [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+              printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > debug.keystore
+              echo "Restored debug.keystore from DEBUG_KEYSTORE_BASE64 secret."
+            else
+              echo "Restoring debug.keystore from embedded permanent fallback..."
+              printf 'MIIKVgIBAzCCCgAGCSqGSIb3DQEHAaCCCfEEggntMIIJ6TCCBcAGCSqGSIb3DQEHAaCCBbEEggWtMIIFqTCCBaUGCyqGSIb3DQEMCgECoIIFQDCCBTwwZgYJKoZIhvcNAQUNMFkwOAYJKoZIhvcNAQUMMCsEFI9efVc8Zm2IQRvkJz1qlKR3xQEBAgInEAIBIDAMBggqhkiG9w0CCQUAMB0GCWCGSAFlAwQBKgQQRKR6kyLmQpGc450z2dMFZwSCBNDWwm1xQGfIScLKRAcPYEWJpdLbn9PxyD662c1f4VQSAlVksYOwi39Z4dabncFoHFh/8QZbQaSRtmmEqMf+BTnmDUHPPYJgeO3rXleVqlCgZzfdTfhiHNazcl5R4Veq6w2V/079KXOWHIloTK5w1uRtJDQvrII2ZU/ArQjbeuoZOLeKirbAhRX+HKLBHU2c7VVN2kwSNILFNEkNH8zPyYWIFV/QsdmRtN3So4yTuTTVgYDnO66kVRjnA+0dd1XL7tb8LMKHMG4oKVDVDcsabYWhjXhHAF8FeUzcgyqjcpe2uTk17aD8wA2JKSiMNhGiajnf/tXmji0RUrVHAUBTGoKUvxvRjH9Q4AOc6rEZ1r9+QlNdvxKzprts2Xqb62ExGC/hU3Fn0RWv7OhtjPdTWTCcDRai/hNpm1o3GgVNw5RSQVfnYtUClYnEH4YPqifOf32kzUF8BZR6VIeyJmktG3dsO8fE9P6cBZCas4lTiT5VyK7R6z87bVQV8N32PUOiu8ooWz8Dvb+bcP2Zxz81xs9NTkfHe/PZcdq5EH6qqC241AZznJMhpLYKsnKTNc5oCUN/WmHPiWF77bilX6wdTRsDRehy8WJSVCUBzh8ORwzVQ9izsMiHlvLuivvL+dOju4zG7o6bts1ysrORE4xSF7jpgNH1yRdfndU205bL36UmFrWrAH+FsYXHm8oUxlwayvZR8W7G1qMyVIDk2Tlnh/FGIFoIUeVjzFilJz75vIsiFyzmCt3oSL+kdMx8o+5DPPCPwtv3TeQQ96AkBWkxlncKwxlg5EDDaqljyicHb/zxjMynzm/gugUI/r9wstBxw3ywFetqtOYRoKu7UN494bqMZz5CN6iyljfQlWKBg52+CxvSW3U1AB7NpOpDASbz8M/ei/72FrkxBoKKCANKmkMJRBpjk+7THOUqppwOaik9CThO1xAoWoUaVx/drwBLmcksoOgdgd6JEriyREHN5FmLw49wcPs7WC9n2MVLCSjO4WYwVq+7PsfGs+8jEzUpeLa3bgGEpuOczeguRQra/6q+eLiuX7C2Nexcznqh++v/pytkwNES8EuLjusNSi7gVcaGWJHfwKeiL2Lp9lKqvdX3QKG3iR6JBIvu16GAV95Zyv1QDfTtZcljRvH0z2HZmrEqeYNNAubujXHalDBM7CmvWU9R9OoW45NBp8rrlTIEEXXr/C9DVMdupnVa7XHvCN/cANZpHJUfookExKgSAE+V7F+8bpgQWdvRo8ZZfCkgY4fIybCsnd/+JaoieIgFUJuO9R3Ws5zQfDyIDwP3AqalOLuixjgdRK8EkErn0YZY2/gbiWyLxGsqesXmzOnZ+ciqd7qiv5FENf1SvNyw3B6toXPwX0xAbB5ww9Xj2YlxKNqcJlw3fMd8p9LaGJO7YCE9CTGi9MF0m3WnOrLfpDgiKsyaGO8ekJD6ZlKpwwoMIWu/v+MlMKG8o4jSxyBHApBai/Food0WIt7kK7aD9nWuFRjnoEPCY0jq9FQVziuYMQpmv+p/vh3jzEufLe5oE3pDJJIOAk8mWY11mln39FB7x8EFQoMOQtZOaKGjhxOa8TnEzE9bjh2J86D5eHb9y8zY0d0+c8XWkqkMmGsVnSd9rFHt+b/734XZOullPkUMijFSMC0GCSqGSIb3DQEJFDEgHh4AYQBuAGQAcgBvAGkAZADkAGUAYgB1AGcAawBlAHkwIQYJKoZIhvcNAQkVMRQEElRpbWUgMTc5NTM1NDk0ODIzNTCCBCEGCSqGSIb3DQEHBqCCBBIwggQOAgEAMIIEBwYJKoZIhvcNAQcBMGYGCSqGSIb3DQEFDTBZMDgGCSqGSIb3DQEFDDArBBTtXjHNZWQPUV+OWZJIj0fRdnDN3gICJxACASAwDAYIKoZIhvcNAgkFADAdBglghkgBZQMEASoEEJNshmZeyq3oVQuRVgInFH6AggOQztaaDdEP6jbqgNrw/Eq/UQtTSYVCVroCmG+JGZNTYnjUt8sWiJ46+//MgHtv0rzCgyDBxu96ZRwVfjp6qWqAaT3MDFym9YtiVZ8xnVe4IqKPIv+liNODhzUpou0jqvrQoAxwrHDfebLW7Awi7PG0Y13mM+k1Q0wquc/doKJVoaN0Q3kwx/yf4ErJxfajWA8SrZdkxsgGrQGWsEUkuJl2z3v2LA5M3YJjjeJPsQInkWfVBX+LXSgw6tomHtfeEq3RiDQjz3qUj9RAF8MLTFp/nsTT9xrpy+f4FzBz6CxXCv0CWLcMHEQ+Kvecp9T60f6OUjHvfFdMGFc7QfE64UB4AAE4stbkifNvPbRxy8aIzafWnswBjp03NCHiYPDmI/Qnc6VM4MJO+Rh9KsjiMbRrZQ3Ckf7p9kez36Dtt01RHKMxVBvKN1j4OLtwX7ZUXRUpsvdk+Lo1TrOc5omtFY0FYDzYGjat59O3EYvGUMznzpsaBxjjGVJ8iTB9PfqoFUFessUqfMAKCm8oK6krb6Uv8Zz5/xl5JeYv9jQw9ChP6K5JsBeCzuMQFImK9VRmwyVTYeLZKnfFieAkT7Crt2YwPj+SfyU8U0ycG3I1K9dbvkeukNxIhThKalKPkIGjOksMbIN0pElEd7zqvn3INTc5zRZz+3vmBmn01bZ4YSABex664EZRV+NRJhJgWLZzjLtHZLQQNDCQVeCq7KdKgHrH0/PLE7NZeJOb+h7N7o6pzlTi+K8kKxXy5IPvT9whVuQejLIZBqVuUZcXGg5cbCPDhmqSjQjO5vOmcJZZVHa274Dg6pmNwcGH/IYvSO4jYLtjYs0TREt29VkWIBfDPlqVfxMObIIpXyg7ImF3tnik8jZTtNsB+3PNXPa7va3katDtTvjsaNoeDNEBZa+9N6flg9d6iKjkOPZDqI1h8HYSdK6HoFqTArMVyuBcaA+P9U+FhZkwjgtuo6d/EI0DW8coThCXAL51nspU5wvykPzGquxTRrcPDI0vyG0Li/Da3QMQrPwuibdSx4e16kuhAOFxWZoxEMEpQMq48///T0IJPtXAH0W/oqoe0lx1+gELG4rKWd3MHi9YMK5PPB+/vj/6lXViuyumE7QQaE4xXzCbLdbxgdBZjrJFCVy0GMY0z2hR/dgrkCTDVyGM8H0YE4WrFUnfmXoFom599tN4yhNEfLlOC1dBrhkK65gSXNL6MnmxME0wMTANBglghkgBZQMEAgEFAAQg3aGyhPtmOhvOo7eIYztbGdq4QAgng3Hhntj6PLjrf5sEFJEQMcfKMo5jvsxW8+27MbQ1kerMAgInEA==' | base64 -d > debug.keystore
+            fi
           fi
           keytool -list -v -keystore debug.keystore -storepass android | grep -E "SHA1:|SHA256:"
 
