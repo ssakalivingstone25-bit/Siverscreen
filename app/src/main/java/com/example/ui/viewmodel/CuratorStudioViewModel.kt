@@ -18,10 +18,12 @@ import com.example.data.repository.PublishedMovieRepository
 import com.example.model.GenreCatalog
 import com.example.model.GenreItem
 import com.example.model.PublishedMovie
-import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -34,6 +36,23 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+sealed interface PublishingState {
+    data object Idle : PublishingState
+    data class Publishing(
+        val title: String,
+        val step: String,
+        val progress: Float
+    ) : PublishingState
+    data class Success(
+        val title: String,
+        val isPublished: Boolean,
+        val message: String
+    ) : PublishingState
+    data class Error(
+        val message: String
+    ) : PublishingState
+}
 
 data class R2StudioState(
     val config: R2Config? = null,
@@ -51,6 +70,7 @@ data class CuratorStudioUiModel(
     val studioMovies: List<PublishedMovie> = emptyList(),
     val genres: List<GenreItem> = GenreCatalog.allGenres,
     val isSaving: Boolean = false,
+    val publishingState: PublishingState = PublishingState.Idle,
     val streamCheckState: StreamCheckState = StreamCheckState.Idle,
     val r2State: R2StudioState = R2StudioState()
 )
@@ -71,6 +91,7 @@ class CuratorStudioViewModel(
     private val credentialsStore = R2CredentialsStore(context)
 
     private val isSaving = MutableStateFlow(false)
+    private val publishingState = MutableStateFlow<PublishingState>(PublishingState.Idle)
     private val streamCheckState = MutableStateFlow<StreamCheckState>(StreamCheckState.Idle)
     private val r2State = MutableStateFlow(
         R2StudioState(config = credentialsStore.loadConfig())
@@ -83,7 +104,7 @@ class CuratorStudioViewModel(
     private val studioMoviesSafeFlow = publishedMovieRepository.observeStudioMovies(publisherId)
         .catch { error ->
             val firestoreError = generateSequence(error) { it.cause }
-                .filterIsInstance<FirebaseFirestoreException>()
+                .filterIsInstance<com.google.firebase.firestore.FirebaseFirestoreException>()
                 .firstOrNull()
             if (firestoreError == null && error is CancellationException) throw error
             Log.w(TAG, "Studio movies observer fallback", firestoreError ?: error)
@@ -94,12 +115,14 @@ class CuratorStudioViewModel(
         studioMoviesSafeFlow,
         isSaving,
         streamCheckState,
-        r2State
-    ) { movies, saving, checkState, r2 ->
+        r2State,
+        publishingState
+    ) { movies, saving, checkState, r2, pubState ->
         CuratorStudioUiModel(
             studioMovies = movies,
             genres = GenreCatalog.allGenres,
             isSaving = saving,
+            publishingState = pubState,
             streamCheckState = checkState,
             r2State = r2
         )
@@ -108,6 +131,10 @@ class CuratorStudioViewModel(
         started = SharingStarted.WhileSubscribed(5000L),
         initialValue = CuratorStudioUiModel(r2State = r2State.value)
     )
+
+    fun dismissPublishingState() {
+        publishingState.value = PublishingState.Idle
+    }
 
     fun saveAndTestR2Config(
         rawConfig: R2Config,
@@ -397,7 +424,9 @@ class CuratorStudioViewModel(
     ) {
         val cleanTitle = title.trim()
         if (cleanTitle.isBlank()) {
-            _events.tryEmit("Please enter a movie title.")
+            val msg = "Please enter a movie title."
+            publishingState.value = PublishingState.Error(msg)
+            _events.tryEmit(msg)
             return
         }
         val rawStream = streamUrl.trim()
@@ -407,22 +436,42 @@ class CuratorStudioViewModel(
             else -> rawStream
         }
         if (cleanStream.isBlank()) {
-            _events.tryEmit("Please provide a valid stream URL.")
+            val msg = "Please provide a valid stream URL (.mp4)."
+            publishingState.value = PublishingState.Error(msg)
+            _events.tryEmit(msg)
             return
         }
         val analysis = StreamUrlValidator.analyzeUrl(cleanStream)
         if (analysis.isBlockingError) {
+            publishingState.value = PublishingState.Error(analysis.message)
             _events.tryEmit(analysis.message)
             return
         }
+
+        val authUser = Firebase.auth.currentUser
+        val effectivePublisherId = authUser?.uid ?: publisherId.ifBlank { "curator_admin" }
+
         viewModelScope.launch {
             isSaving.value = true
+            publishingState.value = PublishingState.Publishing(
+                title = cleanTitle,
+                step = "Validating stream and preparing movie...",
+                progress = 0.20f
+            )
+            delay(200L)
+
+            publishingState.value = PublishingState.Publishing(
+                title = cleanTitle,
+                step = "Writing movie to SilverScreen cloud database...",
+                progress = 0.55f
+            )
+
             val effectiveSeconds = if (runtimeSeconds > 0L) runtimeSeconds else (runtimeMinutes * 60L)
             val effectiveMinutes = if (runtimeMinutes > 0) runtimeMinutes else ((effectiveSeconds + 59L) / 60L).toInt()
 
             val result = publishedMovieRepository.saveMovie(
                 existingId = existingId,
-                publisherId = publisherId,
+                publisherId = effectivePublisherId,
                 title = cleanTitle,
                 overview = overview,
                 streamUrl = cleanStream,
@@ -437,17 +486,29 @@ class CuratorStudioViewModel(
                 tmdbId = 0,
                 isPublished = isPublished
             )
+
             isSaving.value = false
             result.onSuccess {
+                publishingState.value = PublishingState.Publishing(
+                    title = cleanTitle,
+                    step = if (isPublished) "Live! Ready for users to watch..." else "Draft saved successfully...",
+                    progress = 1.0f
+                )
+                delay(300L)
                 streamCheckState.value = StreamCheckState.Idle
                 resetR2UploadState()
-                _events.tryEmit(
-                    if (isPublished) "Published \"$cleanTitle\" — now live for viewers!"
-                    else "Saved \"$cleanTitle\" as draft"
-                )
+                val successMsg = if (isPublished) "Published \"$cleanTitle\" — ready for viewers to watch!"
+                else "Saved \"$cleanTitle\" as draft"
+                publishingState.value = PublishingState.Success(cleanTitle, isPublished, successMsg)
+                _events.tryEmit(successMsg)
+                delay(950L)
                 onSaved()
+                delay(500L)
+                publishingState.value = PublishingState.Idle
             }.onFailure { err ->
-                _events.tryEmit(err.localizedMessage ?: "Failed to save movie")
+                val errorMsg = err.localizedMessage ?: "Failed to save movie to database."
+                publishingState.value = PublishingState.Error(errorMsg)
+                _events.tryEmit(errorMsg)
             }
         }
     }

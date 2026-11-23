@@ -44,6 +44,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -82,6 +83,7 @@ import com.example.model.PublishedMovie
 import com.example.ui.components.PosterFallback
 import com.example.ui.theme.EmeraldMatch
 import com.example.ui.viewmodel.CuratorStudioUiModel
+import com.example.ui.viewmodel.PublishingState
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.ArrowLeft
@@ -116,6 +118,7 @@ fun CuratorStudioScreen(
     onResetR2UploadState: () -> Unit,
     onVerifyStreamUrl: (String) -> Unit,
     onResetStreamCheck: () -> Unit,
+    onDismissPublishing: () -> Unit = {},
     onSaveMovie: (
         existingId: String?,
         title: String,
@@ -302,6 +305,15 @@ fun CuratorStudioScreen(
                 }
             }
 
+            if (uiState.publishingState !is PublishingState.Idle) {
+                item(key = "studio_publishing_progress") {
+                    PublishProgressCard(
+                        publishingState = uiState.publishingState,
+                        onDismiss = onDismissPublishing
+                    )
+                }
+            }
+
             item(key = "studio_hosting_guide") {
                 R2ConnectionCard(
                     r2State = uiState.r2State,
@@ -377,6 +389,7 @@ fun CuratorStudioScreen(
             uiState = uiState,
             onVerifyStreamUrl = onVerifyStreamUrl,
             onResetStreamCheck = onResetStreamCheck,
+            onDismissPublishing = onDismissPublishing,
             onUploadMediaToR2 = onUploadMediaToR2,
             onCancelR2Upload = onCancelR2Upload,
             onRefreshR2Bucket = onRefreshR2Bucket,
@@ -640,6 +653,7 @@ private fun MovieEditorDialog(
     uiState: CuratorStudioUiModel,
     onVerifyStreamUrl: (String) -> Unit,
     onResetStreamCheck: () -> Unit,
+    onDismissPublishing: () -> Unit,
     onUploadMediaToR2: (Uri, R2UploadTarget, onUploaded: (String, String?, String?, String?, Long) -> Unit) -> Unit,
     onCancelR2Upload: () -> Unit,
     onRefreshR2Bucket: () -> Unit,
@@ -800,7 +814,7 @@ private fun MovieEditorDialog(
                                 isPublished
                             )
                         },
-                        enabled = !uiState.isSaving && !isUploading,
+                        enabled = !uiState.isSaving && uiState.publishingState !is PublishingState.Publishing && !isUploading,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary
@@ -809,12 +823,18 @@ private fun MovieEditorDialog(
                             .height(48.dp)
                             .testTag("studio_save_movie_button")
                     ) {
-                        if (uiState.isSaving) {
-                            CircularProgressIndicator(
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                strokeWidth = 2.dp,
-                                modifier = Modifier.size(16.dp)
-                            )
+                        if (uiState.isSaving || uiState.publishingState is PublishingState.Publishing) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                CircularProgressIndicator(
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text("Publishing...")
+                            }
                         } else {
                             Text(if (isPublished) "Publish" else "Save Draft")
                         }
@@ -829,7 +849,14 @@ private fun MovieEditorDialog(
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    if (validationError != null) {
+                    if (uiState.publishingState !is PublishingState.Idle) {
+                        PublishProgressCard(
+                            publishingState = uiState.publishingState,
+                            onDismiss = onDismissPublishing
+                        )
+                    }
+
+                    if (validationError != null && uiState.publishingState is PublishingState.Idle) {
                         Surface(
                             shape = MaterialTheme.shapes.small,
                             color = MaterialTheme.colorScheme.errorContainer,
@@ -1291,5 +1318,163 @@ private fun MovieEditorDialog(
             },
             onDismiss = { showBucketPickerInEditor = false }
         )
+    }
+}
+
+@Composable
+fun PublishProgressCard(
+    publishingState: PublishingState,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    when (publishingState) {
+        PublishingState.Idle -> Unit
+        is PublishingState.Publishing -> {
+            val pct = (publishingState.progress * 100f).toInt().coerceIn(0, 100)
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)),
+                modifier = modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            CircularProgressIndicator(
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Publishing: ${publishingState.title} ($pct%)",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Text(
+                        text = publishingState.step,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    LinearProgressIndicator(
+                        progress = { publishingState.progress },
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                    )
+                }
+            }
+        }
+        is PublishingState.Success -> {
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = EmeraldMatch.copy(alpha = 0.16f),
+                border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.6f)),
+                modifier = modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = FontAwesomeIcons.Solid.CheckCircle,
+                        contentDescription = null,
+                        tint = EmeraldMatch,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (publishingState.isPublished) "Movie Published Successfully!" else "Draft Saved!",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = EmeraldMatch,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = publishingState.message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.minimumInteractiveComponentSize()
+                    ) {
+                        Icon(
+                            imageVector = FontAwesomeIcons.Solid.Times,
+                            contentDescription = "Dismiss",
+                            tint = EmeraldMatch,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+            }
+        }
+        is PublishingState.Error -> {
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.errorContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f)),
+                modifier = modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = FontAwesomeIcons.Solid.ExclamationTriangle,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Publishing Failed",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.error,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = publishingState.message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                    }
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.minimumInteractiveComponentSize()
+                    ) {
+                        Icon(
+                            imageVector = FontAwesomeIcons.Solid.Times,
+                            contentDescription = "Dismiss",
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+            }
+        }
     }
 }

@@ -727,6 +727,7 @@ private fun SilverScreenAppShell(
                                 onResetR2UploadState = studioViewModel::resetR2UploadState,
                                 onVerifyStreamUrl = studioViewModel::verifyStreamUrl,
                                 onResetStreamCheck = studioViewModel::resetStreamCheck,
+                                onDismissPublishing = studioViewModel::dismissPublishingState,
                                 onSaveMovie = studioViewModel::saveMovie,
                                 onTogglePublished = studioViewModel::togglePublished,
                                 onDeleteMovie = studioViewModel::deleteMovie,

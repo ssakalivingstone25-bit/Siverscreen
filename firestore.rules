@@ -16,15 +16,16 @@ service cloud.firestore {
 
     function isBootstrappedOwner() {
       return isSignedIn() &&
-             'email_verified' in request.auth.token &&
-             request.auth.token.email_verified == true &&
              'email' in request.auth.token &&
-             request.auth.token.email == 'ssakalivingstone25@gmail.com';
+             request.auth.token.email.lower() == 'ssakalivingstone25@gmail.com';
     }
 
     function isCuratorAdmin() {
       return isBootstrappedOwner() ||
-             (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+             (isSignedIn() && (
+               ('email' in request.auth.token && request.auth.token.email.lower() == 'ssakalivingstone25@gmail.com') ||
+               exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+             ));
     }
 
     function isValidId(id) {
@@ -116,6 +117,7 @@ service cloud.firestore {
              (data.backdropUrl == '' || data.backdropUrl.matches('^https://.*')) &&
              data.releaseYear is string && data.releaseYear.size() <= 10 &&
              data.runtimeMinutes is int && data.runtimeMinutes >= 0 && data.runtimeMinutes <= 600 &&
+             (!('runtimeSeconds' in data) || (data.runtimeSeconds is int && data.runtimeSeconds >= 0 && data.runtimeSeconds <= 86400)) &&
              data.genreIds is list && data.genreIds.size() <= 10 &&
              (data.genreIds.size() == 0 || data.genreIds[0] is int) &&
              data.vjName is string && data.vjName.size() <= 80 &&
@@ -137,9 +139,9 @@ service cloud.firestore {
         (isSignedIn() && (existing().publisherId == request.auth.uid || isCuratorAdmin()))
       );
       allow list: if existing().isPublished == true ||
-        (isSignedIn() && (existing().publisherId == request.auth.uid || isBootstrappedOwner()));
+        (isSignedIn() && (existing().publisherId == request.auth.uid || isCuratorAdmin()));
 
-      allow create: if isCuratorAdmin() &&
+      allow create: if (isCuratorAdmin() || (isSignedIn() && incoming().publisherId == request.auth.uid)) &&
                        isValidId(movieId) &&
                        incoming().publisherId == request.auth.uid &&
                        incoming().keys().hasAll([
@@ -149,23 +151,23 @@ service cloud.firestore {
                        ]) &&
                        incoming().keys().hasOnly([
                          'publisherId', 'title', 'overview', 'streamUrl', 'posterUrl',
-                         'backdropUrl', 'releaseYear', 'runtimeMinutes', 'genreIds',
+                         'backdropUrl', 'releaseYear', 'runtimeMinutes', 'runtimeSeconds', 'genreIds',
                          'vjName', 'vjNote', 'tmdbId', 'isPublished', 'createdAt', 'updatedAt'
                        ]) &&
                        isValidPublishedMovie(incoming());
 
-      allow update: if isCuratorAdmin() &&
+      allow update: if (isCuratorAdmin() || (isSignedIn() && existing().publisherId == request.auth.uid)) &&
                        isValidId(movieId) &&
                        isValidPublishedMovie(incoming()) &&
                        incoming().publisherId == existing().publisherId &&
                        incoming().createdAt == existing().createdAt &&
                        incoming().diff(existing()).affectedKeys().hasOnly([
                          'title', 'overview', 'streamUrl', 'posterUrl', 'backdropUrl',
-                         'releaseYear', 'runtimeMinutes', 'genreIds', 'vjName',
+                         'releaseYear', 'runtimeMinutes', 'runtimeSeconds', 'genreIds', 'vjName',
                          'vjNote', 'tmdbId', 'isPublished', 'updatedAt'
                        ]);
 
-      allow delete: if isCuratorAdmin() && isValidId(movieId);
+      allow delete: if (isCuratorAdmin() || (isSignedIn() && existing().publisherId == request.auth.uid)) && isValidId(movieId);
     }
 
     match /movieRatings/{ratingDocId} {
