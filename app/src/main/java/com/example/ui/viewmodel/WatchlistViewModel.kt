@@ -42,6 +42,15 @@ class WatchlistViewModel(
     private val _events = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val events: SharedFlow<String> = _events.asSharedFlow()
 
+    private val watchlistSafeFlow = watchlistRepository.observeWatchlist(currentUserId)
+        .catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+            emit(emptyList())
+        }
+
     private val followedVjsSafeFlow = watchlistRepository.observeFollowedVjs(currentUserId)
         .catch { error ->
             val firestoreError = generateSequence(error) { it.cause }
@@ -61,7 +70,7 @@ class WatchlistViewModel(
         }
 
     val uiState: StateFlow<UiState<WatchlistUiModel>> = combine(
-        watchlistRepository.observeWatchlist(currentUserId),
+        watchlistSafeFlow,
         followedVjsSafeFlow,
         tasteProfileSafeFlow,
         genresMapState

@@ -11,7 +11,7 @@ import com.google.android.gms.ads.AdView
 @Composable
 fun AdMobBanner(
     modifier: Modifier = Modifier,
-    adUnitId: String = "ca-app-pub-3940256099942544/6300978111" // Test Banner ID; replace with real AdMob Ad Unit ID in production
+    adUnitId: String = "ca-app-pub-4740792527987743/8151006963"
 ) {
     AndroidView(
         modifier = modifier.fillMaxWidth(),
