@@ -11,9 +11,10 @@ import retrofit2.converter.moshi.MoshiConverterFactory
 import retrofit2.http.GET
 import retrofit2.http.Path
 import retrofit2.http.Query
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-class MissingTmdbApiKeyException : IllegalStateException(
+class MissingTmdbApiKeyException : IOException(
     "TMDb API key is missing. Add TMDB_API_KEY in the AI Studio Secrets panel."
 )
 
@@ -65,33 +66,40 @@ interface TmdbApiService {
     companion object {
         private const val BASE_URL = "https://api.themoviedb.org/3/"
 
-        fun hasConfiguredApiKey(): Boolean {
-            val key = BuildConfig.TMDB_API_KEY.trim()
+        fun sanitizeApiKey(raw: String = BuildConfig.TMDB_API_KEY): String =
+            raw.trim().trim('"', '\'').replace("\r", "").replace("\n", "")
+
+        fun hasConfiguredApiKey(raw: String = BuildConfig.TMDB_API_KEY): Boolean {
+            val key = sanitizeApiKey(raw)
             return key.isNotEmpty() && key != "MY_TMDB_API_KEY"
         }
 
         fun create(): TmdbApiService {
             val authInterceptor = Interceptor { chain ->
-                val apiKey = BuildConfig.TMDB_API_KEY.trim()
+                val apiKey = sanitizeApiKey()
                 if (apiKey.isEmpty() || apiKey == "MY_TMDB_API_KEY") {
                     throw MissingTmdbApiKeyException()
                 }
                 val original = chain.request()
-                val newRequest = if (apiKey.startsWith("eyJ")) {
-                    // Support TMDb v4 Read Access Token
-                    original.newBuilder()
-                        .header("Authorization", "Bearer $apiKey")
-                        .header("Accept", "application/json")
-                        .build()
-                } else {
-                    // Support TMDb v3 API Key
-                    val url = original.url.newBuilder()
-                        .addQueryParameter("api_key", apiKey)
-                        .build()
-                    original.newBuilder()
-                        .url(url)
-                        .header("Accept", "application/json")
-                        .build()
+                val newRequest = try {
+                    if (apiKey.startsWith("eyJ")) {
+                        // Support TMDb v4 Read Access Token
+                        original.newBuilder()
+                            .header("Authorization", "Bearer $apiKey")
+                            .header("Accept", "application/json")
+                            .build()
+                    } else {
+                        // Support TMDb v3 API Key
+                        val url = original.url.newBuilder()
+                            .addQueryParameter("api_key", apiKey)
+                            .build()
+                        original.newBuilder()
+                            .url(url)
+                            .header("Accept", "application/json")
+                            .build()
+                    }
+                } catch (e: Exception) {
+                    throw IOException("Invalid TMDb API key format.", e)
                 }
                 chain.proceed(newRequest)
             }

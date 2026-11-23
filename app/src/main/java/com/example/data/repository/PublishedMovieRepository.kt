@@ -2,10 +2,10 @@ package com.example.data.repository
 
 import android.util.Log
 import com.example.model.PublishedMovie
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
-import com.google.firebase.firestore.Query
 import java.util.UUID
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -17,6 +17,13 @@ class PublishedMovieRepository(
 ) {
     private val collection = firestore.collection(COLLECTION_PUBLISHED_MOVIES)
 
+    private fun DocumentSnapshot.toPublishedMovieOrNull(): PublishedMovie? =
+        runCatching {
+            toObject(PublishedMovie::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+        }.onFailure { err ->
+            Log.w(TAG, "Skipping malformed publishedMovie doc $id", err)
+        }.getOrNull()
+
     fun observeLiveMovies(): Flow<List<PublishedMovie>> = callbackFlow {
         val registration = collection
             .whereEqualTo("isPublished", true)
@@ -27,7 +34,7 @@ class PublishedMovieRepository(
                     return@addSnapshotListener
                 }
                 val movies = snapshot?.documents
-                    ?.mapNotNull { it.toObject(PublishedMovie::class.java) }
+                    ?.mapNotNull { it.toPublishedMovieOrNull() }
                     ?.sortedByDescending { it.updatedAt?.seconds ?: 0L }
                     .orEmpty()
                 trySend(movies)
@@ -36,6 +43,11 @@ class PublishedMovieRepository(
     }
 
     fun observeStudioMovies(publisherId: String): Flow<List<PublishedMovie>> = callbackFlow {
+        if (publisherId.isBlank()) {
+            trySend(emptyList())
+            awaitClose { }
+            return@callbackFlow
+        }
         val registration = collection
             .whereEqualTo("publisherId", publisherId)
             .addSnapshotListener { snapshot, error ->
@@ -45,7 +57,7 @@ class PublishedMovieRepository(
                     return@addSnapshotListener
                 }
                 val movies = snapshot?.documents
-                    ?.mapNotNull { it.toObject(PublishedMovie::class.java) }
+                    ?.mapNotNull { it.toPublishedMovieOrNull() }
                     ?.sortedByDescending { it.updatedAt?.seconds ?: 0L }
                     .orEmpty()
                 trySend(movies)
@@ -69,7 +81,7 @@ class PublishedMovieRepository(
                     trySend(null)
                     return@addSnapshotListener
                 }
-                val movie = snapshot?.documents?.firstOrNull()?.toObject(PublishedMovie::class.java)
+                val movie = snapshot?.documents?.firstOrNull()?.toPublishedMovieOrNull()
                 trySend(movie)
             }
         awaitClose { registration.remove() }
@@ -89,7 +101,7 @@ class PublishedMovieRepository(
                     trySend(null)
                     return@addSnapshotListener
                 }
-                trySend(snapshot?.toObject(PublishedMovie::class.java))
+                trySend(snapshot?.toPublishedMovieOrNull())
             }
         awaitClose { registration.remove() }
     }
@@ -98,6 +110,11 @@ class PublishedMovieRepository(
         val isBootstrappedOwner = email?.equals(OWNER_EMAIL, ignoreCase = true) == true
         if (isBootstrappedOwner) {
             trySend(true)
+            awaitClose { }
+            return@callbackFlow
+        }
+        if (uid.isBlank()) {
+            trySend(false)
             awaitClose { }
             return@callbackFlow
         }

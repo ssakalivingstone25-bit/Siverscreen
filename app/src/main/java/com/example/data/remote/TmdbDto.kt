@@ -6,16 +6,13 @@ import com.example.model.MovieDetail
 import com.example.model.MovieSummary
 import com.example.model.VideoTrailer
 import com.squareup.moshi.Json
-import com.squareup.moshi.JsonClass
 
-@JsonClass(generateAdapter = true)
 data class TmdbMovieListResponse(
     @Json(name = "page") val page: Int = 1,
     @Json(name = "results") val results: List<TmdbMovieDto> = emptyList(),
     @Json(name = "total_pages") val totalPages: Int = 1
 )
 
-@JsonClass(generateAdapter = true)
 data class TmdbMovieDto(
     @Json(name = "id") val id: Int = 0,
     @Json(name = "title") val title: String? = null,
@@ -42,12 +39,10 @@ data class TmdbMovieDto(
     )
 }
 
-@JsonClass(generateAdapter = true)
 data class TmdbGenreListResponse(
     @Json(name = "genres") val genres: List<TmdbGenreDto> = emptyList()
 )
 
-@JsonClass(generateAdapter = true)
 data class TmdbGenreDto(
     @Json(name = "id") val id: Int = 0,
     @Json(name = "name") val name: String = ""
@@ -55,7 +50,6 @@ data class TmdbGenreDto(
     fun toDomain(): GenreItem = GenreItem(id = id, name = name)
 }
 
-@JsonClass(generateAdapter = true)
 data class TmdbMovieDetailDto(
     @Json(name = "id") val id: Int = 0,
     @Json(name = "title") val title: String? = null,
@@ -90,12 +84,10 @@ data class TmdbMovieDetailDto(
     )
 }
 
-@JsonClass(generateAdapter = true)
 data class TmdbCreditsDto(
     @Json(name = "cast") val cast: List<TmdbCastDto> = emptyList()
 )
 
-@JsonClass(generateAdapter = true)
 data class TmdbCastDto(
     @Json(name = "id") val id: Int = 0,
     @Json(name = "name") val name: String? = null,
@@ -110,12 +102,10 @@ data class TmdbCastDto(
     )
 }
 
-@JsonClass(generateAdapter = true)
 data class TmdbVideosDto(
     @Json(name = "results") val results: List<TmdbVideoDto> = emptyList()
 )
 
-@JsonClass(generateAdapter = true)
 data class TmdbVideoDto(
     @Json(name = "id") val id: String = "",
     @Json(name = "name") val name: String? = null,

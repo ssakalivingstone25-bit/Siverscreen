@@ -102,7 +102,7 @@ private object DetailRoutes {
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        com.google.android.gms.ads.MobileAds.initialize(this) {}
+        runCatching { com.google.android.gms.ads.MobileAds.initialize(this) {} }
         enableEdgeToEdge()
         setContent {
             SilverScreenTheme {
@@ -159,19 +159,24 @@ private fun SilverScreenAppShell(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
+    val context = LocalContext.current
+    val appContext = context.applicationContext
     val movieRepository = remember { MovieRepository() }
     val vjRepository = remember(movieRepository) { VjRepository(movieRepository) }
+    val firestore = remember(appContext) {
+        FirebaseFirestore.getInstance(appContext.getString(R.string.firestore_database_id))
+    }
+    val watchlistRepository = remember(firestore) { WatchlistRepository(firestore) }
+    val publishedMovieRepository = remember(firestore) { PublishedMovieRepository(firestore) }
 
     val discoverViewModel: DiscoverViewModel = viewModel(
         key = "discover_$uid",
         factory = viewModelFactory {
             initializer {
-                val app = checkNotNull(this[APPLICATION_KEY])
-                val db = FirebaseFirestore.getInstance(app.getString(R.string.firestore_database_id))
                 DiscoverViewModel(
                     movieRepository = movieRepository,
-                    watchlistRepository = WatchlistRepository(db),
-                    publishedMovieRepository = PublishedMovieRepository(db),
+                    watchlistRepository = watchlistRepository,
+                    publishedMovieRepository = publishedMovieRepository,
                     vjRepository = vjRepository,
                     currentUserId = uid,
                     currentUserEmail = userEmail
@@ -184,9 +189,7 @@ private fun SilverScreenAppShell(
         key = "search_$uid",
         factory = viewModelFactory {
             initializer {
-                val app = checkNotNull(this[APPLICATION_KEY])
-                val db = FirebaseFirestore.getInstance(app.getString(R.string.firestore_database_id))
-                SearchFilterViewModel(movieRepository, WatchlistRepository(db), vjRepository, uid)
+                SearchFilterViewModel(movieRepository, watchlistRepository, vjRepository, uid)
             }
         }
     )
@@ -195,9 +198,7 @@ private fun SilverScreenAppShell(
         key = "vjhub_$uid",
         factory = viewModelFactory {
             initializer {
-                val app = checkNotNull(this[APPLICATION_KEY])
-                val db = FirebaseFirestore.getInstance(app.getString(R.string.firestore_database_id))
-                VjHubViewModel(vjRepository, movieRepository, WatchlistRepository(db), uid)
+                VjHubViewModel(vjRepository, movieRepository, watchlistRepository, uid)
             }
         }
     )
@@ -206,9 +207,7 @@ private fun SilverScreenAppShell(
         key = "watchlist_$uid",
         factory = viewModelFactory {
             initializer {
-                val app = checkNotNull(this[APPLICATION_KEY])
-                val db = FirebaseFirestore.getInstance(app.getString(R.string.firestore_database_id))
-                WatchlistViewModel(WatchlistRepository(db), movieRepository, uid)
+                WatchlistViewModel(watchlistRepository, movieRepository, uid)
             }
         }
     )

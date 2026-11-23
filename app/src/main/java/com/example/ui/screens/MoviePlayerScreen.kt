@@ -80,15 +80,22 @@ fun MoviePlayerScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val activity = remember(context) { context.findActivity() }
 
-    var isBuffering by remember { mutableStateOf(true) }
-    var playbackError by remember { mutableStateOf<String?>(null) }
+    val trimmedUrl = remember(streamUrl) { streamUrl.trim() }
+    var isBuffering by remember(trimmedUrl) { mutableStateOf(trimmedUrl.isNotBlank()) }
+    var playbackError by remember(trimmedUrl) {
+        mutableStateOf(
+            if (trimmedUrl.isBlank()) "No stream URL was provided for this movie." else null
+        )
+    }
     var isLandscapeFullscreen by remember { mutableStateOf(false) }
 
-    val exoPlayer = remember(streamUrl) {
+    val exoPlayer = remember(trimmedUrl) {
         ExoPlayer.Builder(context).build().apply {
-            setMediaItem(MediaItem.fromUri(streamUrl))
-            playWhenReady = true
-            prepare()
+            if (trimmedUrl.isNotBlank()) {
+                setMediaItem(MediaItem.fromUri(trimmedUrl))
+                playWhenReady = true
+                prepare()
+            }
         }
     }
 
@@ -307,11 +314,16 @@ fun MoviePlayerScreen(
                     Spacer(modifier = Modifier.height(4.dp))
                     Button(
                         onClick = {
-                            playbackError = null
-                            isBuffering = true
-                            exoPlayer.setMediaItem(MediaItem.fromUri(streamUrl))
-                            exoPlayer.prepare()
-                            exoPlayer.playWhenReady = true
+                            if (trimmedUrl.isBlank()) {
+                                playbackError = "No stream URL was provided for this movie."
+                                isBuffering = false
+                            } else {
+                                playbackError = null
+                                isBuffering = true
+                                exoPlayer.setMediaItem(MediaItem.fromUri(trimmedUrl))
+                                exoPlayer.prepare()
+                                exoPlayer.playWhenReady = true
+                            }
                         },
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,

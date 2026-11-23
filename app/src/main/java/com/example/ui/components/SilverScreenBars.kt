@@ -51,7 +51,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
+import coil.compose.SubcomposeAsyncImage
 import com.example.R
 import com.example.model.MoodPreset
 import compose.icons.FontAwesomeIcons
@@ -250,29 +250,19 @@ fun SilverScreenTopBar(
                             .testTag("profile_menu_button")
                     ) {
                         if (!userPhotoUrl.isNullOrBlank()) {
-                            AsyncImage(
+                            SubcomposeAsyncImage(
                                 model = userPhotoUrl,
                                 contentDescription = "User profile",
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
                                     .size(34.dp)
-                                    .clip(CircleShape)
+                                    .clip(CircleShape),
+                                error = {
+                                    UserInitialAvatar(userDisplayName = userDisplayName)
+                                }
                             )
                         } else {
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(34.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(
-                                        text = (userDisplayName?.firstOrNull() ?: 'S').uppercase(),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.onPrimary,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
+                            UserInitialAvatar(userDisplayName = userDisplayName)
                         }
                     }
 
@@ -343,6 +333,24 @@ fun SilverScreenTopBar(
             }
         )
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
+    }
+}
+
+@Composable
+private fun UserInitialAvatar(userDisplayName: String?) {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.size(34.dp)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = (userDisplayName?.firstOrNull() ?: 'S').uppercase(),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onPrimary,
+                fontWeight = FontWeight.Bold
+            )
+        }
     }
 }
 

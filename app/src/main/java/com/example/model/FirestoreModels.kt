@@ -5,6 +5,7 @@ import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.IgnoreExtraProperties
+import com.google.firebase.firestore.PropertyName
 import com.google.firebase.firestore.ServerTimestamp
 
 enum class WatchlistStatus(val wireValue: String, val label: String) {
@@ -129,6 +130,8 @@ data class PublishedMovie(
     val vjName: String = "",
     val vjNote: String = "",
     val tmdbId: Long = 0L,
+    @get:PropertyName("isPublished")
+    @PropertyName("isPublished")
     val isPublished: Boolean = true,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null

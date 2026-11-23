@@ -51,6 +51,7 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -159,6 +160,8 @@ fun attemptAutoSignIn(
             } else {
                 onUnauthenticated()
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             onUnauthenticated()
         }
@@ -241,6 +244,8 @@ fun onGoogleSignInClicked(
             val sha1 = if (isReauthFailure(detail)) getAppSigningSha1(context) else null
             val shaNote = sha1?.let { "\nApp SHA-1: $it" }.orEmpty()
             onAuthError((detail.ifBlank { e.localizedMessage ?: "Google Sign-In could not be completed." }) + shaNote)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e("Auth", "Google Sign-In failed", e)
             onAuthError(e.localizedMessage ?: "Sign in failed. Please try again.")

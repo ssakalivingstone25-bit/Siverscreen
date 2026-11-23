@@ -24,11 +24,19 @@ data class DiscoverBundle(
 )
 
 class MovieRepository(
-    private val api: TmdbApiService = TmdbApiService.create()
+    private val api: TmdbApiService = TmdbApiService.create(),
+    private val hasApiKeyConfigured: () -> Boolean = { TmdbApiService.hasConfiguredApiKey() }
 ) {
     private var cachedGenres: List<GenreItem> = emptyList()
 
+    private fun ensureApiKeyConfigured() {
+        if (!hasApiKeyConfigured()) {
+            throw MissingTmdbApiKeyException()
+        }
+    }
+
     suspend fun getGenres(): List<GenreItem> {
+        ensureApiKeyConfigured()
         if (cachedGenres.isNotEmpty()) return cachedGenres
         val loaded = api.getGenres().genres.map { it.toDomain() }
         cachedGenres = loaded
@@ -36,6 +44,7 @@ class MovieRepository(
     }
 
     suspend fun loadDiscoverBundle(): DiscoverBundle = coroutineScope {
+        ensureApiKeyConfigured()
         val genresDeferred = async { getGenres() }
         val trendingDeferred = async { api.getTrendingMovies().results.map { it.toDomain() } }
         val nowPlayingDeferred = async { api.getNowPlayingMovies().results.map { it.toDomain() } }
@@ -61,6 +70,7 @@ class MovieRepository(
         filter: SearchFilterState,
         vjPickMovieIds: Set<Int>
     ): List<MovieSummary> {
+        ensureApiKeyConfigured()
         val trimmedQuery = filter.query.trim()
         val rawResults = if (trimmedQuery.isNotEmpty()) {
             // TMDb /search/movie ignores discover params, so we fetch 2 pages and apply client filters cleanly
@@ -108,10 +118,12 @@ class MovieRepository(
     }
 
     suspend fun getMovieDetail(movieId: Int): MovieDetail {
+        ensureApiKeyConfigured()
         return api.getMovieDetail(movieId).toDomain()
     }
 
     suspend fun getMoviesByIds(movieIds: List<Int>): List<MovieSummary> = coroutineScope {
+        ensureApiKeyConfigured()
         movieIds.distinct().map { id ->
             async {
                 runCatching { api.getMovieDetail(id).toDomain().toSummary() }.getOrNull()
@@ -120,16 +132,20 @@ class MovieRepository(
     }
 
     fun mapErrorMessage(error: Throwable): Pair<String, Boolean> {
-        return when (error) {
-            is MissingTmdbApiKeyException ->
-                "Add your TMDB_API_KEY in the AI Studio Secrets panel to load real-time movies, search filters, and trailers." to true
-            is HttpException -> when (error.code()) {
+        val causes = generateSequence(error) { it.cause }.toList()
+        val missingKeyError = causes.firstOrNull { it is MissingTmdbApiKeyException }
+        if (missingKeyError != null) {
+            return "Add your TMDB_API_KEY in the AI Studio Secrets panel to load real-time movies, search filters, and trailers." to true
+        }
+        val httpError = causes.filterIsInstance<HttpException>().firstOrNull()
+        if (httpError != null) {
+            return when (httpError.code()) {
                 401 -> "TMDb rejected the API key (HTTP 401). Please verify TMDB_API_KEY in AI Studio Secrets." to true
                 404 -> "The requested movie could not be found on TMDb." to false
                 429 -> "TMDb rate limit reached. Please wait a moment and retry." to false
-                else -> "TMDb service error (HTTP ${error.code()}). Please try again." to false
+                else -> "TMDb service error (HTTP ${httpError.code()}). Please try again." to false
             }
-            else -> (error.localizedMessage ?: "Unable to connect to TMDb. Check your network and retry.") to false
         }
+        return (error.localizedMessage ?: "Unable to connect to TMDb. Check your network and retry.") to false
     }
 }

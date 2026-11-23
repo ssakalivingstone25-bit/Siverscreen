@@ -55,10 +55,16 @@ class WatchlistRepository(
             db.collection("users").document(uid).collection("watchlist")
                 .snapshots()
                 .map { snapshot ->
-                    snapshot.toObjects(
-                        WatchlistMovie::class.java,
-                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                    ).sortedByDescending { it.updatedAt ?: it.createdAt }
+                    snapshot.documents.mapNotNull { doc ->
+                        runCatching {
+                            doc.toObject(
+                                WatchlistMovie::class.java,
+                                DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                            )
+                        }.onFailure { err ->
+                            Log.w("WatchlistRepo", "Skipping malformed watchlist doc ${doc.id}", err)
+                        }.getOrNull()
+                    }.sortedByDescending { it.updatedAt ?: it.createdAt }
                 }
                 .catch { error ->
                     val firestoreError = generateSequence(error) { it.cause }
@@ -87,10 +93,16 @@ class WatchlistRepository(
             db.collection("users").document(uid).collection("followedVjs")
                 .snapshots()
                 .map { snapshot ->
-                    snapshot.toObjects(
-                        FollowedVj::class.java,
-                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                    )
+                    snapshot.documents.mapNotNull { doc ->
+                        runCatching {
+                            doc.toObject(
+                                FollowedVj::class.java,
+                                DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                            )
+                        }.onFailure { err ->
+                            Log.w("WatchlistRepo", "Skipping malformed followedVj doc ${doc.id}", err)
+                        }.getOrNull()
+                    }
                 }
                 .catch { error ->
                     val firestoreError = generateSequence(error) { it.cause }
@@ -121,10 +133,14 @@ class WatchlistRepository(
                 .snapshots()
                 .map { snapshot ->
                     if (snapshot.exists()) {
-                        snapshot.toObject(
-                            TasteProfile::class.java,
-                            DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                        )
+                        runCatching {
+                            snapshot.toObject(
+                                TasteProfile::class.java,
+                                DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                            )
+                        }.onFailure { err ->
+                            Log.w("WatchlistRepo", "Malformed tasteProfile doc", err)
+                        }.getOrNull()
                     } else {
                         null
                     }

@@ -106,10 +106,15 @@ class WatchlistViewModel(
 
     init {
         viewModelScope.launch {
-            runCatching { movieRepository.getGenres() }.onSuccess { list ->
+            try {
+                val list = movieRepository.getGenres()
                 if (list.isNotEmpty()) {
                     genresMapState.value = list.associate { it.id to it.name }
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Keep DEFAULT_GENRE_NAMES when TMDb genres cannot be fetched
             }
         }
     }
