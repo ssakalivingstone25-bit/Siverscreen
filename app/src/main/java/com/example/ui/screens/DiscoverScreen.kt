@@ -73,6 +73,10 @@ import compose.icons.fontawesomeicons.solid.Dna
 import compose.icons.fontawesomeicons.solid.MicrophoneAlt
 import compose.icons.fontawesomeicons.solid.Play
 import compose.icons.fontawesomeicons.solid.Star
+import com.example.data.download.DownloadPhase
+import com.example.data.download.MovieDownloadState
+import compose.icons.fontawesomeicons.solid.CheckCircle
+import compose.icons.fontawesomeicons.solid.Download
 import compose.icons.fontawesomeicons.solid.SyncAlt
 import compose.icons.fontawesomeicons.solid.Video
 import java.util.Locale
@@ -80,9 +84,12 @@ import java.util.Locale
 @Composable
 fun DiscoverScreen(
     uiState: UiState<DiscoverUiModel>,
+    downloads: Map<String, MovieDownloadState>,
     onMovieClick: (Int) -> Unit,
     onOpenPublishedDetail: (Int, String) -> Unit,
     onWatchPublishedMovie: (PublishedMovie) -> Unit,
+    onDownloadPublishedMovie: (PublishedMovie) -> Unit,
+    onPlayDownloadedMovie: (MovieDownloadState) -> Unit,
     onOpenCuratorStudio: () -> Unit,
     onToggleWatchlist: (MovieSummary, Boolean) -> Unit,
     onSelectQuickGenre: (Int?) -> Unit,
@@ -132,9 +139,18 @@ fun DiscoverScreen(
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 items(data.publishedMovies, key = { it.id }) { movie ->
+                                    val dlState = downloads[movie.id]
                                     PublishedMovieWatchCard(
                                         movie = movie,
+                                        downloadState = dlState,
                                         onWatchNow = { onWatchPublishedMovie(movie) },
+                                        onDownloadOrPlayOffline = {
+                                            if (dlState?.phase == DownloadPhase.COMPLETED && !dlState.localUri.isNullOrBlank()) {
+                                                onPlayDownloadedMovie(dlState)
+                                            } else {
+                                                onDownloadPublishedMovie(movie)
+                                            }
+                                        },
                                         onOpenDetails = {
                                             onOpenPublishedDetail(movie.stableNumericId, movie.id)
                                         }
@@ -478,12 +494,14 @@ private fun CuratorStudioBannerCard(
 @Composable
 private fun PublishedMovieWatchCard(
     movie: PublishedMovie,
+    downloadState: MovieDownloadState?,
     onWatchNow: () -> Unit,
+    onDownloadOrPlayOffline: () -> Unit,
     onOpenDetails: () -> Unit
 ) {
     Card(
         modifier = Modifier
-            .width(268.dp)
+            .width(292.dp)
             .testTag("streaming_now_card_${movie.id}")
             .clickable { onOpenDetails() },
         shape = MaterialTheme.shapes.large,
@@ -607,25 +625,70 @@ private fun PublishedMovieWatchCard(
                     )
                 }
 
-                Button(
-                    onClick = onWatchNow,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    ),
-                    shape = MaterialTheme.shapes.small,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("watch_published_movie_${movie.id}")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(
-                        imageVector = FontAwesomeIcons.Solid.Play,
-                        contentDescription = null,
-                        modifier = Modifier.size(13.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.action_watch_movie))
+                    Button(
+                        onClick = onWatchNow,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        ),
+                        shape = MaterialTheme.shapes.small,
+                        contentPadding = PaddingValues(horizontal = 10.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("watch_published_movie_${movie.id}")
+                    ) {
+                        Icon(
+                            imageVector = FontAwesomeIcons.Solid.Play,
+                            contentDescription = null,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Watch",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    val isDone = downloadState?.phase == DownloadPhase.COMPLETED
+                    val isBusy = downloadState?.phase == DownloadPhase.QUEUED ||
+                        downloadState?.phase == DownloadPhase.DOWNLOADING
+                    OutlinedButton(
+                        onClick = onDownloadOrPlayOffline,
+                        border = BorderStroke(
+                            1.dp,
+                            if (isDone) EmeraldMatch else MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
+                        ),
+                        shape = MaterialTheme.shapes.small,
+                        contentPadding = PaddingValues(horizontal = 10.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("download_published_movie_${movie.id}")
+                    ) {
+                        Icon(
+                            imageVector = if (isDone) FontAwesomeIcons.Solid.CheckCircle else FontAwesomeIcons.Solid.Download,
+                            contentDescription = null,
+                            tint = if (isDone) EmeraldMatch else MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = when {
+                                isDone -> "Offline"
+                                isBusy -> "${downloadState?.progressPercent ?: 0}%"
+                                else -> stringResource(R.string.action_download_movie)
+                            },
+                            color = if (isDone) EmeraldMatch else MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }

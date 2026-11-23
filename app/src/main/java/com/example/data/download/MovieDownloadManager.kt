@@ -1,0 +1,344 @@
+package com.example.data.download
+
+import android.app.DownloadManager
+import android.content.Context
+import android.net.Uri
+import android.os.Environment
+import android.util.Log
+import com.example.model.PublishedMovie
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONObject
+import java.io.File
+
+enum class DownloadPhase {
+    IDLE,
+    QUEUED,
+    DOWNLOADING,
+    COMPLETED,
+    FAILED
+}
+
+data class MovieDownloadState(
+    val movieId: String,
+    val title: String,
+    val posterUrl: String = "",
+    val streamUrl: String = "",
+    val downloadId: Long = -1L,
+    val phase: DownloadPhase = DownloadPhase.IDLE,
+    val progressPercent: Int = 0,
+    val localUri: String? = null,
+    val errorMessage: String? = null
+)
+
+sealed interface DownloadStartResult {
+    data class Started(val state: MovieDownloadState) : DownloadStartResult
+    data class AlreadyDownloaded(val state: MovieDownloadState) : DownloadStartResult
+    data class AlreadyInProgress(val state: MovieDownloadState) : DownloadStartResult
+    data class UnsupportedStream(val message: String) : DownloadStartResult
+    data class Failed(val message: String) : DownloadStartResult
+}
+
+class MovieDownloadManager(context: Context) {
+    private val appContext = context.applicationContext
+    private val downloadManager =
+        appContext.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager
+    private val prefs =
+        appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    private val _downloads = MutableStateFlow<Map<String, MovieDownloadState>>(emptyMap())
+    val downloads: StateFlow<Map<String, MovieDownloadState>> = _downloads.asStateFlow()
+
+    init {
+        loadFromPrefs()
+        refreshStatuses()
+    }
+
+    fun hasActiveDownloads(): Boolean = _downloads.value.values.any {
+        it.phase == DownloadPhase.QUEUED || it.phase == DownloadPhase.DOWNLOADING
+    }
+
+    fun startDownload(movie: PublishedMovie): DownloadStartResult {
+        refreshStatuses()
+        val existing = _downloads.value[movie.id]
+        if (existing != null) {
+            when (existing.phase) {
+                DownloadPhase.COMPLETED -> {
+                    val uri = existing.localUri
+                    if (!uri.isNullOrBlank() && localFileExists(uri)) {
+                        return DownloadStartResult.AlreadyDownloaded(existing)
+                    }
+                }
+                DownloadPhase.QUEUED, DownloadPhase.DOWNLOADING -> {
+                    return DownloadStartResult.AlreadyInProgress(existing)
+                }
+                DownloadPhase.IDLE, DownloadPhase.FAILED -> Unit
+            }
+        }
+
+        val streamUrl = movie.streamUrl.trim()
+        if (!streamUrl.startsWith("https://")) {
+            return DownloadStartResult.UnsupportedStream(
+                "Only secure HTTPS video links can be downloaded."
+            )
+        }
+        val parsedUri = runCatching { Uri.parse(streamUrl) }.getOrNull()
+        val urlPath = parsedUri?.path?.lowercase().orEmpty()
+        if (urlPath.endsWith(".m3u8")) {
+            return DownloadStartResult.UnsupportedStream(
+                "Live HLS (.m3u8) streams play online in-app. Direct video files (.mp4/.mkv) support offline downloads."
+            )
+        }
+
+        val dm = downloadManager
+            ?: return DownloadStartResult.Failed("System Download Manager is unavailable on this device.")
+
+        val extension = detectVideoExtension(urlPath)
+        val safeTitle = movie.title
+            .replace(Regex("[^a-zA-Z0-9._-]+"), "_")
+            .trim('_')
+            .take(40)
+            .ifBlank { "movie" }
+        val fileName = "SilverScreen_${safeTitle}_${movie.id.take(8)}.$extension"
+
+        return try {
+            val request = DownloadManager.Request(parsedUri)
+                .setTitle(movie.title.ifBlank { "SilverScreen Movie" })
+                .setDescription("Downloading for offline playback")
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setAllowedOverMetered(true)
+                .setAllowedOverRoaming(true)
+                .setDestinationInExternalFilesDir(
+                    appContext,
+                    Environment.DIRECTORY_DOWNLOADS,
+                    fileName
+                )
+
+            val downloadId = dm.enqueue(request)
+            val newState = MovieDownloadState(
+                movieId = movie.id,
+                title = movie.title,
+                posterUrl = movie.posterUrl.ifBlank { movie.backdropUrl },
+                streamUrl = streamUrl,
+                downloadId = downloadId,
+                phase = DownloadPhase.QUEUED,
+                progressPercent = 0,
+                localUri = null,
+                errorMessage = null
+            )
+            updateEntry(newState)
+            DownloadStartResult.Started(newState)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to enqueue movie download for ${movie.id}", e)
+            DownloadStartResult.Failed(
+                e.localizedMessage ?: "Unable to start download. Check storage space and URL."
+            )
+        }
+    }
+
+    fun removeDownload(movieId: String) {
+        val current = _downloads.value[movieId] ?: return
+        if (current.downloadId > 0L) {
+            runCatching { downloadManager?.remove(current.downloadId) }
+        }
+        current.localUri?.let { uriStr ->
+            runCatching {
+                val parsed = Uri.parse(uriStr)
+                if (parsed.scheme == "file") {
+                    parsed.path?.let { File(it).delete() }
+                }
+            }
+        }
+        val next = _downloads.value.toMutableMap()
+        next.remove(movieId)
+        _downloads.value = next
+        persistAll(next)
+    }
+
+    fun refreshStatuses() {
+        val dm = downloadManager ?: return
+        val currentMap = _downloads.value.toMutableMap()
+        if (currentMap.isEmpty()) return
+
+        val ids = currentMap.values.map { it.downloadId }.filter { it > 0L }.toLongArray()
+        if (ids.isEmpty()) return
+
+        val query = DownloadManager.Query().setFilterById(*ids)
+        val foundIds = mutableSetOf<Long>()
+        var changed = false
+
+        runCatching {
+            dm.query(query)?.use { cursor ->
+                val idIdx = cursor.getColumnIndex(DownloadManager.COLUMN_ID)
+                val statusIdx = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS)
+                val bytesDownloadedIdx =
+                    cursor.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
+                val bytesTotalIdx =
+                    cursor.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
+                val localUriIdx = cursor.getColumnIndex(DownloadManager.COLUMN_LOCAL_URI)
+                val reasonIdx = cursor.getColumnIndex(DownloadManager.COLUMN_REASON)
+
+                while (cursor.moveToNext()) {
+                    if (idIdx < 0 || statusIdx < 0) continue
+                    val id = cursor.getLong(idIdx)
+                    foundIds.add(id)
+                    val matchingKey = currentMap.entries.firstOrNull { it.value.downloadId == id }?.key
+                        ?: continue
+                    val prev = currentMap[matchingKey] ?: continue
+
+                    val dmStatus = cursor.getInt(statusIdx)
+                    val downloadedBytes =
+                        if (bytesDownloadedIdx >= 0) cursor.getLong(bytesDownloadedIdx) else 0L
+                    val totalBytes =
+                        if (bytesTotalIdx >= 0) cursor.getLong(bytesTotalIdx) else -1L
+                    val localUri =
+                        if (localUriIdx >= 0) cursor.getString(localUriIdx) else prev.localUri
+                    val reason = if (reasonIdx >= 0) cursor.getInt(reasonIdx) else 0
+
+                    val progress = if (totalBytes > 0L) {
+                        ((downloadedBytes * 100L) / totalBytes).toInt().coerceIn(0, 100)
+                    } else {
+                        prev.progressPercent
+                    }
+
+                    val updated = when (dmStatus) {
+                        DownloadManager.STATUS_PENDING -> prev.copy(
+                            phase = DownloadPhase.QUEUED,
+                            progressPercent = progress,
+                            errorMessage = null
+                        )
+                        DownloadManager.STATUS_RUNNING, DownloadManager.STATUS_PAUSED -> prev.copy(
+                            phase = DownloadPhase.DOWNLOADING,
+                            progressPercent = progress,
+                            errorMessage = null
+                        )
+                        DownloadManager.STATUS_SUCCESSFUL -> prev.copy(
+                            phase = DownloadPhase.COMPLETED,
+                            progressPercent = 100,
+                            localUri = localUri ?: prev.localUri,
+                            errorMessage = null
+                        )
+                        DownloadManager.STATUS_FAILED -> prev.copy(
+                            phase = DownloadPhase.FAILED,
+                            errorMessage = mapFailureReason(reason)
+                        )
+                        else -> prev
+                    }
+
+                    if (updated != prev) {
+                        currentMap[matchingKey] = updated
+                        changed = true
+                    }
+                }
+            }
+        }.onFailure { err ->
+            Log.w(TAG, "Error querying DownloadManager", err)
+        }
+
+        // Remove stale entries whose downloads were cleared from system DownloadManager
+        val staleKeys = currentMap.entries
+            .filter { it.value.downloadId > 0L && it.value.downloadId !in foundIds }
+            .map { it.key }
+        staleKeys.forEach { key ->
+            val state = currentMap[key]
+            if (state?.phase != DownloadPhase.COMPLETED || !localFileExists(state.localUri)) {
+                currentMap.remove(key)
+                changed = true
+            }
+        }
+
+        if (changed) {
+            _downloads.value = currentMap
+            persistAll(currentMap)
+        }
+    }
+
+    private fun updateEntry(state: MovieDownloadState) {
+        val next = _downloads.value.toMutableMap()
+        next[state.movieId] = state
+        _downloads.value = next
+        persistAll(next)
+    }
+
+    private fun localFileExists(uriString: String?): Boolean {
+        if (uriString.isNullOrBlank()) return false
+        return runCatching {
+            val uri = Uri.parse(uriString)
+            if (uri.scheme == "file") {
+                val path = uri.path ?: return false
+                File(path).exists()
+            } else {
+                true
+            }
+        }.getOrDefault(false)
+    }
+
+    private fun loadFromPrefs() {
+        val raw = prefs.getString(KEY_DOWNLOADS_JSON, null) ?: return
+        val loaded = mutableMapOf<String, MovieDownloadState>()
+        runCatching {
+            val root = JSONObject(raw)
+            val keys = root.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val obj = root.optJSONObject(key) ?: continue
+                val phaseName = obj.optString("phase", DownloadPhase.IDLE.name)
+                val phase = DownloadPhase.entries.firstOrNull { it.name == phaseName }
+                    ?: DownloadPhase.IDLE
+                loaded[key] = MovieDownloadState(
+                    movieId = obj.optString("movieId", key),
+                    title = obj.optString("title", "Movie"),
+                    posterUrl = obj.optString("posterUrl", ""),
+                    streamUrl = obj.optString("streamUrl", ""),
+                    downloadId = obj.optLong("downloadId", -1L),
+                    phase = phase,
+                    progressPercent = obj.optInt("progressPercent", 0),
+                    localUri = obj.optString("localUri", "").takeIf { it.isNotBlank() },
+                    errorMessage = obj.optString("errorMessage", "").takeIf { it.isNotBlank() }
+                )
+            }
+        }
+        _downloads.value = loaded
+    }
+
+    private fun persistAll(map: Map<String, MovieDownloadState>) {
+        val root = JSONObject()
+        map.forEach { (key, state) ->
+            val obj = JSONObject().apply {
+                put("movieId", state.movieId)
+                put("title", state.title)
+                put("posterUrl", state.posterUrl)
+                put("streamUrl", state.streamUrl)
+                put("downloadId", state.downloadId)
+                put("phase", state.phase.name)
+                put("progressPercent", state.progressPercent)
+                put("localUri", state.localUri.orEmpty())
+                put("errorMessage", state.errorMessage.orEmpty())
+            }
+            root.put(key, obj)
+        }
+        prefs.edit().putString(KEY_DOWNLOADS_JSON, root.toString()).apply()
+    }
+
+    private fun detectVideoExtension(pathLower: String): String = when {
+        pathLower.endsWith(".mkv") -> "mkv"
+        pathLower.endsWith(".webm") -> "webm"
+        pathLower.endsWith(".mov") -> "mov"
+        else -> "mp4"
+    }
+
+    private fun mapFailureReason(reason: Int): String = when (reason) {
+        DownloadManager.ERROR_INSUFFICIENT_SPACE -> "Not enough storage space for download."
+        DownloadManager.ERROR_CANNOT_RESUME -> "Download interrupted and could not resume."
+        DownloadManager.ERROR_TOO_MANY_REDIRECTS -> "Download link redirected too many times."
+        DownloadManager.ERROR_HTTP_DATA_ERROR -> "Network error while downloading movie."
+        else -> "Download failed (code $reason). Try again."
+    }
+
+    private companion object {
+        const val TAG = "MovieDownloadManager"
+        const val PREFS_NAME = "silverscreen_downloads"
+        const val KEY_DOWNLOADS_JSON = "downloads_map_json"
+    }
+}

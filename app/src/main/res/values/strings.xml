@@ -7,7 +7,10 @@
     <string name="auth_headline">Cinema, Curated for Tonight.</string>
     <string name="auth_subheadline">Stream featured films, save your watchlist, and pick up right where you left off.</string>
     <string name="auth_sign_in_cta">Continue with Google</string>
-    <string name="action_watch_movie">Watch Movie</string>
+    <string name="action_watch_movie">Watch Online</string>
+    <string name="action_download_movie">Download</string>
+    <string name="action_sign_in">Sign In</string>
+    <string name="action_continue_watching_free">Continue Watching Online (Free)</string>
     <string name="action_watch_trailer">Watch Trailer</string>
     <string name="action_studio_publish">Publish Movie</string>
     <string name="action_add_watchlist">Watchlist</string>

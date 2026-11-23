@@ -88,6 +88,10 @@ import compose.icons.fontawesomeicons.solid.Dna
 import compose.icons.fontawesomeicons.solid.MicrophoneAlt
 import compose.icons.fontawesomeicons.solid.Play
 import compose.icons.fontawesomeicons.solid.Star
+import com.example.data.download.DownloadPhase
+import com.example.data.download.MovieDownloadState
+import compose.icons.fontawesomeicons.regular.TrashAlt
+import compose.icons.fontawesomeicons.solid.Download
 import compose.icons.fontawesomeicons.solid.User
 import java.util.Locale
 
@@ -95,8 +99,12 @@ import java.util.Locale
 @Composable
 fun MovieDetailScreen(
     uiState: UiState<MovieDetailUiModel>,
+    downloads: Map<String, MovieDownloadState>,
     onBack: () -> Unit,
     onWatchMovie: (PublishedMovie) -> Unit,
+    onDownloadMovie: (PublishedMovie) -> Unit,
+    onPlayDownloadedMovie: (MovieDownloadState) -> Unit,
+    onRemoveDownload: (String) -> Unit,
     onMovieClick: (Int) -> Unit,
     onToggleWatchlist: (MovieDetail, Boolean) -> Unit,
     onToggleSimilarWatchlist: (MovieSummary, Boolean) -> Unit,
@@ -362,6 +370,7 @@ fun MovieDetailScreen(
                     ) {
                         val streamable = data.publishedMovie
                         if (streamable != null) {
+                            val dlState = downloads[streamable.id]
                             Button(
                                 onClick = { onWatchMovie(streamable) },
                                 colors = ButtonDefaults.buttonColors(
@@ -384,6 +393,69 @@ fun MovieDetailScreen(
                                     text = stringResource(R.string.action_watch_movie),
                                     style = MaterialTheme.typography.labelLarge
                                 )
+                            }
+
+                            val isDlDone = dlState?.phase == DownloadPhase.COMPLETED &&
+                                !dlState.localUri.isNullOrBlank()
+                            val isDlBusy = dlState?.phase == DownloadPhase.QUEUED ||
+                                dlState?.phase == DownloadPhase.DOWNLOADING
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        if (isDlDone && dlState != null) {
+                                            onPlayDownloadedMovie(dlState)
+                                        } else {
+                                            onDownloadMovie(streamable)
+                                        }
+                                    },
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (isDlDone) EmeraldMatch else MaterialTheme.colorScheme.primary
+                                    ),
+                                    shape = MaterialTheme.shapes.medium,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("detail_download_movie")
+                                ) {
+                                    Icon(
+                                        imageVector = if (isDlDone) FontAwesomeIcons.Solid.CheckCircle
+                                        else FontAwesomeIcons.Solid.Download,
+                                        contentDescription = null,
+                                        tint = if (isDlDone) EmeraldMatch else MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = when {
+                                            isDlDone -> "Play Downloaded Offline"
+                                            isDlBusy -> "Downloading (${dlState?.progressPercent ?: 0}%)"
+                                            else -> "Download to Watch Offline"
+                                        },
+                                        color = if (isDlDone) EmeraldMatch else MaterialTheme.colorScheme.primary
+                                    )
+                                }
+
+                                if (isDlDone || isDlBusy) {
+                                    IconButton(
+                                        onClick = { onRemoveDownload(streamable.id) },
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("detail_remove_download")
+                                    ) {
+                                        Icon(
+                                            imageVector = FontAwesomeIcons.Regular.TrashAlt,
+                                            contentDescription = "Remove download",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(17.dp)
+                                        )
+                                    }
+                                }
                             }
 
                             OutlinedButton(

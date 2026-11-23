@@ -65,6 +65,12 @@ import compose.icons.fontawesomeicons.solid.Film
 import compose.icons.fontawesomeicons.solid.Microphone
 import compose.icons.fontawesomeicons.solid.MicrophoneAlt
 import compose.icons.fontawesomeicons.solid.Search
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.ui.res.painterResource
+import compose.icons.fontawesomeicons.solid.SignInAlt
 import compose.icons.fontawesomeicons.solid.SignOutAlt
 import compose.icons.fontawesomeicons.solid.Video
 
@@ -108,6 +114,7 @@ enum class TopDestination(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SilverScreenTopBar(
+    isSignedIn: Boolean,
     userDisplayName: String?,
     userEmail: String?,
     userPhotoUrl: String?,
@@ -115,6 +122,7 @@ fun SilverScreenTopBar(
     isCuratorAdmin: Boolean = false,
     onOpenStudioClick: () -> Unit = {},
     onMoodSelected: (MoodPreset) -> Unit,
+    onSignInClick: () -> Unit,
     onSignOutClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -139,14 +147,14 @@ fun SilverScreenTopBar(
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)),
                         modifier = Modifier.size(36.dp)
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = FontAwesomeIcons.Solid.Film,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
+                        Image(
+                            painter = painterResource(id = R.drawable.img_app_icon),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                        )
                     }
                     Text(
                         text = stringResource(R.string.app_name),
@@ -239,16 +247,44 @@ fun SilverScreenTopBar(
                     }
                 }
 
-                Spacer(modifier = Modifier.width(4.dp))
+                Spacer(modifier = Modifier.width(6.dp))
 
-                // User Profile & Sign Out
-                Box {
-                    IconButton(
-                        onClick = { showProfileMenu = true },
+                if (!isSignedIn) {
+                    OutlinedButton(
+                        onClick = onSignInClick,
+                        shape = RoundedCornerShape(20.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                            contentColor = MaterialTheme.colorScheme.primary
+                        ),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                         modifier = Modifier
+                            .height(38.dp)
                             .minimumInteractiveComponentSize()
-                            .testTag("profile_menu_button")
+                            .testTag("top_bar_sign_in_button")
                     ) {
+                        Icon(
+                            imageVector = FontAwesomeIcons.Solid.SignInAlt,
+                            contentDescription = null,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.action_sign_in),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1
+                        )
+                    }
+                } else {
+                    // User Profile & Sign Out
+                    Box {
+                        IconButton(
+                            onClick = { showProfileMenu = true },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("profile_menu_button")
+                        ) {
                         if (!userPhotoUrl.isNullOrBlank()) {
                             SubcomposeAsyncImage(
                                 model = userPhotoUrl,
@@ -328,6 +364,7 @@ fun SilverScreenTopBar(
                                 onSignOutClick()
                             }
                         )
+                    }
                     }
                 }
             }

@@ -103,16 +103,12 @@ service cloud.firestore {
     }
 
     match /publishedMovies/{movieId} {
-      allow get: if isSignedIn() && isValidId(movieId) && (
+      allow get: if isValidId(movieId) && (
         existing().isPublished == true ||
-        existing().publisherId == request.auth.uid ||
-        isCuratorAdmin()
+        (isSignedIn() && (existing().publisherId == request.auth.uid || isCuratorAdmin()))
       );
-      allow list: if isSignedIn() && (
-        existing().isPublished == true ||
-        existing().publisherId == request.auth.uid ||
-        isBootstrappedOwner()
-      );
+      allow list: if existing().isPublished == true ||
+        (isSignedIn() && (existing().publisherId == request.auth.uid || isBootstrappedOwner()));
 
       allow create: if isCuratorAdmin() &&
                        isValidId(movieId) &&

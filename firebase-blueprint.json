@@ -196,7 +196,7 @@
         },
         "isPublished": {
           "type": "boolean",
-          "description": "Whether the film is live for signed-in users to watch."
+          "description": "Whether the film is live for visitors and signed-in users to watch."
         },
         "createdAt": {
           "type": "string",
@@ -255,7 +255,7 @@
     },
     "/publishedMovies/{movieId}": {
       "schema": { "$ref": "#/entities/PublishedMovie" },
-      "description": "Curator-published streaming movies watchable by authenticated SilverScreen users."
+      "description": "Curator-published streaming movies watchable online by visitors and downloadable by signed-in users."
     },
     "/admins/{adminId}": {
       "schema": { "$ref": "#/entities/AdminUser" },

@@ -70,12 +70,22 @@ import compose.icons.fontawesomeicons.regular.TrashAlt
 import compose.icons.fontawesomeicons.solid.Bookmark
 import compose.icons.fontawesomeicons.solid.CheckCircle
 import compose.icons.fontawesomeicons.solid.Dna
+import com.example.data.download.DownloadPhase
+import com.example.data.download.MovieDownloadState
+import compose.icons.fontawesomeicons.solid.Download
+import compose.icons.fontawesomeicons.solid.Play
+import compose.icons.fontawesomeicons.solid.SignInAlt
 import compose.icons.fontawesomeicons.solid.Star
 import java.util.Locale
 
 @Composable
 fun WatchlistScreen(
     uiState: UiState<WatchlistUiModel>,
+    isSignedIn: Boolean,
+    downloads: List<MovieDownloadState>,
+    onSignInClick: () -> Unit,
+    onPlayDownloadedMovie: (MovieDownloadState) -> Unit,
+    onRemoveDownload: (String) -> Unit,
     onMovieClick: (Int) -> Unit,
     onToggleWatchedStatus: (WatchlistMovie) -> Unit,
     onRemoveMovie: (WatchlistMovie) -> Unit,
@@ -84,6 +94,69 @@ fun WatchlistScreen(
     modifier: Modifier = Modifier
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
+
+    if (!isSignedIn) {
+        LazyColumn(
+            modifier = modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            item(key = "guest_watchlist_signin") {
+                Card(
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant
+                    ),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(22.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = FontAwesomeIcons.Solid.Download,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(34.dp)
+                        )
+                        Text(
+                            text = "Sign In to Download & Sync",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "You can browse and watch online for free without an account. Sign in with Google whenever you want to download movies offline or sync your Watchlist.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Button(
+                            onClick = onSignInClick,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("watchlist_guest_sign_in")
+                        ) {
+                            Icon(
+                                imageVector = FontAwesomeIcons.Solid.SignInAlt,
+                                contentDescription = null,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Sign In / Sign Up with Google")
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
 
     when (uiState) {
         is UiState.Loading -> {
@@ -131,6 +204,94 @@ fun WatchlistScreen(
                         genreLookup = data.genreNameLookup,
                         onSelectMood = onSelectMood
                     )
+                }
+
+                if (downloads.isNotEmpty()) {
+                    item(key = "offline_downloads_header") {
+                        Text(
+                            text = "Offline Downloads (${downloads.size})",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        )
+                    }
+                    items(downloads, key = { "dl_${it.movieId}" }) { dl ->
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
+                            shape = MaterialTheme.shapes.medium,
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant
+                            ),
+                            border = BorderStroke(
+                                1.dp,
+                                if (dl.phase == DownloadPhase.COMPLETED) EmeraldMatch.copy(alpha = 0.55f)
+                                else MaterialTheme.colorScheme.outlineVariant
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (dl.phase == DownloadPhase.COMPLETED) FontAwesomeIcons.Solid.CheckCircle
+                                    else FontAwesomeIcons.Solid.Download,
+                                    contentDescription = null,
+                                    tint = if (dl.phase == DownloadPhase.COMPLETED) EmeraldMatch
+                                    else MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = dl.title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = when (dl.phase) {
+                                            DownloadPhase.COMPLETED -> "Ready to play offline"
+                                            DownloadPhase.DOWNLOADING -> "Downloading (${dl.progressPercent}%)"
+                                            DownloadPhase.QUEUED -> "Queued..."
+                                            DownloadPhase.FAILED -> dl.errorMessage ?: "Download failed"
+                                            DownloadPhase.IDLE -> "Pending"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                if (dl.phase == DownloadPhase.COMPLETED && !dl.localUri.isNullOrBlank()) {
+                                    IconButton(
+                                        onClick = { onPlayDownloadedMovie(dl) },
+                                        modifier = Modifier.minimumInteractiveComponentSize()
+                                    ) {
+                                        Icon(
+                                            imageVector = FontAwesomeIcons.Solid.Play,
+                                            contentDescription = "Play offline",
+                                            tint = EmeraldMatch,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                                IconButton(
+                                    onClick = { onRemoveDownload(dl.movieId) },
+                                    modifier = Modifier.minimumInteractiveComponentSize()
+                                ) {
+                                    Icon(
+                                        imageVector = FontAwesomeIcons.Regular.TrashAlt,
+                                        contentDescription = "Delete download",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
 
                 item(key = "watchlist_tabs") {

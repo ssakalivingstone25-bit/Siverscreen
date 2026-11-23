@@ -304,6 +304,20 @@ test("PublishedMovies: curator admin can publish/update/delete; regular & spoofe
     })
   );
 
+  // Unauthenticated visitor CAN query live published movies and get a live doc
+  const unauthDb = dbFor(null);
+  await assertSucceeds(
+    unauthDb.collection("publishedMovies").where("isPublished", "==", true).get()
+  );
+  await assertSucceeds(unauthDb.collection("publishedMovies").doc("neon_1").get());
+
+  // Unauthenticated visitor CANNOT run unfiltered list, read drafts, or write/delete movies
+  await assertFails(unauthDb.collection("publishedMovies").get());
+  await assertFails(unauthDb.collection("publishedMovies").doc("draft_1").get());
+  await assertFails(
+    unauthDb.collection("publishedMovies").doc("neon_unauth").set({ ...validMovie, publisherId: "anon" })
+  );
+
   // Regular signed-in user CAN query published movies with whereEqualTo("isPublished", true)
   await assertSucceeds(
     aliceDb.collection("publishedMovies").where("isPublished", "==", true).get()

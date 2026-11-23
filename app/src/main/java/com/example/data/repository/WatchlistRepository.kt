@@ -36,10 +36,12 @@ class WatchlistRepository(
     )
 
     private fun requireUserId(expectedUserId: String? = null): String {
-        val uid = expectedUserId?.takeIf { it.isNotBlank() }
-            ?: auth.currentUser?.uid
+        val authUid = auth.currentUser?.uid?.takeIf { it.isNotBlank() }
             ?: throw IllegalStateException("User must be signed in with Google before accessing Firestore.")
-        return uid
+        if (expectedUserId != null && expectedUserId.isBlank()) {
+            throw IllegalStateException("User must be signed in with Google before accessing Firestore.")
+        }
+        return expectedUserId ?: authUid
     }
 
     fun observeWatchlist(userId: String): Flow<List<WatchlistMovie>> = flow {

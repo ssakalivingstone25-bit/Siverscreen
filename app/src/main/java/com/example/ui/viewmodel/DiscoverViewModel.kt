@@ -67,6 +67,7 @@ class DiscoverViewModel(
     private val tmdbBundleState = MutableStateFlow<UiState<DiscoverBundle>>(UiState.Loading)
     private val selectedQuickGenreId = MutableStateFlow<Int?>(null)
     private val quickGenreState = MutableStateFlow<List<MovieSummary>>(emptyList())
+    private val guestMoodState = MutableStateFlow(MoodPreset.ALL)
 
     private val _events = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val events: SharedFlow<String> = _events.asSharedFlow()
@@ -143,9 +144,14 @@ class DiscoverViewModel(
         tmdbBundleState,
         userContextFlow,
         publishedMoviesSafeFlow,
-        curatorAccessSafeFlow
-    ) { bundleState, userCtx, livePublished, isCurator ->
-        val mood = userCtx.tasteProfile?.moodPreset ?: MoodPreset.ALL
+        curatorAccessSafeFlow,
+        guestMoodState
+    ) { bundleState, userCtx, livePublished, isCurator, guestMood ->
+        val mood = if (currentUserId.isBlank()) {
+            guestMood
+        } else {
+            userCtx.tasteProfile?.moodPreset ?: MoodPreset.ALL
+        }
         val followedIds = userCtx.followedVjs.map { it.vjId }.toSet()
         val savedIds = userCtx.watchlist.map { it.movieId.toInt() }.toSet()
 
@@ -276,6 +282,11 @@ class DiscoverViewModel(
     }
 
     fun selectMood(mood: MoodPreset) {
+        if (currentUserId.isBlank()) {
+            guestMoodState.value = mood
+            _events.tryEmit("Taste DNA tuned to ${mood.label}")
+            return
+        }
         viewModelScope.launch {
             val result = watchlistRepository.saveMoodPreset(
                 userId = currentUserId,
