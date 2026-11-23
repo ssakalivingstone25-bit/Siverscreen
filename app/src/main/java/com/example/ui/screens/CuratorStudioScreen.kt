@@ -3,6 +3,9 @@ package com.example.ui.screens
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -70,6 +73,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.SubcomposeAsyncImage
+import com.example.data.remote.R2Config
+import com.example.data.remote.R2UploadState
+import com.example.data.remote.R2UploadTarget
 import com.example.data.remote.StreamCheckState
 import com.example.data.remote.StreamUrlValidator
 import com.example.model.PublishedMovie
@@ -95,12 +101,19 @@ import compose.icons.fontawesomeicons.solid.Trash
 import compose.icons.fontawesomeicons.solid.Video
 
 private const val CLOUDFLARE_R2_DASHBOARD_URL = "https://dash.cloudflare.com/?to=/:account/r2"
+private const val CLOUDFLARE_R2_TOKENS_URL = "https://dash.cloudflare.com/?to=/:account/r2/api-tokens"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CuratorStudioScreen(
     uiState: CuratorStudioUiModel,
     onBack: () -> Unit,
+    onSaveAndTestR2Config: (R2Config, onConnected: () -> Unit) -> Unit,
+    onDisconnectR2: () -> Unit,
+    onRefreshR2Bucket: () -> Unit,
+    onUploadMediaToR2: (Uri, R2UploadTarget, onUploaded: (String, String?) -> Unit) -> Unit,
+    onCancelR2Upload: () -> Unit,
+    onResetR2UploadState: () -> Unit,
     onVerifyStreamUrl: (String) -> Unit,
     onResetStreamCheck: () -> Unit,
     onSaveMovie: (
@@ -127,15 +140,21 @@ fun CuratorStudioScreen(
 
     val context = LocalContext.current
     var showEditor by remember { mutableStateOf(false) }
+    var showR2ConfigDialog by remember { mutableStateOf(false) }
+    var showR2BucketBrowser by remember { mutableStateOf(false) }
     var editingMovie by remember { mutableStateOf<PublishedMovie?>(null) }
+    var prefilledTitle by remember { mutableStateOf("") }
+    var prefilledStreamUrl by remember { mutableStateOf("") }
     var deleteCandidate by remember { mutableStateOf<PublishedMovie?>(null) }
 
-    val openCloudflareR2: () -> Unit = {
+    val openUrl: (String) -> Unit = { url ->
         runCatching {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(CLOUDFLARE_R2_DASHBOARD_URL))
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
             context.startActivity(intent)
         }
     }
+    val openCloudflareR2: () -> Unit = { openUrl(CLOUDFLARE_R2_DASHBOARD_URL) }
+    val openCloudflareR2Tokens: () -> Unit = { openUrl(CLOUDFLARE_R2_TOKENS_URL) }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -192,7 +211,10 @@ fun CuratorStudioScreen(
             FloatingActionButton(
                 onClick = {
                     editingMovie = null
+                    prefilledTitle = ""
+                    prefilledStreamUrl = ""
                     onResetStreamCheck()
+                    onResetR2UploadState()
                     showEditor = true
                 },
                 containerColor = MaterialTheme.colorScheme.primary,
@@ -253,7 +275,10 @@ fun CuratorStudioScreen(
                         Button(
                             onClick = {
                                 editingMovie = null
+                                prefilledTitle = ""
+                                prefilledStreamUrl = ""
                                 onResetStreamCheck()
+                                onResetR2UploadState()
                                 showEditor = true
                             },
                             colors = ButtonDefaults.buttonColors(
@@ -277,7 +302,15 @@ fun CuratorStudioScreen(
             }
 
             item(key = "studio_hosting_guide") {
-                CloudflareR2HostingCard(onOpenCloudflareR2 = openCloudflareR2)
+                R2ConnectionCard(
+                    r2State = uiState.r2State,
+                    onOpenConfig = { showR2ConfigDialog = true },
+                    onOpenBucketBrowser = {
+                        onRefreshR2Bucket()
+                        showR2BucketBrowser = true
+                    },
+                    onOpenCloudflareR2 = openCloudflareR2
+                )
             }
 
             if (uiState.studioMovies.isEmpty()) {
@@ -319,7 +352,10 @@ fun CuratorStudioScreen(
                         onTestPlay = { onTestPlay(movie) },
                         onEdit = {
                             editingMovie = movie
+                            prefilledTitle = ""
+                            prefilledStreamUrl = ""
                             onResetStreamCheck()
+                            onResetR2UploadState()
                             showEditor = true
                         },
                         onTogglePublished = { onTogglePublished(movie) },
@@ -335,11 +371,20 @@ fun CuratorStudioScreen(
     if (showEditor) {
         MovieEditorDialog(
             initial = editingMovie,
+            prefilledTitle = prefilledTitle,
+            prefilledStreamUrl = prefilledStreamUrl,
             uiState = uiState,
             onVerifyStreamUrl = onVerifyStreamUrl,
             onResetStreamCheck = onResetStreamCheck,
+            onUploadMediaToR2 = onUploadMediaToR2,
+            onCancelR2Upload = onCancelR2Upload,
+            onRefreshR2Bucket = onRefreshR2Bucket,
+            onOpenR2Config = { showR2ConfigDialog = true },
             onOpenCloudflareR2 = openCloudflareR2,
-            onDismiss = { showEditor = false },
+            onDismiss = {
+                onCancelR2Upload()
+                showEditor = false
+            },
             onSave = { title, overview, streamUrl, posterUrl, backdropUrl, year, runtime, genres, vjName, vjNote, isPublished ->
                 onSaveMovie(
                     editingMovie?.id,
@@ -358,6 +403,39 @@ fun CuratorStudioScreen(
                     showEditor = false
                 }
             }
+        )
+    }
+
+    if (showR2ConfigDialog) {
+        R2ConfigDialog(
+            initialConfig = uiState.r2State.config,
+            r2State = uiState.r2State,
+            onOpenCloudflareR2 = openCloudflareR2,
+            onOpenR2Tokens = openCloudflareR2Tokens,
+            onSaveAndTest = { cfg ->
+                onSaveAndTestR2Config(cfg) {
+                    showR2ConfigDialog = false
+                }
+            },
+            onDisconnect = onDisconnectR2,
+            onDismiss = { showR2ConfigDialog = false }
+        )
+    }
+
+    if (showR2BucketBrowser) {
+        R2BucketBrowserDialog(
+            r2State = uiState.r2State,
+            onRefresh = onRefreshR2Bucket,
+            onSelectObject = { obj ->
+                showR2BucketBrowser = false
+                editingMovie = null
+                prefilledTitle = R2Config.suggestTitleFromFileName(obj.fileName)
+                prefilledStreamUrl = obj.publicUrl
+                onResetStreamCheck()
+                onResetR2UploadState()
+                showEditor = true
+            },
+            onDismiss = { showR2BucketBrowser = false }
         )
     }
 
@@ -389,64 +467,7 @@ fun CuratorStudioScreen(
     }
 }
 
-@Composable
-private fun CloudflareR2HostingCard(
-    onOpenCloudflareR2: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    imageVector = FontAwesomeIcons.Solid.CloudUploadAlt,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(16.dp)
-                )
-                Text(
-                    text = "Zero-Cost Video Host: Cloudflare R2",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            }
-            Text(
-                text = "1. Create an R2 bucket (10 GB free, $0 egress/bandwidth fees)\n2. Enable Public r2.dev access & upload H.264/AAC FastStart .mp4\n3. Paste the direct https://pub-...r2.dev/movie.mp4 link",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            OutlinedButton(
-                onClick = onOpenCloudflareR2,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
-                modifier = Modifier
-                    .height(48.dp)
-                    .testTag("studio_open_cloudflare_r2")
-            ) {
-                Icon(
-                    imageVector = FontAwesomeIcons.Solid.ExternalLinkAlt,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(13.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "Open Cloudflare R2 Dashboard",
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-        }
-    }
-}
+
 
 @Composable
 private fun StudioMovieItemCard(
@@ -624,9 +645,15 @@ private fun StudioMovieItemCard(
 @Composable
 private fun MovieEditorDialog(
     initial: PublishedMovie?,
+    prefilledTitle: String,
+    prefilledStreamUrl: String,
     uiState: CuratorStudioUiModel,
     onVerifyStreamUrl: (String) -> Unit,
     onResetStreamCheck: () -> Unit,
+    onUploadMediaToR2: (Uri, R2UploadTarget, onUploaded: (String, String?) -> Unit) -> Unit,
+    onCancelR2Upload: () -> Unit,
+    onRefreshR2Bucket: () -> Unit,
+    onOpenR2Config: () -> Unit,
     onOpenCloudflareR2: () -> Unit,
     onDismiss: () -> Unit,
     onSave: (
@@ -643,8 +670,12 @@ private fun MovieEditorDialog(
         isPublished: Boolean
     ) -> Unit
 ) {
-    var title by remember(initial) { mutableStateOf(initial?.title.orEmpty()) }
-    var streamUrl by remember(initial) { mutableStateOf(initial?.streamUrl.orEmpty()) }
+    var title by remember(initial, prefilledTitle) {
+        mutableStateOf(initial?.title ?: prefilledTitle)
+    }
+    var streamUrl by remember(initial, prefilledStreamUrl) {
+        mutableStateOf(initial?.streamUrl ?: prefilledStreamUrl)
+    }
     var posterUrl by remember(initial) { mutableStateOf(initial?.posterUrl.orEmpty()) }
     var backdropUrl by remember(initial) { mutableStateOf(initial?.backdropUrl.orEmpty()) }
     var releaseYear by remember(initial) { mutableStateOf(initial?.releaseYear.orEmpty()) }
@@ -656,8 +687,44 @@ private fun MovieEditorDialog(
     var vjNote by remember(initial) { mutableStateOf(initial?.vjNote.orEmpty()) }
     var genreIds by remember(initial) { mutableStateOf(initial?.genreIds?.map { it.toInt() }.orEmpty()) }
     var isPublished by remember(initial) { mutableStateOf(initial?.isPublished ?: true) }
+    var showBucketPickerInEditor by remember { mutableStateOf(false) }
 
+    val isUploading = uiState.r2State.uploadState is R2UploadState.Preparing ||
+        uiState.r2State.uploadState is R2UploadState.Uploading
     val urlAnalysis = remember(streamUrl) { StreamUrlValidator.analyzeUrl(streamUrl) }
+
+    val videoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        uri?.let {
+            onUploadMediaToR2(it, R2UploadTarget.VIDEO) { uploadedUrl, suggestedTitle ->
+                streamUrl = uploadedUrl
+                if (title.isBlank() && !suggestedTitle.isNullOrBlank()) {
+                    title = suggestedTitle
+                }
+            }
+        }
+    }
+
+    val posterPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        uri?.let {
+            onUploadMediaToR2(it, R2UploadTarget.POSTER) { uploadedUrl, _ ->
+                posterUrl = uploadedUrl
+            }
+        }
+    }
+
+    val backdropPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        uri?.let {
+            onUploadMediaToR2(it, R2UploadTarget.BACKDROP) { uploadedUrl, _ ->
+                backdropUrl = uploadedUrl
+            }
+        }
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -713,7 +780,7 @@ private fun MovieEditorDialog(
                                 isPublished
                             )
                         },
-                        enabled = !uiState.isSaving && !urlAnalysis.isBlockingError,
+                        enabled = !uiState.isSaving && !isUploading && !urlAnalysis.isBlockingError,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary
@@ -899,36 +966,146 @@ private fun MovieEditorDialog(
                         else -> Unit
                     }
 
-                    TextButton(
-                        onClick = onOpenCloudflareR2,
-                        modifier = Modifier.align(Alignment.Start)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(
-                            imageVector = FontAwesomeIcons.Solid.ExternalLinkAlt,
-                            contentDescription = null,
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Need free video hosting? Open Cloudflare R2")
+                        Button(
+                            onClick = {
+                                if (uiState.r2State.isConnected) {
+                                    videoPickerLauncher.launch(
+                                        arrayOf(
+                                            "video/mp4",
+                                            "video/x-matroska",
+                                            "video/webm",
+                                            "video/quicktime",
+                                            "video/*"
+                                        )
+                                    )
+                                } else {
+                                    onOpenR2Config()
+                                }
+                            },
+                            enabled = !isUploading,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                            ),
+                            contentPadding = PaddingValues(horizontal = 10.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("studio_upload_video_r2_button")
+                        ) {
+                            Icon(
+                                imageVector = FontAwesomeIcons.Solid.CloudUploadAlt,
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (uiState.r2State.isConnected) "Upload Video to R2" else "Connect R2 to Upload",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        if (uiState.r2State.isConnected) {
+                            OutlinedButton(
+                                onClick = {
+                                    onRefreshR2Bucket()
+                                    showBucketPickerInEditor = true
+                                },
+                                enabled = !isUploading,
+                                contentPadding = PaddingValues(horizontal = 10.dp),
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("studio_pick_bucket_video_button")
+                            ) {
+                                Icon(
+                                    imageVector = FontAwesomeIcons.Solid.Film,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("From R2", maxLines = 1)
+                            }
+                        } else {
+                            TextButton(
+                                onClick = onOpenCloudflareR2,
+                                modifier = Modifier.height(48.dp)
+                            ) {
+                                Text("Open R2")
+                            }
+                        }
                     }
 
-                    OutlinedTextField(
-                        value = posterUrl,
-                        onValueChange = { posterUrl = it },
-                        label = { Text("Poster Image HTTPS URL (optional)") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                        modifier = Modifier.fillMaxWidth()
+                    R2UploadProgressCard(
+                        uploadState = uiState.r2State.uploadState,
+                        onCancel = onCancelR2Upload
                     )
 
-                    OutlinedTextField(
-                        value = backdropUrl,
-                        onValueChange = { backdropUrl = it },
-                        label = { Text("Backdrop Banner HTTPS URL (optional)") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = posterUrl,
+                            onValueChange = { posterUrl = it },
+                            label = { Text("Poster Image HTTPS URL (optional)") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (uiState.r2State.isConnected) {
+                            OutlinedButton(
+                                onClick = {
+                                    posterPickerLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                },
+                                enabled = !isUploading,
+                                contentPadding = PaddingValues(horizontal = 12.dp),
+                                modifier = Modifier
+                                    .height(56.dp)
+                                    .testTag("studio_upload_poster_r2_button")
+                            ) {
+                                Text("Upload")
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = backdropUrl,
+                            onValueChange = { backdropUrl = it },
+                            label = { Text("Backdrop Banner HTTPS URL (optional)") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (uiState.r2State.isConnected) {
+                            OutlinedButton(
+                                onClick = {
+                                    backdropPickerLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                },
+                                enabled = !isUploading,
+                                contentPadding = PaddingValues(horizontal = 12.dp),
+                                modifier = Modifier
+                                    .height(56.dp)
+                                    .testTag("studio_upload_backdrop_r2_button")
+                            ) {
+                                Text("Upload")
+                            }
+                        }
+                    }
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1050,5 +1227,21 @@ private fun MovieEditorDialog(
                 }
             }
         }
+    }
+
+    if (showBucketPickerInEditor) {
+        R2BucketBrowserDialog(
+            r2State = uiState.r2State,
+            onRefresh = onRefreshR2Bucket,
+            onSelectObject = { obj ->
+                streamUrl = obj.publicUrl
+                onResetStreamCheck()
+                if (title.isBlank()) {
+                    title = R2Config.suggestTitleFromFileName(obj.fileName)
+                }
+                showBucketPickerInEditor = false
+            },
+            onDismiss = { showBucketPickerInEditor = false }
+        )
     }
 }

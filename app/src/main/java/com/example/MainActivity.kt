@@ -307,6 +307,7 @@ private fun SilverScreenAppShell(
     onStartDownload: (PublishedMovie) -> String,
     onRemoveDownload: (String) -> Unit
 ) {
+    val appContext = LocalContext.current.applicationContext
     val isSignedIn = user != null
     val uid = user?.uid.orEmpty()
     val userEmail = user?.email
@@ -704,6 +705,7 @@ private fun SilverScreenAppShell(
                                 factory = viewModelFactory {
                                     initializer {
                                         CuratorStudioViewModel(
+                                            appContext = appContext,
                                             publishedMovieRepository = publishedMovieRepository,
                                             publisherId = uid
                                         )
@@ -717,6 +719,12 @@ private fun SilverScreenAppShell(
                             CuratorStudioScreen(
                                 uiState = studioUiState,
                                 onBack = { navController.popBackStack() },
+                                onSaveAndTestR2Config = studioViewModel::saveAndTestR2Config,
+                                onDisconnectR2 = studioViewModel::disconnectR2,
+                                onRefreshR2Bucket = studioViewModel::refreshR2Bucket,
+                                onUploadMediaToR2 = studioViewModel::uploadFileToR2,
+                                onCancelR2Upload = studioViewModel::cancelR2Upload,
+                                onResetR2UploadState = studioViewModel::resetR2UploadState,
                                 onVerifyStreamUrl = studioViewModel::verifyStreamUrl,
                                 onResetStreamCheck = studioViewModel::resetStreamCheck,
                                 onSaveMovie = studioViewModel::saveMovie,
