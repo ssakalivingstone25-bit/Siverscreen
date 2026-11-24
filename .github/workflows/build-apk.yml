@@ -81,6 +81,7 @@ jobs:
             }
 
       - name: Build Signed Release APK
+        id: build_release
         env:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
@@ -92,8 +93,18 @@ jobs:
             echo "Restored my-upload-key.jks from RELEASE_KEYSTORE_BASE64 secret."
           fi
 
-          if [ ! -f my-upload-key.jks ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ]; then
-            echo "::warning::Skipping Release APK build. Ensure my-upload-key.jks (or RELEASE_KEYSTORE_BASE64) and RELEASE_STORE_PASSWORD / RELEASE_KEY_PASSWORD secrets are configured."
+          if [ -z "$KEY_PASSWORD" ] && [ -n "$STORE_PASSWORD" ]; then
+            export KEY_PASSWORD="$STORE_PASSWORD"
+          fi
+
+          MISSING=""
+          [ ! -f my-upload-key.jks ] && MISSING="$MISSING my-upload-key.jks/RELEASE_KEYSTORE_BASE64"
+          [ -z "$STORE_PASSWORD" ] && MISSING="$MISSING RELEASE_STORE_PASSWORD"
+          [ -z "$KEY_PASSWORD" ] && MISSING="$MISSING RELEASE_KEY_PASSWORD"
+
+          if [ -n "$MISSING" ]; then
+            echo "::warning::Skipping Release APK build. Missing:$MISSING. Add them in GitHub Repo Settings -> Secrets and variables -> Actions."
+            echo "built=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
@@ -108,6 +119,7 @@ jobs:
               grep -A 45 "FAILURE:" /tmp/gradle-release-build.log || tail -n 80 /tmp/gradle-release-build.log
               exit 1
             }
+          echo "built=true" >> "$GITHUB_OUTPUT"
 
       - name: Upload Build Log on Failure
         if: failure()
@@ -127,8 +139,9 @@ jobs:
           if-no-files-found: error
 
       - name: Upload Release APK Artifact
+        if: steps.build_release.outputs.built == 'true'
         uses: actions/upload-artifact@v6
         with:
           name: silverscreen-release-apk
           path: app/build/outputs/apk/release/app-release.apk
-          if-no-files-found: ignore
+          if-no-files-found: error
