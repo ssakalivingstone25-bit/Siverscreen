@@ -10,6 +10,9 @@ import com.example.model.GenreCatalog
 import com.example.model.GenreItem
 import com.example.model.MovieRatingStats
 import com.example.model.PublishedMovie
+import com.example.model.SeriesGrouping
+import com.example.model.SeriesSeasonGroup
+import com.example.model.SeriesSummary
 import com.example.model.UiState
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
@@ -30,7 +33,10 @@ data class MovieDetailUiModel(
     val isFavorite: Boolean,
     val relatedMovies: List<PublishedMovie>,
     val ratingStatsByMovieId: Map<String, MovieRatingStats>,
-    val favoriteMovieIds: Set<String>
+    val favoriteMovieIds: Set<String>,
+    val seasonGroups: List<SeriesSeasonGroup> = emptyList(),
+    val seriesSummary: SeriesSummary? = null,
+    val relatedSeriesSummariesByMovieId: Map<String, SeriesSummary> = emptyMap()
 )
 
 class MovieDetailViewModel(
@@ -101,8 +107,28 @@ class MovieDetailViewModel(
             val movieGenres = GenreCatalog.itemsFor(movie.genreIds)
             val genreSet = movie.genreIds.toSet()
 
-            val related = allLive
-                .filter { it.id != movie.id }
+            val seasonGroups = SeriesGrouping.buildSeasonsForSeries(allLive, movie)
+            val seriesSummary = if (seasonGroups.isNotEmpty()) {
+                SeriesSummary(
+                    seriesTitle = movie.title.trim(),
+                    seasonCount = seasonGroups.size,
+                    episodeCount = seasonGroups.sumOf { it.episodes.size },
+                    seasonNumbers = seasonGroups.map { it.seasonNumber }
+                )
+            } else {
+                null
+            }
+
+            val currentSeriesKey = if (movie.isSeries) SeriesGrouping.normalizeTitle(movie.title) else null
+            val otherMoviesRaw = allLive.filter { other ->
+                other.id != movie.id && (
+                    currentSeriesKey == null ||
+                        !other.isSeries ||
+                        SeriesGrouping.normalizeTitle(other.title) != currentSeriesKey
+                    )
+            }
+            val collapsedRelated = SeriesGrouping.collapseForCatalog(otherMoviesRaw)
+            val related = collapsedRelated.catalogItems
                 .sortedByDescending { other ->
                     other.genreIds.count { it in genreSet }
                 }
@@ -116,7 +142,10 @@ class MovieDetailViewModel(
                     isFavorite = movie.id in favIds,
                     relatedMovies = related,
                     ratingStatsByMovieId = allStats,
-                    favoriteMovieIds = favIds
+                    favoriteMovieIds = favIds,
+                    seasonGroups = seasonGroups,
+                    seriesSummary = seriesSummary,
+                    relatedSeriesSummariesByMovieId = collapsedRelated.seriesSummariesByMovieId
                 )
             )
         }

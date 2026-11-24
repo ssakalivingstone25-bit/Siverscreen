@@ -10,6 +10,8 @@ import com.example.model.GenreCatalog
 import com.example.model.GenreItem
 import com.example.model.MovieRatingStats
 import com.example.model.PublishedMovie
+import com.example.model.SeriesGrouping
+import com.example.model.SeriesSummary
 import com.example.model.UiState
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
@@ -40,7 +42,8 @@ data class DiscoverUiModel(
     val vjNarrators: List<String>,
     val ratingStatsByMovieId: Map<String, MovieRatingStats>,
     val favoriteMovieIds: Set<String>,
-    val isCuratorAdmin: Boolean
+    val isCuratorAdmin: Boolean,
+    val seriesSummariesByMovieId: Map<String, SeriesSummary> = emptyMap()
 )
 
 class DiscoverViewModel(
@@ -103,7 +106,10 @@ class DiscoverViewModel(
         val ratingStats = MovieRatingsRepository.aggregateRatings(rawRatings, currentUserId)
         val favIds = favorites.map { it.movieId.ifBlank { it.id } }.toSet()
 
-        val activeGenreIds = liveMovies
+        val grouped = SeriesGrouping.collapseForCatalog(liveMovies)
+        val catalogItems = grouped.catalogItems
+
+        val activeGenreIds = catalogItems
             .flatMap { it.genreIds }
             .map { it.toInt() }
             .toSet()
@@ -111,12 +117,12 @@ class DiscoverViewModel(
 
         val validQuickGenre = quickGenreId?.takeIf { it in activeGenreIds }
         val filteredMovies = if (validQuickGenre != null) {
-            liveMovies.filter { movie -> validQuickGenre.toLong() in movie.genreIds }
+            catalogItems.filter { movie -> validQuickGenre.toLong() in movie.genreIds }
         } else {
             emptyList()
         }
 
-        val topRated = liveMovies
+        val topRated = catalogItems
             .filter { (ratingStats[it.id]?.ratingCount ?: 0) > 0 }
             .sortedWith(
                 compareByDescending<PublishedMovie> { ratingStats[it.id]?.averageRating ?: 0.0 }
@@ -125,19 +131,19 @@ class DiscoverViewModel(
             .take(12)
 
         val genreShelves = availableGenres.mapNotNull { genre ->
-            val items = liveMovies.filter { genre.id.toLong() in it.genreIds }
+            val items = catalogItems.filter { genre.id.toLong() in it.genreIds }
             if (items.isEmpty()) null else GenreShelf(genre = genre, movies = items)
         }
 
-        val vjNarrators = liveMovies
+        val vjNarrators = catalogItems
             .map { it.vjName.trim() }
             .filter { it.isNotBlank() }
             .distinct()
 
         UiState.Success(
             DiscoverUiModel(
-                publishedMovies = liveMovies,
-                featuredMovies = liveMovies.take(5),
+                publishedMovies = catalogItems,
+                featuredMovies = catalogItems.take(5),
                 topRatedMovies = topRated,
                 availableGenres = availableGenres,
                 selectedQuickGenreId = validQuickGenre,
@@ -146,7 +152,8 @@ class DiscoverViewModel(
                 vjNarrators = vjNarrators,
                 ratingStatsByMovieId = ratingStats,
                 favoriteMovieIds = favIds,
-                isCuratorAdmin = isCurator
+                isCuratorAdmin = isCurator,
+                seriesSummariesByMovieId = grouped.seriesSummariesByMovieId
             )
         )
     }.stateIn(

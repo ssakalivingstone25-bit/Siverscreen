@@ -43,6 +43,14 @@ if [ ! -f app/google-services.json ]; then
           }
         },
         {
+          "client_id": "796704468123-7q5i9psc6nka5sf2ed50nknuinse9ilt.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.silverscreen.mvqxkp",
+            "certificate_hash": "f346a9bc5b2300bb24039c62fe952c589276b15e"
+          }
+        },
+        {
           "client_id": "796704468123-daokr7tkl9d4d9fhkjg07i6i1u39php1.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {

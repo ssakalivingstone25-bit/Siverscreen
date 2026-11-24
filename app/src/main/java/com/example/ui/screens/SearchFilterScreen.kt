@@ -352,6 +352,7 @@ fun SearchFilterScreen(
                             val isFav = movie.id in uiState.data.favoriteMovieIds
                             PublishedMoviePosterCard(
                                 movie = movie,
+                                seriesSummary = uiState.data.seriesSummariesByMovieId[movie.id],
                                 ratingStats = uiState.data.ratingStatsByMovieId[movie.id],
                                 isFavorite = isFav,
                                 onMovieClick = onMovieClick,

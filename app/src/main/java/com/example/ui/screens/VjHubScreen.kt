@@ -19,6 +19,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -46,6 +48,7 @@ import com.example.data.download.DownloadPhase
 import com.example.data.download.MovieDownloadState
 import com.example.model.MovieRatingStats
 import com.example.model.PublishedMovie
+import com.example.model.SeriesSummary
 import com.example.model.UiState
 import com.example.ui.components.ErrorStateCard
 import com.example.ui.components.PosterFallback
@@ -59,6 +62,7 @@ import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.regular.Heart
 import compose.icons.fontawesomeicons.solid.CheckCircle
 import compose.icons.fontawesomeicons.solid.Download
+import compose.icons.fontawesomeicons.solid.Film
 import compose.icons.fontawesomeicons.solid.Heart
 import compose.icons.fontawesomeicons.solid.MicrophoneAlt
 import compose.icons.fontawesomeicons.solid.Play
@@ -244,8 +248,10 @@ fun VjHubScreen(
                     val isFav = movie.id in data.favoriteMovieIds
                     val dlState = downloads[movie.id]
                     val ratingStats = data.ratingStatsByMovieId[movie.id]
+                    val seriesSummary = data.seriesSummariesByMovieId[movie.id]
                     VjMovieRowCard(
                         movie = movie,
+                        seriesSummary = seriesSummary,
                         ratingStats = ratingStats,
                         isFavorite = isFav,
                         downloadState = dlState,
@@ -326,6 +332,7 @@ private fun VjChipCard(
 @Composable
 private fun VjMovieRowCard(
     movie: PublishedMovie,
+    seriesSummary: SeriesSummary?,
     ratingStats: MovieRatingStats?,
     isFavorite: Boolean,
     downloadState: MovieDownloadState?,
@@ -412,13 +419,29 @@ private fun VjMovieRowCard(
                     }
                 }
 
+                if (seriesSummary != null) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                        modifier = Modifier.padding(bottom = 4.dp)
+                    ) {
+                        Text(
+                            text = seriesSummary.formattedBadge,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = movie.releaseYear.ifBlank { "Feature" },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    if (movie.runtimeMinutes > 0L) {
+                    if (seriesSummary == null && movie.runtimeMinutes > 0L) {
                         Text(
                             text = " • ${movie.formattedRuntime}",
                             style = MaterialTheme.typography.bodySmall,
@@ -466,58 +489,109 @@ private fun VjMovieRowCard(
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = onWatchNow,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                    ) {
-                        Icon(
-                            imageVector = FontAwesomeIcons.Solid.Play,
-                            contentDescription = null,
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Watch",
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1
-                        )
+                if (seriesSummary != null) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = onOpenDetails,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("vj_series_episodes_${movie.id}")
+                        ) {
+                            Icon(
+                                imageVector = FontAwesomeIcons.Solid.Film,
+                                contentDescription = null,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Episodes",
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = onWatchNow,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                        ) {
+                            Icon(
+                                imageVector = FontAwesomeIcons.Solid.Play,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "S${movie.seasonNumber} E${movie.episodeNumber}",
+                                color = MaterialTheme.colorScheme.primary,
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1
+                            )
+                        }
                     }
-                    OutlinedButton(
-                        onClick = onDownloadOrPlayOffline,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                        border = BorderStroke(
-                            1.dp,
-                            if (isDlDone) EmeraldMatch else MaterialTheme.colorScheme.primary
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (isDlDone) FontAwesomeIcons.Solid.CheckCircle else FontAwesomeIcons.Solid.Download,
-                            contentDescription = null,
-                            tint = if (isDlDone) EmeraldMatch else MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = when {
-                                isDlDone -> "Offline"
-                                isDlBusy -> "${downloadState?.progressPercent ?: 0}%"
-                                else -> stringResource(R.string.action_download_movie)
-                            },
-                            color = if (isDlDone) EmeraldMatch else MaterialTheme.colorScheme.primary,
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1
-                        )
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = onWatchNow,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                        ) {
+                            Icon(
+                                imageVector = FontAwesomeIcons.Solid.Play,
+                                contentDescription = null,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Watch",
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = onDownloadOrPlayOffline,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            border = BorderStroke(
+                                1.dp,
+                                if (isDlDone) EmeraldMatch else MaterialTheme.colorScheme.primary
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isDlDone) FontAwesomeIcons.Solid.CheckCircle else FontAwesomeIcons.Solid.Download,
+                                contentDescription = null,
+                                tint = if (isDlDone) EmeraldMatch else MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = when {
+                                    isDlDone -> "Offline"
+                                    isDlBusy -> "${downloadState.progressPercent}%"
+                                    else -> stringResource(R.string.action_download_movie)
+                                },
+                                color = if (isDlDone) EmeraldMatch else MaterialTheme.colorScheme.primary,
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }

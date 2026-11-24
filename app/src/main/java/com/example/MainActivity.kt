@@ -1,6 +1,7 @@
 package com.example
 
 import android.app.Activity
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -50,12 +51,15 @@ import com.example.auth.signOut
 import com.example.data.download.DownloadStartResult
 import com.example.data.download.MovieDownloadManager
 import com.example.data.download.MovieDownloadState
+import com.example.data.repository.AppUpdateRepository
 import com.example.data.repository.FavoritesRepository
 import com.example.data.repository.MovieRatingsRepository
 import com.example.data.repository.PublishedMovieRepository
+import com.example.model.AppUpdateInfo
 import com.example.model.PublishedMovie
 import com.example.model.UiState
 import com.example.ui.components.AdMobInterstitialManager
+import com.example.ui.components.AppUpdateDialog
 import com.example.ui.components.SignInPromptSheet
 import com.example.ui.components.SilverScreenBottomBar
 import com.example.ui.components.SilverScreenNavRail
@@ -155,6 +159,9 @@ fun SilverScreenRoot(auth: FirebaseAuth = Firebase.auth) {
     val publishedMovieRepository = remember(firestore) { PublishedMovieRepository(firestore) }
     val movieRatingsRepository = remember(firestore) { MovieRatingsRepository(firestore) }
     val favoritesRepository = remember(firestore) { FavoritesRepository(firestore) }
+    val appUpdateRepository = remember(firestore) { AppUpdateRepository(firestore) }
+    val appUpdateInfo by appUpdateRepository.observeUpdateInfo().collectAsStateWithLifecycle(initialValue = null)
+    var dismissedUpdateVersion by remember { mutableStateOf<Long?>(null) }
 
     var currentUser by remember { mutableStateOf(auth.currentUser) }
     var signInPrompt by remember { mutableStateOf<SignInPromptRequest?>(null) }
@@ -252,6 +259,7 @@ fun SilverScreenRoot(auth: FirebaseAuth = Firebase.auth) {
     }
 
     val user = currentUser
+    val availableAppUpdate = appUpdateInfo?.takeIf { it.hasNewerVersion(BuildConfig.VERSION_CODE) }
     key(user?.uid ?: "guest") {
         SilverScreenAppShell(
             user = user,
@@ -259,6 +267,8 @@ fun SilverScreenRoot(auth: FirebaseAuth = Firebase.auth) {
             publishedMovieRepository = publishedMovieRepository,
             movieRatingsRepository = movieRatingsRepository,
             favoritesRepository = favoritesRepository,
+            appUpdateRepository = appUpdateRepository,
+            availableAppUpdate = availableAppUpdate,
             downloads = downloads,
             pendingBannerMessage = pendingBannerMessage,
             onConsumeBannerMessage = { pendingBannerMessage = null },
@@ -303,6 +313,15 @@ fun SilverScreenRoot(auth: FirebaseAuth = Firebase.auth) {
             }
         )
     }
+
+    val currentUpdate = appUpdateInfo
+    if (currentUpdate != null && currentUpdate.hasNewerVersion(BuildConfig.VERSION_CODE) && dismissedUpdateVersion != currentUpdate.latestVersionCode) {
+        AppUpdateDialog(
+            updateInfo = currentUpdate,
+            currentVersionName = BuildConfig.VERSION_NAME,
+            onDismiss = { dismissedUpdateVersion = currentUpdate.latestVersionCode }
+        )
+    }
 }
 
 @Composable
@@ -312,6 +331,8 @@ private fun SilverScreenAppShell(
     publishedMovieRepository: PublishedMovieRepository,
     movieRatingsRepository: MovieRatingsRepository,
     favoritesRepository: FavoritesRepository,
+    appUpdateRepository: AppUpdateRepository,
+    availableAppUpdate: AppUpdateInfo?,
     downloads: Map<String, MovieDownloadState>,
     pendingBannerMessage: String?,
     onConsumeBannerMessage: () -> Unit,
@@ -562,6 +583,25 @@ private fun SilverScreenAppShell(
                             DiscoverScreen(
                                 uiState = discoverUiState,
                                 downloads = downloads,
+                                availableAppUpdate = availableAppUpdate,
+                                onTriggerAppUpdate = { info ->
+                                    val raw = info.updateUrl.trim()
+                                    val safeUrl = if (raw.startsWith("http://") || raw.startsWith("https://")) {
+                                        raw
+                                    } else {
+                                        "https://$raw"
+                                    }
+                                    runCatching {
+                                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl)).apply {
+                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        }
+                                        context.startActivity(intent)
+                                    }.onFailure {
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar("Unable to open update link. Please check your browser.")
+                                        }
+                                    }
+                                },
                                 onOpenMovieDetail = { movie ->
                                     navController.navigate(DetailRoutes.movieDetail(movie))
                                 },
@@ -723,6 +763,7 @@ private fun SilverScreenAppShell(
                                         CuratorStudioViewModel(
                                             appContext = appContext,
                                             publishedMovieRepository = publishedMovieRepository,
+                                            appUpdateRepository = appUpdateRepository,
                                             publisherId = uid
                                         )
                                     }
@@ -749,7 +790,8 @@ private fun SilverScreenAppShell(
                                 onDeleteMovie = studioViewModel::deleteMovie,
                                 onTestPlay = { movie ->
                                     navController.navigate(DetailRoutes.moviePlayer(movie))
-                                }
+                                },
+                                onPublishAppUpdate = studioViewModel::publishAppUpdate
                             )
                         }
 

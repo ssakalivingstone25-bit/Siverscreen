@@ -1,4 +1,4 @@
-name: Build SilverScreen Debug APK
+name: Build SilverScreen APKs (Debug & Release)
 
 on:
   push:
@@ -80,12 +80,43 @@ jobs:
               exit 1
             }
 
+      - name: Build Signed Release APK
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          set -o pipefail
+          if [ ! -f my-upload-key.jks ] && [ -n "$RELEASE_KEYSTORE_BASE64" ]; then
+            printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > my-upload-key.jks
+            echo "Restored my-upload-key.jks from RELEASE_KEYSTORE_BASE64 secret."
+          fi
+
+          if [ ! -f my-upload-key.jks ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::warning::Skipping Release APK build. Ensure my-upload-key.jks (or RELEASE_KEYSTORE_BASE64) and RELEASE_STORE_PASSWORD / RELEASE_KEY_PASSWORD secrets are configured."
+            exit 0
+          fi
+
+          gradle :app:assembleRelease \
+            --no-daemon \
+            --stacktrace \
+            --console=plain \
+            --max-workers=2 \
+            -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8 -Djava.awt.headless=true" \
+            2>&1 | tee /tmp/gradle-release-build.log || {
+              echo "================ RELEASE GRADLE FAILURE SUMMARY ================"
+              grep -A 45 "FAILURE:" /tmp/gradle-release-build.log || tail -n 80 /tmp/gradle-release-build.log
+              exit 1
+            }
+
       - name: Upload Build Log on Failure
         if: failure()
         uses: actions/upload-artifact@v6
         with:
           name: gradle-build-log
-          path: /tmp/gradle-build.log
+          path: |
+            /tmp/gradle-build.log
+            /tmp/gradle-release-build.log
           if-no-files-found: ignore
 
       - name: Upload Debug APK Artifact
@@ -94,3 +125,10 @@ jobs:
           name: silverscreen-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+      - name: Upload Release APK Artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: silverscreen-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: ignore

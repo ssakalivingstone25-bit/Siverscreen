@@ -392,3 +392,47 @@ data class PublishedMovie(
         )
     }
 }
+
+@Keep
+@IgnoreExtraProperties
+data class AppUpdateInfo(
+    val latestVersionCode: Long = 1L,
+    val latestVersionName: String = "1.0",
+    val updateUrl: String = "",
+    val changelog: String = "",
+    @get:PropertyName("isMandatory")
+    @PropertyName("isMandatory")
+    val isMandatory: Boolean = false,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun hasNewerVersion(currentVersionCode: Int): Boolean {
+        return latestVersionCode > currentVersionCode && updateUrl.isNotBlank()
+    }
+
+    companion object {
+        fun createPayload(
+            latestVersionCode: Long,
+            latestVersionName: String,
+            updateUrl: String,
+            changelog: String,
+            isMandatory: Boolean
+        ): Map<String, Any> {
+            val rawUrl = updateUrl.trim().take(1000)
+            val normalizedUrl = when {
+                rawUrl.startsWith("https://", ignoreCase = true) -> rawUrl
+                rawUrl.startsWith("http://", ignoreCase = true) -> "https://" + rawUrl.substring(7)
+                rawUrl.isNotBlank() -> "https://$rawUrl"
+                else -> ""
+            }
+            return mapOf(
+                "latestVersionCode" to latestVersionCode.coerceAtLeast(1L),
+                "latestVersionName" to latestVersionName.trim().take(30).ifBlank { "1.0" },
+                "updateUrl" to normalizedUrl,
+                "changelog" to changelog.trim().take(2000),
+                "isMandatory" to isMandatory,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+        }
+    }
+}
+

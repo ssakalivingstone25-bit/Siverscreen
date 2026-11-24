@@ -6,7 +6,8 @@ import java.util.Locale
 enum class R2UploadTarget(val folderPrefix: String, val label: String) {
     VIDEO("movies", "Movie Video"),
     POSTER("posters", "Poster Image"),
-    BACKDROP("backdrops", "Backdrop Image")
+    BACKDROP("backdrops", "Backdrop Image"),
+    APK("releases", "Release APK")
 }
 
 data class R2Config(

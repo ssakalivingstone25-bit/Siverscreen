@@ -11,6 +11,8 @@ import com.example.model.GenreItem
 import com.example.model.MovieRatingStats
 import com.example.model.PublishedMovie
 import com.example.model.SearchFilterState
+import com.example.model.SeriesGrouping
+import com.example.model.SeriesSummary
 import com.example.model.SortOption
 import com.example.model.UiState
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -31,7 +33,8 @@ data class SearchUiModel(
     val results: List<PublishedMovie>,
     val genres: List<GenreItem>,
     val ratingStatsByMovieId: Map<String, MovieRatingStats>,
-    val favoriteMovieIds: Set<String>
+    val favoriteMovieIds: Set<String>,
+    val seriesSummariesByMovieId: Map<String, SeriesSummary> = emptyMap()
 )
 
 class SearchFilterViewModel(
@@ -83,11 +86,13 @@ class SearchFilterViewModel(
     ) { liveMovies, rawRatings, favorites, filter ->
         val ratingStats = MovieRatingsRepository.aggregateRatings(rawRatings, currentUserId)
         val favIds = favorites.map { it.movieId.ifBlank { it.id } }.toSet()
-        val activeGenreIds = liveMovies.flatMap { it.genreIds }.map { it.toInt() }.toSet()
+        val grouped = SeriesGrouping.collapseForCatalog(liveMovies)
+        val catalogItems = grouped.catalogItems
+        val activeGenreIds = catalogItems.flatMap { it.genreIds }.map { it.toInt() }.toSet()
         val availableGenres = GenreCatalog.allGenres.filter { it.id in activeGenreIds }
 
         val queryLower = filter.query.trim().lowercase()
-        val filtered = liveMovies.filter { movie ->
+        val filtered = catalogItems.filter { movie ->
             val queryOk = queryLower.isBlank() ||
                 movie.title.lowercase().contains(queryLower) ||
                 movie.overview.lowercase().contains(queryLower) ||
@@ -122,7 +127,8 @@ class SearchFilterViewModel(
                 results = sorted,
                 genres = availableGenres,
                 ratingStatsByMovieId = ratingStats,
-                favoriteMovieIds = favIds
+                favoriteMovieIds = favIds,
+                seriesSummariesByMovieId = grouped.seriesSummariesByMovieId
             )
         )
     }.stateIn(

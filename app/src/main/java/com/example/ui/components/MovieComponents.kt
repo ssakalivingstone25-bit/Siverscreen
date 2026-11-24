@@ -49,6 +49,7 @@ import coil.compose.SubcomposeAsyncImage
 import com.example.R
 import com.example.model.MovieRatingStats
 import com.example.model.PublishedMovie
+import com.example.model.SeriesSummary
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Regular
 import compose.icons.fontawesomeicons.Solid
@@ -118,7 +119,8 @@ fun PublishedMoviePosterCard(
     isFavorite: Boolean,
     onMovieClick: (PublishedMovie) -> Unit,
     onToggleFavorite: (PublishedMovie, Boolean) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    seriesSummary: SeriesSummary? = null
 ) {
     val posterUrl = movie.effectivePosterUrl
     val hasRatings = (ratingStats?.ratingCount ?: 0) > 0
@@ -281,7 +283,7 @@ fun PublishedMoviePosterCard(
                         modifier = Modifier.padding(bottom = 4.dp)
                     ) {
                         Text(
-                            text = movie.formattedSeasonEpisode,
+                            text = seriesSummary?.compactBadge ?: movie.formattedSeasonEpisode,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onTertiaryContainer,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),

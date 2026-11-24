@@ -38,6 +38,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,6 +65,7 @@ import com.example.ui.components.ErrorStateCard
 import com.example.ui.components.PosterFallback
 import com.example.ui.components.PublishedMoviePosterCard
 import com.example.ui.components.SectionHeader
+import com.example.ui.components.SeriesEpisodesSection
 import com.example.ui.components.ShimmerBox
 import com.example.ui.theme.EmeraldMatch
 import com.example.ui.viewmodel.MovieDetailUiModel
@@ -151,6 +156,13 @@ fun MovieDetailScreen(
             val dlState = downloads[movie.id]
             val isDlDone = dlState?.phase == DownloadPhase.COMPLETED && !dlState.localUri.isNullOrBlank()
             val isDlBusy = dlState?.phase == DownloadPhase.QUEUED || dlState?.phase == DownloadPhase.DOWNLOADING
+            var selectedSeasonNumber by remember(movie.id, data.seasonGroups) {
+                mutableStateOf(
+                    movie.seasonNumber.takeIf { s -> data.seasonGroups.any { it.seasonNumber == s } }
+                        ?: data.seasonGroups.firstOrNull()?.seasonNumber
+                        ?: 1
+                )
+            }
 
             LazyColumn(
                 modifier = modifier
@@ -282,7 +294,7 @@ fun MovieDetailScreen(
                                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.5f))
                                     ) {
                                         Text(
-                                            text = movie.formattedSeasonEpisode,
+                                            text = data.seriesSummary?.formattedBadge ?: movie.formattedSeasonEpisode,
                                             style = MaterialTheme.typography.labelMedium,
                                             color = MaterialTheme.colorScheme.onTertiaryContainer,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -386,7 +398,11 @@ fun MovieDetailScreen(
                             )
                             Spacer(modifier = Modifier.width(9.dp))
                             Text(
-                                text = stringResource(R.string.action_watch_movie),
+                                text = if (movie.isSeries) {
+                                    "Watch S${movie.seasonNumber} E${movie.episodeNumber}"
+                                } else {
+                                    stringResource(R.string.action_watch_movie)
+                                },
                                 style = MaterialTheme.typography.labelLarge
                             )
                         }
@@ -473,6 +489,26 @@ fun MovieDetailScreen(
                                 color = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                             )
                         }
+                    }
+                }
+
+                // Seasons & Episodes browser for Series
+                if (data.seasonGroups.isNotEmpty()) {
+                    item(key = "detail_series_episodes") {
+                        SeriesEpisodesSection(
+                            seasonGroups = data.seasonGroups,
+                            selectedSeasonNumber = selectedSeasonNumber,
+                            onSelectSeason = { selectedSeasonNumber = it },
+                            downloads = downloads,
+                            onWatchEpisode = onWatchMovie,
+                            onDownloadOrPlayOffline = { episode, epDlState ->
+                                if (epDlState?.phase == DownloadPhase.COMPLETED && !epDlState.localUri.isNullOrBlank()) {
+                                    onPlayDownloadedMovie(epDlState)
+                                } else {
+                                    onDownloadMovie(episode)
+                                }
+                            }
+                        )
                     }
                 }
 
@@ -688,6 +724,7 @@ fun MovieDetailScreen(
                                         movie = related,
                                         ratingStats = data.ratingStatsByMovieId[related.id],
                                         isFavorite = related.id in data.favoriteMovieIds,
+                                        seriesSummary = data.relatedSeriesSummariesByMovieId[related.id],
                                         onMovieClick = onOpenMovieDetail,
                                         onToggleFavorite = onToggleFavorite,
                                         modifier = Modifier.width(156.dp)

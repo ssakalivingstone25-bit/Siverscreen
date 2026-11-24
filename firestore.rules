@@ -307,5 +307,11 @@ service cloud.firestore {
 
       allow delete: if isOwner(userId) && isValidId(prefId);
     }
+
+    match /appConfig/{configId} {
+      allow get: if isValidId(configId);
+      allow list: if false;
+      allow write: if isCuratorAdmin() && isValidId(configId);
+    }
   }
 }

@@ -7,6 +7,7 @@ import com.example.model.FavoriteMovie
 import com.example.model.GenreCatalog
 import com.example.model.MovieRating
 import com.example.model.PublishedMovie
+import com.example.model.SeriesGrouping
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -115,5 +116,65 @@ class ProductionMovieFeaturesTest {
         )
         assertTrue(mp4Check is StreamCheckState.Verified)
         assertTrue((mp4Check as StreamCheckState.Verified).supportsByteRanges)
+    }
+
+    @Test
+    fun `SeriesGrouping collapses multi-season episodes into one overview card and sorts seasons`() {
+        val standalone = PublishedMovie(
+            id = "mov_1",
+            title = "Lone Wolf",
+            streamUrl = "https://cdn.example.com/lonewolf.mp4",
+            isSeries = false
+        )
+        val s1e2 = PublishedMovie(
+            id = "ser_s1e2",
+            title = "Shadow Realm",
+            streamUrl = "https://cdn.example.com/sr_s1e2.mp4",
+            isSeries = true,
+            seasonNumber = 1,
+            episodeNumber = 2,
+            episodeTitle = "The Chase"
+        )
+        val s2e1 = PublishedMovie(
+            id = "ser_s2e1",
+            title = "  shadow   realm ",
+            streamUrl = "https://cdn.example.com/sr_s2e1.mp4",
+            isSeries = true,
+            seasonNumber = 2,
+            episodeNumber = 1,
+            episodeTitle = "New Dawn"
+        )
+        val s1e1 = PublishedMovie(
+            id = "ser_s1e1",
+            title = "Shadow Realm",
+            streamUrl = "https://cdn.example.com/sr_s1e1.mp4",
+            posterUrl = "https://cdn.example.com/sr_poster.jpg",
+            isSeries = true,
+            seasonNumber = 1,
+            episodeNumber = 1,
+            episodeTitle = "Pilot"
+        )
+
+        val allMovies = listOf(s1e2, standalone, s2e1, s1e1)
+        val grouped = SeriesGrouping.collapseForCatalog(allMovies)
+
+        assertEquals(2, grouped.catalogItems.size)
+        assertEquals("ser_s1e1", grouped.catalogItems[0].id)
+        assertEquals("mov_1", grouped.catalogItems[1].id)
+        assertNull(grouped.seriesSummariesByMovieId["mov_1"])
+
+        val summary = grouped.seriesSummariesByMovieId["ser_s1e1"]
+        assertEquals(2, summary?.seasonCount)
+        assertEquals(3, summary?.episodeCount)
+        assertEquals(listOf(1, 2), summary?.seasonNumbers)
+        assertEquals("SERIES • 2 Seasons • 3 Eps", summary?.formattedBadge)
+        assertEquals("SERIES • 2S • 3E", summary?.compactBadge)
+
+        val seasons = SeriesGrouping.buildSeasonsForSeries(allMovies, s1e1)
+        assertEquals(2, seasons.size)
+        assertEquals(1, seasons[0].seasonNumber)
+        assertEquals(listOf("ser_s1e1", "ser_s1e2"), seasons[0].episodes.map { it.id })
+        assertEquals(2, seasons[1].seasonNumber)
+        assertEquals(listOf("ser_s2e1"), seasons[1].episodes.map { it.id })
     }
 }

@@ -80,6 +80,7 @@ import com.example.data.remote.R2UploadTarget
 import com.example.data.remote.StreamCheckState
 import com.example.data.remote.StreamUrlValidator
 import com.example.model.PublishedMovie
+import com.example.model.SeriesGrouping
 import com.example.ui.components.PosterFallback
 import com.example.ui.theme.EmeraldMatch
 import com.example.ui.viewmodel.CuratorStudioUiModel
@@ -142,6 +143,14 @@ fun CuratorStudioScreen(
     onTogglePublished: (PublishedMovie) -> Unit,
     onDeleteMovie: (PublishedMovie) -> Unit,
     onTestPlay: (PublishedMovie) -> Unit,
+    onPublishAppUpdate: (
+        latestVersionCode: Long,
+        latestVersionName: String,
+        updateUrl: String,
+        changelog: String,
+        isMandatory: Boolean,
+        onComplete: () -> Unit
+    ) -> Unit,
     modifier: Modifier = Modifier
 ) {
     BackHandler { onBack() }
@@ -150,7 +159,9 @@ fun CuratorStudioScreen(
     var showEditor by remember { mutableStateOf(false) }
     var showR2ConfigDialog by remember { mutableStateOf(false) }
     var showR2BucketBrowser by remember { mutableStateOf(false) }
+    var showUpdateBroadcastDialog by remember { mutableStateOf(false) }
     var editingMovie by remember { mutableStateOf<PublishedMovie?>(null) }
+    var prefilledSeriesTemplate by remember { mutableStateOf<PublishedMovie?>(null) }
     var prefilledTitle by remember { mutableStateOf("") }
     var prefilledStreamUrl by remember { mutableStateOf("") }
     var deleteCandidate by remember { mutableStateOf<PublishedMovie?>(null) }
@@ -219,6 +230,7 @@ fun CuratorStudioScreen(
             FloatingActionButton(
                 onClick = {
                     editingMovie = null
+                    prefilledSeriesTemplate = null
                     prefilledTitle = ""
                     prefilledStreamUrl = ""
                     onResetStreamCheck()
@@ -283,6 +295,7 @@ fun CuratorStudioScreen(
                         Button(
                             onClick = {
                                 editingMovie = null
+                                prefilledSeriesTemplate = null
                                 prefilledTitle = ""
                                 prefilledStreamUrl = ""
                                 onResetStreamCheck()
@@ -330,6 +343,13 @@ fun CuratorStudioScreen(
                 )
             }
 
+            item(key = "studio_app_updater") {
+                AppUpdateManagerCard(
+                    appUpdateInfo = uiState.appUpdateInfo,
+                    onOpenPublishDialog = { showUpdateBroadcastDialog = true }
+                )
+            }
+
             if (uiState.studioMovies.isEmpty()) {
                 item(key = "studio_empty") {
                     Surface(
@@ -369,8 +389,33 @@ fun CuratorStudioScreen(
                         onTestPlay = { onTestPlay(movie) },
                         onEdit = {
                             editingMovie = movie
+                            prefilledSeriesTemplate = null
                             prefilledTitle = ""
                             prefilledStreamUrl = ""
+                            onResetStreamCheck()
+                            onResetR2UploadState()
+                            showEditor = true
+                        },
+                        onAddNextEpisode = {
+                            val normalizedTarget = SeriesGrouping.normalizeTitle(movie.title)
+                            val sameSeasonMaxEp = uiState.studioMovies
+                                .filter {
+                                    it.isSeries &&
+                                        SeriesGrouping.normalizeTitle(it.title) == normalizedTarget &&
+                                        it.seasonNumber == movie.seasonNumber
+                                }
+                                .maxOfOrNull { it.episodeNumber } ?: movie.episodeNumber
+                            editingMovie = null
+                            prefilledTitle = ""
+                            prefilledStreamUrl = ""
+                            prefilledSeriesTemplate = movie.copy(
+                                id = "",
+                                streamUrl = "",
+                                episodeNumber = sameSeasonMaxEp + 1,
+                                episodeTitle = "",
+                                runtimeMinutes = 0L,
+                                runtimeSeconds = 0L
+                            )
                             onResetStreamCheck()
                             onResetR2UploadState()
                             showEditor = true
@@ -388,6 +433,7 @@ fun CuratorStudioScreen(
     if (showEditor) {
         MovieEditorDialog(
             initial = editingMovie,
+            prefilledSeriesTemplate = prefilledSeriesTemplate,
             prefilledTitle = prefilledTitle,
             prefilledStreamUrl = prefilledStreamUrl,
             uiState = uiState,
@@ -452,6 +498,7 @@ fun CuratorStudioScreen(
             onSelectObject = { obj ->
                 showR2BucketBrowser = false
                 editingMovie = null
+                prefilledSeriesTemplate = null
                 prefilledTitle = R2Config.suggestTitleFromFileName(obj.fileName)
                 prefilledStreamUrl = obj.publicUrl
                 onResetStreamCheck()
@@ -459,6 +506,30 @@ fun CuratorStudioScreen(
                 showEditor = true
             },
             onDismiss = { showR2BucketBrowser = false }
+        )
+    }
+
+    if (showUpdateBroadcastDialog) {
+        PublishUpdateDialog(
+            initialInfo = uiState.appUpdateInfo,
+            isPublishing = uiState.isPublishingUpdate,
+            r2State = uiState.r2State,
+            onUploadApkToR2 = { uri, onUploaded ->
+                onUploadMediaToR2(uri, R2UploadTarget.APK) { publicUrl, _, _, _, _ ->
+                    onUploaded(publicUrl)
+                }
+            },
+            onCancelR2Upload = onCancelR2Upload,
+            onOpenR2Config = { showR2ConfigDialog = true },
+            onPublish = { code, name, url, log, mandatory ->
+                onPublishAppUpdate(code, name, url, log, mandatory) {
+                    showUpdateBroadcastDialog = false
+                }
+            },
+            onDismiss = {
+                onCancelR2Upload()
+                showUpdateBroadcastDialog = false
+            }
         )
     }
 
@@ -495,6 +566,7 @@ private fun StudioMovieItemCard(
     movie: PublishedMovie,
     onTestPlay: () -> Unit,
     onEdit: () -> Unit,
+    onAddNextEpisode: () -> Unit,
     onTogglePublished: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -574,7 +646,11 @@ private fun StudioMovieItemCard(
                     }
 
                     Text(
-                        text = movie.title,
+                        text = if (movie.isSeries && movie.episodeTitle.isNotBlank()) {
+                            "${movie.title} — ${movie.episodeTitle}"
+                        } else {
+                            movie.title
+                        },
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
@@ -662,6 +738,32 @@ private fun StudioMovieItemCard(
                     )
                 }
             }
+
+            if (movie.isSeries) {
+                OutlinedButton(
+                    onClick = onAddNextEpisode,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)),
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("studio_add_episode_${movie.id}")
+                ) {
+                    Icon(
+                        imageVector = FontAwesomeIcons.Solid.Plus,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Add Episode to \"${movie.title}\" (S${movie.seasonNumber})",
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
         }
     }
 }
@@ -670,6 +772,7 @@ private fun StudioMovieItemCard(
 @Composable
 private fun MovieEditorDialog(
     initial: PublishedMovie?,
+    prefilledSeriesTemplate: PublishedMovie? = null,
     prefilledTitle: String,
     prefilledStreamUrl: String,
     uiState: CuratorStudioUiModel,
@@ -701,30 +804,31 @@ private fun MovieEditorDialog(
         episodeTitle: String
     ) -> Unit
 ) {
-    var title by remember(initial, prefilledTitle) {
-        mutableStateOf(initial?.title ?: prefilledTitle)
+    val seed = initial ?: prefilledSeriesTemplate
+    var title by remember(initial, prefilledSeriesTemplate, prefilledTitle) {
+        mutableStateOf(seed?.title ?: prefilledTitle)
     }
-    var streamUrl by remember(initial, prefilledStreamUrl) {
+    var streamUrl by remember(initial, prefilledSeriesTemplate, prefilledStreamUrl) {
         mutableStateOf(initial?.streamUrl ?: prefilledStreamUrl)
     }
-    var posterUrl by remember(initial) { mutableStateOf(initial?.posterUrl.orEmpty()) }
-    var backdropUrl by remember(initial) { mutableStateOf(initial?.backdropUrl.orEmpty()) }
-    var releaseYear by remember(initial) { mutableStateOf(initial?.releaseYear.orEmpty()) }
-    var runtimeText by remember(initial) {
+    var posterUrl by remember(initial, prefilledSeriesTemplate) { mutableStateOf(seed?.posterUrl.orEmpty()) }
+    var backdropUrl by remember(initial, prefilledSeriesTemplate) { mutableStateOf(seed?.backdropUrl.orEmpty()) }
+    var releaseYear by remember(initial, prefilledSeriesTemplate) { mutableStateOf(seed?.releaseYear.orEmpty()) }
+    var runtimeText by remember(initial, prefilledSeriesTemplate) {
         mutableStateOf(initial?.runtimeMinutes?.takeIf { it > 0L }?.toString().orEmpty())
     }
-    var extractedRuntimeSeconds by remember(initial) {
+    var extractedRuntimeSeconds by remember(initial, prefilledSeriesTemplate) {
         mutableStateOf(initial?.runtimeSeconds ?: (initial?.runtimeMinutes ?: 0L) * 60L)
     }
-    var overview by remember(initial) { mutableStateOf(initial?.overview.orEmpty()) }
-    var vjName by remember(initial) { mutableStateOf(initial?.vjName.orEmpty()) }
-    var vjNote by remember(initial) { mutableStateOf(initial?.vjNote.orEmpty()) }
-    var genreIds by remember(initial) { mutableStateOf(initial?.genreIds?.map { it.toInt() }.orEmpty()) }
-    var isPublished by remember(initial) { mutableStateOf(initial?.isPublished ?: true) }
-    var isSeries by remember(initial) { mutableStateOf(initial?.isSeries ?: false) }
-    var seasonNumberText by remember(initial) { mutableStateOf(initial?.seasonNumber?.toString() ?: "1") }
-    var episodeNumberText by remember(initial) { mutableStateOf(initial?.episodeNumber?.toString() ?: "1") }
-    var episodeTitle by remember(initial) { mutableStateOf(initial?.episodeTitle.orEmpty()) }
+    var overview by remember(initial, prefilledSeriesTemplate) { mutableStateOf(seed?.overview.orEmpty()) }
+    var vjName by remember(initial, prefilledSeriesTemplate) { mutableStateOf(seed?.vjName.orEmpty()) }
+    var vjNote by remember(initial, prefilledSeriesTemplate) { mutableStateOf(seed?.vjNote.orEmpty()) }
+    var genreIds by remember(initial, prefilledSeriesTemplate) { mutableStateOf(seed?.genreIds?.map { it.toInt() }.orEmpty()) }
+    var isPublished by remember(initial, prefilledSeriesTemplate) { mutableStateOf(initial?.isPublished ?: true) }
+    var isSeries by remember(initial, prefilledSeriesTemplate) { mutableStateOf(seed?.isSeries ?: false) }
+    var seasonNumberText by remember(initial, prefilledSeriesTemplate) { mutableStateOf(seed?.seasonNumber?.toString() ?: "1") }
+    var episodeNumberText by remember(initial, prefilledSeriesTemplate) { mutableStateOf(seed?.episodeNumber?.toString() ?: "1") }
+    var episodeTitle by remember(initial, prefilledSeriesTemplate) { mutableStateOf(initial?.episodeTitle.orEmpty()) }
     var showBucketPickerInEditor by remember { mutableStateOf(false) }
 
     var validationError by remember { mutableStateOf<String?>(null) }
@@ -809,8 +913,14 @@ private fun MovieEditorDialog(
                         }
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = if (initial == null) "Publish New Movie" else "Edit Movie",
-                            style = MaterialTheme.typography.titleLarge
+                            text = when {
+                                initial != null -> "Edit Movie"
+                                prefilledSeriesTemplate != null -> "Add Episode (S${prefilledSeriesTemplate.seasonNumber} E${prefilledSeriesTemplate.episodeNumber})"
+                                else -> "Publish New Movie"
+                            },
+                            style = MaterialTheme.typography.titleLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
 
@@ -922,8 +1032,16 @@ private fun MovieEditorDialog(
                     OutlinedTextField(
                         value = title,
                         onValueChange = { title = it },
-                        label = { Text("Movie Title *") },
-                        supportingText = { Text("Customized display title for viewers.") },
+                        label = { Text(if (isSeries) "Series Title *" else "Movie Title *") },
+                        supportingText = {
+                            Text(
+                                if (isSeries) {
+                                    "Keep the exact same Series Title on all episodes so they group into one card."
+                                } else {
+                                    "Customized display title for viewers."
+                                }
+                            )
+                        },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()

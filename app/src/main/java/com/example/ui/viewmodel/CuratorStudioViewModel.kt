@@ -72,7 +72,9 @@ data class CuratorStudioUiModel(
     val isSaving: Boolean = false,
     val publishingState: PublishingState = PublishingState.Idle,
     val streamCheckState: StreamCheckState = StreamCheckState.Idle,
-    val r2State: R2StudioState = R2StudioState()
+    val r2State: R2StudioState = R2StudioState(),
+    val appUpdateInfo: com.example.model.AppUpdateInfo? = null,
+    val isPublishingUpdate: Boolean = false
 )
 
 data class VideoAutoMeta(
@@ -84,6 +86,7 @@ data class VideoAutoMeta(
 class CuratorStudioViewModel(
     appContext: Context,
     private val publishedMovieRepository: PublishedMovieRepository,
+    private val appUpdateRepository: com.example.data.repository.AppUpdateRepository,
     private val publisherId: String
 ) : ViewModel() {
 
@@ -91,6 +94,7 @@ class CuratorStudioViewModel(
     private val credentialsStore = R2CredentialsStore(context)
 
     private val isSaving = MutableStateFlow(false)
+    private val isPublishingUpdate = MutableStateFlow(false)
     private val publishingState = MutableStateFlow<PublishingState>(PublishingState.Idle)
     private val streamCheckState = MutableStateFlow<StreamCheckState>(StreamCheckState.Idle)
     private val r2State = MutableStateFlow(
@@ -111,7 +115,7 @@ class CuratorStudioViewModel(
             emit(emptyList())
         }
 
-    val uiState: StateFlow<CuratorStudioUiModel> = combine(
+    private val baseStateFlow = combine(
         studioMoviesSafeFlow,
         isSaving,
         streamCheckState,
@@ -126,11 +130,57 @@ class CuratorStudioViewModel(
             streamCheckState = checkState,
             r2State = r2
         )
+    }
+
+    private val updateFlow = combine(
+        appUpdateRepository.observeUpdateInfo(),
+        isPublishingUpdate
+    ) { upd, pub -> upd to pub }
+
+    val uiState: StateFlow<CuratorStudioUiModel> = combine(
+        baseStateFlow,
+        updateFlow
+    ) { base, updatePair ->
+        base.copy(
+            appUpdateInfo = updatePair.first,
+            isPublishingUpdate = updatePair.second
+        )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000L),
         initialValue = CuratorStudioUiModel(r2State = r2State.value)
     )
+
+    fun publishAppUpdate(
+        latestVersionCode: Long,
+        latestVersionName: String,
+        updateUrl: String,
+        changelog: String,
+        isMandatory: Boolean,
+        onComplete: () -> Unit
+    ) {
+        if (updateUrl.isBlank()) {
+            _events.tryEmit("Please enter an update download link (e.g. Cloudflare R2 link or Amazon Appstore).")
+            return
+        }
+        viewModelScope.launch {
+            isPublishingUpdate.value = true
+            appUpdateRepository.publishUpdate(
+                latestVersionCode = latestVersionCode,
+                latestVersionName = latestVersionName,
+                updateUrl = updateUrl,
+                changelog = changelog,
+                isMandatory = isMandatory
+            ).onSuccess {
+                isPublishingUpdate.value = false
+                _events.tryEmit("App update v$latestVersionName published to all users!")
+                onComplete()
+            }.onFailure { err ->
+                isPublishingUpdate.value = false
+                _events.tryEmit("Failed to publish app update: ${err.localizedMessage}")
+            }
+        }
+    }
 
     fun dismissPublishingState() {
         publishingState.value = PublishingState.Idle
@@ -247,12 +297,17 @@ class CuratorStudioViewModel(
             val fallbackExt = when (target) {
                 R2UploadTarget.VIDEO -> "mp4"
                 R2UploadTarget.POSTER, R2UploadTarget.BACKDROP -> "jpg"
+                R2UploadTarget.APK -> "apk"
             }
-            val objectKey = R2Config.sanitizeObjectKey(
-                prefix = target.folderPrefix,
-                originalFileName = metadata.displayName,
-                fallbackExt = fallbackExt
-            )
+            val objectKey = if (target == R2UploadTarget.APK) {
+                "releases/SilverScreen-latest.apk"
+            } else {
+                R2Config.sanitizeObjectKey(
+                    prefix = target.folderPrefix,
+                    originalFileName = metadata.displayName,
+                    fallbackExt = fallbackExt
+                )
+            }
             val suggestedTitle = if (target == R2UploadTarget.VIDEO) {
                 R2Config.suggestTitleFromFileName(metadata.displayName).takeIf { it.isNotBlank() }
             } else {
@@ -574,17 +629,23 @@ class CuratorStudioViewModel(
         val fallbackExt = when (target) {
             R2UploadTarget.VIDEO -> "mp4"
             R2UploadTarget.POSTER, R2UploadTarget.BACKDROP -> "jpg"
+            R2UploadTarget.APK -> "apk"
         }
         val safeName = name.ifBlank { "${target.folderPrefix}_${System.currentTimeMillis()}.$fallbackExt" }
-        val mime = detectedMime.ifBlank {
-            when (safeName.substringAfterLast('.', "").lowercase()) {
-                "mp4" -> "video/mp4"
-                "mkv" -> "video/x-matroska"
-                "webm" -> "video/webm"
-                "mov" -> "video/quicktime"
-                "png" -> "image/png"
-                "webp" -> "image/webp"
-                else -> if (target == R2UploadTarget.VIDEO) "video/mp4" else "image/jpeg"
+        val mime = if (target == R2UploadTarget.APK) {
+            "application/vnd.android.package-archive"
+        } else {
+            detectedMime.ifBlank {
+                when (safeName.substringAfterLast('.', "").lowercase()) {
+                    "mp4" -> "video/mp4"
+                    "mkv" -> "video/x-matroska"
+                    "webm" -> "video/webm"
+                    "mov" -> "video/quicktime"
+                    "png" -> "image/png"
+                    "webp" -> "image/webp"
+                    "apk" -> "application/vnd.android.package-archive"
+                    else -> if (target == R2UploadTarget.VIDEO) "video/mp4" else "image/jpeg"
+                }
             }
         }
         return UriFileMetadata(

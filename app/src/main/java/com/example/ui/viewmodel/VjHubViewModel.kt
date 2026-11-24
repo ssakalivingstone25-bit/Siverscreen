@@ -8,6 +8,8 @@ import com.example.data.repository.MovieRatingsRepository
 import com.example.data.repository.PublishedMovieRepository
 import com.example.model.MovieRatingStats
 import com.example.model.PublishedMovie
+import com.example.model.SeriesGrouping
+import com.example.model.SeriesSummary
 import com.example.model.UiState
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
@@ -31,7 +33,8 @@ data class VjHubUiModel(
     val groups: List<VjNarratorGroup>,
     val selectedVjName: String?,
     val ratingStatsByMovieId: Map<String, MovieRatingStats>,
-    val favoriteMovieIds: Set<String>
+    val favoriteMovieIds: Set<String>,
+    val seriesSummariesByMovieId: Map<String, SeriesSummary> = emptyMap()
 )
 
 class VjHubViewModel(
@@ -81,12 +84,17 @@ class VjHubViewModel(
     ) { liveMovies, rawRatings, favorites, requestedVj ->
         val ratingStats = MovieRatingsRepository.aggregateRatings(rawRatings, currentUserId)
         val favIds = favorites.map { it.movieId.ifBlank { it.id } }.toSet()
+        val summaryMap = HashMap<String, SeriesSummary>()
 
         val groups = liveMovies
             .filter { it.vjName.isNotBlank() }
             .groupBy { it.vjName.trim() }
             .entries
-            .map { (name, movies) -> VjNarratorGroup(vjName = name, movies = movies) }
+            .map { (name, movies) ->
+                val collapsed = SeriesGrouping.collapseForCatalog(movies)
+                summaryMap.putAll(collapsed.seriesSummariesByMovieId)
+                VjNarratorGroup(vjName = name, movies = collapsed.catalogItems)
+            }
             .sortedByDescending { it.movies.size }
 
         val activeName = groups.firstOrNull { it.vjName.equals(requestedVj, ignoreCase = true) }?.vjName
@@ -97,7 +105,8 @@ class VjHubViewModel(
                 groups = groups,
                 selectedVjName = activeName,
                 ratingStatsByMovieId = ratingStats,
-                favoriteMovieIds = favIds
+                favoriteMovieIds = favIds,
+                seriesSummariesByMovieId = summaryMap
             )
         )
     }.stateIn(

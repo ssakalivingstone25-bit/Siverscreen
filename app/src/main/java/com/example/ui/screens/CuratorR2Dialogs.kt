@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -58,6 +61,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.data.remote.R2BucketObject
 import com.example.data.remote.R2Config
 import com.example.data.remote.R2UploadState
+import com.example.data.remote.R2UploadTarget
 import com.example.data.remote.formatByteCount
 import com.example.ui.theme.EmeraldMatch
 import com.example.ui.viewmodel.R2StudioState
@@ -73,8 +77,12 @@ import compose.icons.fontawesomeicons.solid.EyeSlash
 import compose.icons.fontawesomeicons.solid.Film
 import compose.icons.fontawesomeicons.solid.Search
 import compose.icons.fontawesomeicons.solid.SyncAlt
+import compose.icons.fontawesomeicons.solid.ArrowCircleDown
+import compose.icons.fontawesomeicons.solid.BroadcastTower
 import compose.icons.fontawesomeicons.solid.Times
 import compose.icons.fontawesomeicons.solid.Trash
+import com.example.BuildConfig
+import com.example.model.AppUpdateInfo
 
 @Composable
 fun R2ConnectionCard(
@@ -864,3 +872,362 @@ fun R2BucketBrowserDialog(
         }
     }
 }
+
+@Composable
+fun AppUpdateManagerCard(
+    appUpdateInfo: AppUpdateInfo?,
+    onOpenPublishDialog: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = FontAwesomeIcons.Solid.ArrowCircleDown,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "Over-The-Air (OTA) Updates",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                ) {
+                    Text(
+                        text = "Active: v${appUpdateInfo?.latestVersionName ?: BuildConfig.VERSION_NAME}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            Text(
+                text = "When you build a new version or submit to Amazon Appstore, publish the update URL here. All existing viewers will immediately receive an in-app update prompt with 1-tap download without you resending APKs manually!",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Button(
+                onClick = onOpenPublishDialog,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ),
+                contentPadding = PaddingValues(horizontal = 12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("studio_broadcast_update_button")
+            ) {
+                Icon(
+                    imageVector = FontAwesomeIcons.Solid.BroadcastTower,
+                    contentDescription = null,
+                    modifier = Modifier.size(14.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Broadcast New App Version to Viewers")
+            }
+        }
+    }
+}
+
+@Composable
+fun PublishUpdateDialog(
+    initialInfo: AppUpdateInfo?,
+    isPublishing: Boolean,
+    r2State: R2StudioState,
+    onUploadApkToR2: (Uri, onUploaded: (String) -> Unit) -> Unit,
+    onCancelR2Upload: () -> Unit,
+    onOpenR2Config: () -> Unit,
+    onPublish: (latestVersionCode: Long, latestVersionName: String, updateUrl: String, changelog: String, isMandatory: Boolean) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var versionCodeText by remember(initialInfo) {
+        mutableStateOf(((initialInfo?.latestVersionCode ?: BuildConfig.VERSION_CODE.toLong()) + 1L).toString())
+    }
+    var versionName by remember(initialInfo) {
+        mutableStateOf(
+            if (initialInfo != null && initialInfo.latestVersionName.isNotBlank()) {
+                val parts = initialInfo.latestVersionName.split('.')
+                val last = parts.lastOrNull()?.toIntOrNull()
+                if (parts.size >= 2 && last != null) {
+                    (parts.dropLast(1) + (last + 1).toString()).joinToString(".")
+                } else {
+                    "1.1"
+                }
+            } else {
+                "1.1"
+            }
+        )
+    }
+    var updateUrl by remember(initialInfo) {
+        mutableStateOf(
+            initialInfo?.updateUrl?.takeIf { it.isNotBlank() }
+                ?: r2State.config?.takeIf { it.isComplete }?.buildPublicUrl("releases/SilverScreen-latest.apk").orEmpty()
+        )
+    }
+    var changelog by remember(initialInfo) {
+        mutableStateOf(initialInfo?.changelog.orEmpty())
+    }
+    var isMandatory by remember(initialInfo) {
+        mutableStateOf(initialInfo?.isMandatory ?: false)
+    }
+
+    val apkPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            onUploadApkToR2(uri) { publicUrl ->
+                updateUrl = publicUrl
+            }
+        }
+    }
+
+    val isApkUploadActive = when (val st = r2State.uploadState) {
+        is R2UploadState.Preparing -> st.target == R2UploadTarget.APK
+        is R2UploadState.Uploading -> st.target == R2UploadTarget.APK
+        else -> false
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
+            color = MaterialTheme.colorScheme.background
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .windowInsetsPadding(WindowInsets.statusBars)
+                        .background(MaterialTheme.colorScheme.surface)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.minimumInteractiveComponentSize()
+                        ) {
+                            Icon(
+                                imageVector = FontAwesomeIcons.Solid.Times,
+                                contentDescription = "Close",
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Broadcast App Update",
+                            style = MaterialTheme.typography.titleLarge
+                        )
+                    }
+
+                    Button(
+                        onClick = {
+                            val code = versionCodeText.toLongOrNull() ?: (BuildConfig.VERSION_CODE + 1L)
+                            onPublish(code, versionName, updateUrl, changelog, isMandatory)
+                        },
+                        enabled = !isPublishing && !isApkUploadActive && updateUrl.isNotBlank(),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("publish_update_save_button")
+                    ) {
+                        if (isPublishing) {
+                            CircularProgressIndicator(
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(16.dp),
+                                color = MaterialTheme.colorScheme.onPrimary
+                            )
+                        } else {
+                            Text("Broadcast Update")
+                        }
+                    }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .windowInsetsPadding(WindowInsets.navigationBars)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = "1-Tap Release APK Upload (No Copy-Paste Needed)",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Pick your new signed app-release.apk directly from your device to upload it to Cloudflare R2 (releases/SilverScreen-latest.apk) and auto-fill the download link below.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+
+                            if (r2State.isConnected) {
+                                Button(
+                                    onClick = {
+                                        apkPickerLauncher.launch(
+                                            arrayOf(
+                                                "application/vnd.android.package-archive",
+                                                "application/octet-stream",
+                                                "*/*"
+                                            )
+                                        )
+                                    },
+                                    enabled = !isApkUploadActive && !isPublishing,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("studio_upload_apk_r2_button")
+                                ) {
+                                    Icon(
+                                        imageVector = FontAwesomeIcons.Solid.CloudUploadAlt,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(if (isApkUploadActive) "Uploading APK to R2..." else "Pick & Upload Release APK (.apk)")
+                                }
+                            } else {
+                                OutlinedButton(
+                                    onClick = onOpenR2Config,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("studio_update_connect_r2_button")
+                                ) {
+                                    Icon(
+                                        imageVector = FontAwesomeIcons.Solid.CloudUploadAlt,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("Connect R2 Bucket for 1-Tap APK Upload", color = MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                        }
+                    }
+
+                    val showApkProgress = when (val st = r2State.uploadState) {
+                        is R2UploadState.Preparing -> st.target == R2UploadTarget.APK
+                        is R2UploadState.Uploading -> st.target == R2UploadTarget.APK
+                        is R2UploadState.Completed -> st.target == R2UploadTarget.APK
+                        is R2UploadState.Failed -> st.target == R2UploadTarget.APK
+                        R2UploadState.Idle -> false
+                    }
+                    if (showApkProgress) {
+                        R2UploadProgressCard(
+                            uploadState = r2State.uploadState,
+                            onCancel = onCancelR2Upload
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = versionName,
+                            onValueChange = { versionName = it },
+                            label = { Text("Version Name *") },
+                            placeholder = { Text("1.1") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = versionCodeText,
+                            onValueChange = { versionCodeText = it },
+                            label = { Text("Version Code *") },
+                            placeholder = { Text("2") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = updateUrl,
+                        onValueChange = { updateUrl = it },
+                        label = { Text("APK Download URL or Amazon Appstore Link *") },
+                        placeholder = { Text("https://pub-xxxx.r2.dev/releases/SilverScreen-latest.apk") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    OutlinedTextField(
+                        value = changelog,
+                        onValueChange = { changelog = it },
+                        label = { Text("What's New in this update") },
+                        placeholder = { Text("Added TV Series episodes, improved video buffering, and new search filters!") },
+                        minLines = 3,
+                        maxLines = 5,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Force Mandatory Update", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "If enabled, viewers must update to continue using the app.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        androidx.compose.material3.Switch(
+                            checked = isMandatory,
+                            onCheckedChange = { isMandatory = it }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
