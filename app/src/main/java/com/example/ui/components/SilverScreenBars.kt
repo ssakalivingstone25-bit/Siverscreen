@@ -73,10 +73,12 @@ import compose.icons.fontawesomeicons.Regular
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.regular.Compass
 import compose.icons.fontawesomeicons.regular.Heart
+import compose.icons.fontawesomeicons.regular.Newspaper
 import compose.icons.fontawesomeicons.solid.Compass
 import compose.icons.fontawesomeicons.solid.Heart
 import compose.icons.fontawesomeicons.solid.Microphone
 import compose.icons.fontawesomeicons.solid.MicrophoneAlt
+import compose.icons.fontawesomeicons.solid.Newspaper
 import compose.icons.fontawesomeicons.solid.Search
 import compose.icons.fontawesomeicons.solid.SignInAlt
 import compose.icons.fontawesomeicons.solid.SignOutAlt
@@ -102,6 +104,13 @@ enum class TopDestination(
         selectedIcon = FontAwesomeIcons.Solid.Search,
         unselectedIcon = FontAwesomeIcons.Solid.Search,
         testTag = "nav_search"
+    ),
+    NEWS(
+        route = "news",
+        labelRes = R.string.nav_news,
+        selectedIcon = FontAwesomeIcons.Solid.Newspaper,
+        unselectedIcon = FontAwesomeIcons.Regular.Newspaper,
+        testTag = "nav_news"
     ),
     VJS(
         route = "vjs",
@@ -384,7 +393,9 @@ fun SilverScreenBottomBar(
                         Text(
                             text = stringResource(dest.labelRes),
                             style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
                         )
                     },
                     colors = NavigationBarItemDefaults.colors(

@@ -83,6 +83,7 @@ import compose.icons.fontawesomeicons.solid.Download
 import compose.icons.fontawesomeicons.solid.Film
 import compose.icons.fontawesomeicons.solid.Heart
 import compose.icons.fontawesomeicons.solid.MicrophoneAlt
+import compose.icons.fontawesomeicons.solid.Newspaper
 import compose.icons.fontawesomeicons.solid.Play
 import compose.icons.fontawesomeicons.solid.Plus
 import compose.icons.fontawesomeicons.solid.Star
@@ -103,6 +104,7 @@ fun DiscoverScreen(
     onOpenCuratorStudio: () -> Unit,
     onSelectQuickGenre: (Int?) -> Unit,
     onOpenVjNarrator: (String) -> Unit,
+    onOpenNews: () -> Unit = {},
     onRetry: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -404,6 +406,14 @@ fun DiscoverScreen(
                     }
                 }
 
+                // Daily Newsroom Shortcut
+                item(key = "discover_news_shortcut") {
+                    DailyNewsPromoCard(
+                        onOpenNews = onOpenNews,
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+                }
+
                 // AdMob Banner footer
                 item(key = "admob_footer") {
                     Box(
@@ -611,6 +621,68 @@ private fun EmptyCatalogCard(
                         Text("Upload First Movie")
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DailyNewsPromoCard(
+    onOpenNews: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.45f)),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("discover_daily_news_card")
+            .clickable { onOpenNews() }
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = EmeraldMatch.copy(alpha = 0.16f),
+                modifier = Modifier.size(44.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = FontAwesomeIcons.Solid.Newspaper,
+                        contentDescription = null,
+                        tint = EmeraldMatch,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Daily Newsroom • Uganda & World",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "Live headlines updated automatically every day",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Button(
+                onClick = onOpenNews,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ),
+                contentPadding = PaddingValues(horizontal = 14.dp),
+                modifier = Modifier.height(48.dp)
+            ) {
+                Text("Read")
             }
         }
     }

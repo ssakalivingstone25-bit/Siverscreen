@@ -54,6 +54,7 @@ import com.example.data.download.MovieDownloadState
 import com.example.data.repository.AppUpdateRepository
 import com.example.data.repository.FavoritesRepository
 import com.example.data.repository.MovieRatingsRepository
+import com.example.data.repository.NewsRepository
 import com.example.data.repository.PublishedMovieRepository
 import com.example.model.AppUpdateInfo
 import com.example.model.PublishedMovie
@@ -70,6 +71,7 @@ import com.example.ui.screens.DiscoverScreen
 import com.example.ui.screens.FavoritesScreen
 import com.example.ui.screens.MovieDetailScreen
 import com.example.ui.screens.MoviePlayerScreen
+import com.example.ui.screens.NewsScreen
 import com.example.ui.screens.SearchFilterScreen
 import com.example.ui.screens.VjHubScreen
 import com.example.ui.theme.SilverScreenTheme
@@ -77,6 +79,7 @@ import com.example.ui.viewmodel.CuratorStudioViewModel
 import com.example.ui.viewmodel.DiscoverViewModel
 import com.example.ui.viewmodel.FavoritesViewModel
 import com.example.ui.viewmodel.MovieDetailViewModel
+import com.example.ui.viewmodel.NewsViewModel
 import com.example.ui.viewmodel.SearchFilterViewModel
 import com.example.ui.viewmodel.VjHubViewModel
 import com.google.firebase.Firebase
@@ -160,6 +163,7 @@ fun SilverScreenRoot(auth: FirebaseAuth = Firebase.auth) {
     val movieRatingsRepository = remember(firestore) { MovieRatingsRepository(firestore) }
     val favoritesRepository = remember(firestore) { FavoritesRepository(firestore) }
     val appUpdateRepository = remember(firestore) { AppUpdateRepository(firestore) }
+    val newsRepository = remember { NewsRepository() }
     val appUpdateInfo by appUpdateRepository.observeUpdateInfo().collectAsStateWithLifecycle(initialValue = null)
     var dismissedUpdateVersion by remember { mutableStateOf<Long?>(null) }
 
@@ -268,6 +272,7 @@ fun SilverScreenRoot(auth: FirebaseAuth = Firebase.auth) {
             movieRatingsRepository = movieRatingsRepository,
             favoritesRepository = favoritesRepository,
             appUpdateRepository = appUpdateRepository,
+            newsRepository = newsRepository,
             availableAppUpdate = availableAppUpdate,
             downloads = downloads,
             pendingBannerMessage = pendingBannerMessage,
@@ -332,6 +337,7 @@ private fun SilverScreenAppShell(
     movieRatingsRepository: MovieRatingsRepository,
     favoritesRepository: FavoritesRepository,
     appUpdateRepository: AppUpdateRepository,
+    newsRepository: NewsRepository,
     availableAppUpdate: AppUpdateInfo?,
     downloads: Map<String, MovieDownloadState>,
     pendingBannerMessage: String?,
@@ -407,6 +413,15 @@ private fun SilverScreenAppShell(
         }
     )
 
+    val newsViewModel: NewsViewModel = viewModel(
+        key = "news_feed",
+        factory = viewModelFactory {
+            initializer {
+                NewsViewModel(newsRepository = newsRepository)
+            }
+        }
+    )
+
     LaunchedEffect(pendingBannerMessage) {
         if (!pendingBannerMessage.isNullOrBlank()) {
             val msg = pendingBannerMessage
@@ -426,6 +441,9 @@ private fun SilverScreenAppShell(
     }
     LaunchedEffect(favoritesViewModel) {
         favoritesViewModel.events.collect { msg -> snackbarHostState.showSnackbar(msg) }
+    }
+    LaunchedEffect(newsViewModel) {
+        newsViewModel.events.collect { msg -> snackbarHostState.showSnackbar(msg) }
     }
 
     val discoverUiState by discoverViewModel.uiState.collectAsStateWithLifecycle()
@@ -627,6 +645,9 @@ private fun SilverScreenAppShell(
                                     vjHubViewModel.selectVj(vjName)
                                     navigateToTopDestination(TopDestination.VJS)
                                 },
+                                onOpenNews = {
+                                    navigateToTopDestination(TopDestination.NEWS)
+                                },
                                 onRetry = {}
                             )
                         }
@@ -650,6 +671,28 @@ private fun SilverScreenAppShell(
                                     }
                                 },
                                 onRetry = {}
+                            )
+                        }
+
+                        composable(TopDestination.NEWS.route) {
+                            val newsUiState by newsViewModel.uiState.collectAsStateWithLifecycle()
+                            NewsScreen(
+                                uiState = newsUiState,
+                                onSelectCategory = newsViewModel::selectCategory,
+                                onSearchQueryChange = newsViewModel::onSearchQueryChange,
+                                onRefresh = { newsViewModel.refresh(force = true) },
+                                onOpenArticle = { article ->
+                                    runCatching {
+                                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(article.link)).apply {
+                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        }
+                                        context.startActivity(intent)
+                                    }.onFailure {
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar("Unable to open article link in browser.")
+                                        }
+                                    }
+                                }
                             )
                         }
 
