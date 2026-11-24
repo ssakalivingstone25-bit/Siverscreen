@@ -227,6 +227,12 @@ data class PublishedMovie(
     @get:PropertyName("isPublished")
     @PropertyName("isPublished")
     val isPublished: Boolean = true,
+    @get:PropertyName("isSeries")
+    @PropertyName("isSeries")
+    val isSeries: Boolean = false,
+    val seasonNumber: Int = 1,
+    val episodeNumber: Int = 1,
+    val episodeTitle: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
@@ -235,6 +241,14 @@ data class PublishedMovie(
             tmdbId.toInt()
         } else {
             (id.hashCode() and 0x3FFFFFFF).coerceAtLeast(10_000_000)
+        }
+
+    val formattedSeasonEpisode: String
+        get() = if (isSeries) {
+            val base = "S${seasonNumber} E${episodeNumber}"
+            if (episodeTitle.isNotBlank()) "$base: $episodeTitle" else base
+        } else {
+            ""
         }
 
     val formattedRuntime: String
@@ -310,7 +324,11 @@ data class PublishedMovie(
             vjName: String,
             vjNote: String,
             tmdbId: Int,
-            isPublished: Boolean
+            isPublished: Boolean,
+            isSeries: Boolean,
+            seasonNumber: Int,
+            episodeNumber: Int,
+            episodeTitle: String
         ): Map<String, Any> = mapOf(
             "publisherId" to publisherId,
             "title" to title.trim().take(200).ifBlank { "Untitled Film" },
@@ -326,6 +344,10 @@ data class PublishedMovie(
             "vjNote" to vjNote.trim().take(600),
             "tmdbId" to tmdbId.coerceAtLeast(0).toLong(),
             "isPublished" to isPublished,
+            "isSeries" to isSeries,
+            "seasonNumber" to seasonNumber.coerceIn(1, 1000).toLong(),
+            "episodeNumber" to episodeNumber.coerceIn(1, 5000).toLong(),
+            "episodeTitle" to episodeTitle.trim().take(200),
             "createdAt" to FieldValue.serverTimestamp(),
             "updatedAt" to FieldValue.serverTimestamp()
         )
@@ -343,7 +365,11 @@ data class PublishedMovie(
             vjName: String,
             vjNote: String,
             tmdbId: Int,
-            isPublished: Boolean
+            isPublished: Boolean,
+            isSeries: Boolean,
+            seasonNumber: Int,
+            episodeNumber: Int,
+            episodeTitle: String
         ): Map<String, Any> = mapOf(
             "title" to title.trim().take(200).ifBlank { "Untitled Film" },
             "overview" to overview.trim().take(2000),
@@ -358,6 +384,10 @@ data class PublishedMovie(
             "vjNote" to vjNote.trim().take(600),
             "tmdbId" to tmdbId.coerceAtLeast(0).toLong(),
             "isPublished" to isPublished,
+            "isSeries" to isSeries,
+            "seasonNumber" to seasonNumber.coerceIn(1, 1000).toLong(),
+            "episodeNumber" to episodeNumber.coerceIn(1, 5000).toLong(),
+            "episodeTitle" to episodeTitle.trim().take(200),
             "updatedAt" to FieldValue.serverTimestamp()
         )
     }

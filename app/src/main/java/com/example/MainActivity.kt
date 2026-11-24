@@ -1,5 +1,6 @@
 package com.example
 
+import android.app.Activity
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -54,6 +55,7 @@ import com.example.data.repository.MovieRatingsRepository
 import com.example.data.repository.PublishedMovieRepository
 import com.example.model.PublishedMovie
 import com.example.model.UiState
+import com.example.ui.components.AdMobInterstitialManager
 import com.example.ui.components.SignInPromptSheet
 import com.example.ui.components.SilverScreenBottomBar
 import com.example.ui.components.SilverScreenNavRail
@@ -100,7 +102,9 @@ private object DetailRoutes {
         "movie_detail/${movie.stableNumericId}?publishedId=${Uri.encode(movie.id)}"
 
     fun moviePlayer(movie: PublishedMovie): String {
+        val seriesInfo = movie.formattedSeasonEpisode.takeIf { it.isNotBlank() }
         val subtitle = listOfNotNull(
+            seriesInfo,
             movie.vjName.takeIf { it.isNotBlank() }?.let { "Narrated by $it" },
             movie.releaseYear.takeIf { it.isNotBlank() }
         ).joinToString(" • ")
@@ -120,7 +124,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         lifecycleScope.launch(Dispatchers.IO) {
-            runCatching { com.google.android.gms.ads.MobileAds.initialize(applicationContext) {} }
+            runCatching {
+                val reqConfig = com.google.android.gms.ads.RequestConfiguration.Builder()
+                    .setTestDeviceIds(listOf(com.google.android.gms.ads.AdRequest.DEVICE_ID_EMULATOR))
+                    .build()
+                com.google.android.gms.ads.MobileAds.setRequestConfiguration(reqConfig)
+                com.google.android.gms.ads.MobileAds.initialize(applicationContext) {}
+            }
         }
         enableEdgeToEdge()
         setContent {
@@ -162,6 +172,7 @@ fun SilverScreenRoot(auth: FirebaseAuth = Firebase.auth) {
     }
 
     LaunchedEffect(Unit) {
+        AdMobInterstitialManager.loadAd(context)
         if (auth.currentUser == null) {
             attemptAutoSignIn(
                 context = context,
@@ -172,6 +183,7 @@ fun SilverScreenRoot(auth: FirebaseAuth = Firebase.auth) {
             )
         }
     }
+
 
     // Poll Android DownloadManager while any movie download is active
     LaunchedEffect(downloads) {
@@ -307,7 +319,8 @@ private fun SilverScreenAppShell(
     onStartDownload: (PublishedMovie) -> String,
     onRemoveDownload: (String) -> Unit
 ) {
-    val appContext = LocalContext.current.applicationContext
+    val context = LocalContext.current
+    val appContext = context.applicationContext
     val isSignedIn = user != null
     val uid = user?.uid.orEmpty()
     val userEmail = user?.email
@@ -466,6 +479,17 @@ private fun SilverScreenAppShell(
         )
     }
 
+    val handleWatchMovie: (PublishedMovie) -> Unit = { movie ->
+        val activity = context as? Activity
+        if (activity != null) {
+            AdMobInterstitialManager.showAd(activity) {
+                navController.navigate(DetailRoutes.moviePlayer(movie))
+            }
+        } else {
+            navController.navigate(DetailRoutes.moviePlayer(movie))
+        }
+    }
+
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useNavRail = maxWidth >= 600.dp
 
@@ -541,9 +565,7 @@ private fun SilverScreenAppShell(
                                 onOpenMovieDetail = { movie ->
                                     navController.navigate(DetailRoutes.movieDetail(movie))
                                 },
-                                onWatchMovie = { movie ->
-                                    navController.navigate(DetailRoutes.moviePlayer(movie))
-                                },
+                                onWatchMovie = handleWatchMovie,
                                 onDownloadMovie = promptDownloadSignIn,
                                 onPlayDownloadedMovie = { dl ->
                                     navController.navigate(DetailRoutes.offlineMoviePlayer(dl))
@@ -600,9 +622,7 @@ private fun SilverScreenAppShell(
                                 onOpenMovieDetail = { movie ->
                                     navController.navigate(DetailRoutes.movieDetail(movie))
                                 },
-                                onWatchMovie = { movie ->
-                                    navController.navigate(DetailRoutes.moviePlayer(movie))
-                                },
+                                onWatchMovie = handleWatchMovie,
                                 onDownloadMovie = promptDownloadSignIn,
                                 onPlayDownloadedMovie = { dl ->
                                     navController.navigate(DetailRoutes.offlineMoviePlayer(dl))
@@ -626,9 +646,7 @@ private fun SilverScreenAppShell(
                                 onOpenMovieDetail = { movie ->
                                     navController.navigate(DetailRoutes.movieDetail(movie))
                                 },
-                                onWatchMovie = { movie ->
-                                    navController.navigate(DetailRoutes.moviePlayer(movie))
-                                },
+                                onWatchMovie = handleWatchMovie,
                                 onDownloadMovie = promptDownloadSignIn,
                                 onPlayDownloadedMovie = { dl ->
                                     navController.navigate(DetailRoutes.offlineMoviePlayer(dl))
@@ -674,9 +692,7 @@ private fun SilverScreenAppShell(
                                 uiState = detailUiState,
                                 downloads = downloads,
                                 onBack = { navController.popBackStack() },
-                                onWatchMovie = { movie ->
-                                    navController.navigate(DetailRoutes.moviePlayer(movie))
-                                },
+                                onWatchMovie = handleWatchMovie,
                                 onDownloadMovie = promptDownloadSignIn,
                                 onPlayDownloadedMovie = { dl ->
                                     navController.navigate(DetailRoutes.offlineMoviePlayer(dl))

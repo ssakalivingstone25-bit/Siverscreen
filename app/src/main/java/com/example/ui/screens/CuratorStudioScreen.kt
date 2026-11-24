@@ -133,6 +133,10 @@ fun CuratorStudioScreen(
         vjName: String,
         vjNote: String,
         isPublished: Boolean,
+        isSeries: Boolean,
+        seasonNumber: Int,
+        episodeNumber: Int,
+        episodeTitle: String,
         onSaved: () -> Unit
     ) -> Unit,
     onTogglePublished: (PublishedMovie) -> Unit,
@@ -399,7 +403,7 @@ fun CuratorStudioScreen(
                 onCancelR2Upload()
                 showEditor = false
             },
-            onSave = { title, overview, streamUrl, posterUrl, backdropUrl, year, runtimeMinutes, runtimeSeconds, genres, vjName, vjNote, isPublished ->
+            onSave = { title, overview, streamUrl, posterUrl, backdropUrl, year, runtimeMinutes, runtimeSeconds, genres, vjName, vjNote, isPublished, isSeries, seasonNumber, episodeNumber, episodeTitle ->
                 onSaveMovie(
                     editingMovie?.id,
                     title,
@@ -413,7 +417,11 @@ fun CuratorStudioScreen(
                     genres,
                     vjName,
                     vjNote,
-                    isPublished
+                    isPublished,
+                    isSeries,
+                    seasonNumber,
+                    episodeNumber,
+                    episodeTitle
                 ) {
                     showEditor = false
                 }
@@ -551,6 +559,20 @@ private fun StudioMovieItemCard(
                         )
                     }
 
+                    if (movie.isSeries) {
+                        Surface(
+                            shape = RoundedCornerShape(4.dp),
+                            color = MaterialTheme.colorScheme.tertiaryContainer
+                        ) {
+                            Text(
+                                text = movie.formattedSeasonEpisode,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+
                     Text(
                         text = movie.title,
                         style = MaterialTheme.typography.titleSmall,
@@ -672,7 +694,11 @@ private fun MovieEditorDialog(
         genres: List<Int>,
         vjName: String,
         vjNote: String,
-        isPublished: Boolean
+        isPublished: Boolean,
+        isSeries: Boolean,
+        seasonNumber: Int,
+        episodeNumber: Int,
+        episodeTitle: String
     ) -> Unit
 ) {
     var title by remember(initial, prefilledTitle) {
@@ -695,6 +721,10 @@ private fun MovieEditorDialog(
     var vjNote by remember(initial) { mutableStateOf(initial?.vjNote.orEmpty()) }
     var genreIds by remember(initial) { mutableStateOf(initial?.genreIds?.map { it.toInt() }.orEmpty()) }
     var isPublished by remember(initial) { mutableStateOf(initial?.isPublished ?: true) }
+    var isSeries by remember(initial) { mutableStateOf(initial?.isSeries ?: false) }
+    var seasonNumberText by remember(initial) { mutableStateOf(initial?.seasonNumber?.toString() ?: "1") }
+    var episodeNumberText by remember(initial) { mutableStateOf(initial?.episodeNumber?.toString() ?: "1") }
+    var episodeTitle by remember(initial) { mutableStateOf(initial?.episodeTitle.orEmpty()) }
     var showBucketPickerInEditor by remember { mutableStateOf(false) }
 
     var validationError by remember { mutableStateOf<String?>(null) }
@@ -799,6 +829,8 @@ private fun MovieEditorDialog(
                             validationError = null
                             val mins = runtimeText.toIntOrNull() ?: 0
                             val finalSecs = if (extractedRuntimeSeconds > 0L) extractedRuntimeSeconds else (mins * 60L)
+                            val seasonNum = seasonNumberText.toIntOrNull() ?: 1
+                            val episodeNum = episodeNumberText.toIntOrNull() ?: 1
                             onSave(
                                 cleanTitle,
                                 overview,
@@ -811,7 +843,11 @@ private fun MovieEditorDialog(
                                 genreIds,
                                 vjName,
                                 vjNote,
-                                isPublished
+                                isPublished,
+                                isSeries,
+                                seasonNum,
+                                episodeNum,
+                                episodeTitle
                             )
                         },
                         enabled = !uiState.isSaving && uiState.publishingState !is PublishingState.Publishing && !isUploading,
@@ -893,6 +929,69 @@ private fun MovieEditorDialog(
                             .fillMaxWidth()
                             .testTag("studio_title_input")
                     )
+
+                    Surface(
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Is this a Series Episode?",
+                                        style = MaterialTheme.typography.titleSmall
+                                    )
+                                    Text(
+                                        text = "Enable to organize under Seasons (S) and Episodes (E).",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                androidx.compose.material3.Switch(
+                                    checked = isSeries,
+                                    onCheckedChange = { isSeries = it }
+                                )
+                            }
+
+                            if (isSeries) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    OutlinedTextField(
+                                        value = seasonNumberText,
+                                        onValueChange = { seasonNumberText = it },
+                                        label = { Text("Season (S)") },
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    OutlinedTextField(
+                                        value = episodeNumberText,
+                                        onValueChange = { episodeNumberText = it },
+                                        label = { Text("Episode (E)") },
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                OutlinedTextField(
+                                    value = episodeTitle,
+                                    onValueChange = { episodeTitle = it },
+                                    label = { Text("Episode Title (Optional)") },
+                                    placeholder = { Text("e.g., The Awakening") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+                    }
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),

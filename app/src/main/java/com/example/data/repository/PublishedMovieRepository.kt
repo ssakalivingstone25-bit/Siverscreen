@@ -150,7 +150,11 @@ class PublishedMovieRepository(
         vjName: String,
         vjNote: String,
         tmdbId: Int,
-        isPublished: Boolean
+        isPublished: Boolean,
+        isSeries: Boolean,
+        seasonNumber: Int,
+        episodeNumber: Int,
+        episodeTitle: String
     ): Result<String> {
         val rawStream = streamUrl.trim()
         val cleanStream = when {
@@ -180,7 +184,11 @@ class PublishedMovieRepository(
                     vjName = vjName,
                     vjNote = vjNote,
                     tmdbId = tmdbId,
-                    isPublished = isPublished
+                    isPublished = isPublished,
+                    isSeries = isSeries,
+                    seasonNumber = seasonNumber,
+                    episodeNumber = episodeNumber,
+                    episodeTitle = episodeTitle
                 )
                 collection.document(docId).set(payload).await()
             } else {
@@ -197,7 +205,11 @@ class PublishedMovieRepository(
                     vjName = vjName,
                     vjNote = vjNote,
                     tmdbId = tmdbId,
-                    isPublished = isPublished
+                    isPublished = isPublished,
+                    isSeries = isSeries,
+                    seasonNumber = seasonNumber,
+                    episodeNumber = episodeNumber,
+                    episodeTitle = episodeTitle
                 )
                 collection.document(docId).update(payload).await()
             }

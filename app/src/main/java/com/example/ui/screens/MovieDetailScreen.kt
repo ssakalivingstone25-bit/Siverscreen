@@ -275,6 +275,23 @@ fun MovieDetailScreen(
                                     Spacer(modifier = Modifier.height(6.dp))
                                 }
 
+                                if (movie.isSeries) {
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.5f))
+                                    ) {
+                                        Text(
+                                            text = movie.formattedSeasonEpisode,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                }
+
                                 Text(
                                     text = movie.title,
                                     style = MaterialTheme.typography.headlineMedium,

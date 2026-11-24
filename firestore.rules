@@ -118,6 +118,10 @@ service cloud.firestore {
              data.releaseYear is string && data.releaseYear.size() <= 10 &&
              data.runtimeMinutes is int && data.runtimeMinutes >= 0 && data.runtimeMinutes <= 600 &&
              (!('runtimeSeconds' in data) || (data.runtimeSeconds is int && data.runtimeSeconds >= 0 && data.runtimeSeconds <= 86400)) &&
+             (!('isSeries' in data) || data.isSeries is bool) &&
+             (!('seasonNumber' in data) || (data.seasonNumber is int && data.seasonNumber >= 1 && data.seasonNumber <= 1000)) &&
+             (!('episodeNumber' in data) || (data.episodeNumber is int && data.episodeNumber >= 1 && data.episodeNumber <= 5000)) &&
+             (!('episodeTitle' in data) || (data.episodeTitle is string && data.episodeTitle.size() <= 200)) &&
              data.genreIds is list && data.genreIds.size() <= 10 &&
              (data.genreIds.size() == 0 || data.genreIds[0] is int) &&
              data.vjName is string && data.vjName.size() <= 80 &&
@@ -151,7 +155,8 @@ service cloud.firestore {
                        ]) &&
                        incoming().keys().hasOnly([
                          'publisherId', 'title', 'overview', 'streamUrl', 'posterUrl',
-                         'backdropUrl', 'releaseYear', 'runtimeMinutes', 'runtimeSeconds', 'genreIds',
+                         'backdropUrl', 'releaseYear', 'runtimeMinutes', 'runtimeSeconds',
+                         'isSeries', 'seasonNumber', 'episodeNumber', 'episodeTitle', 'genreIds',
                          'vjName', 'vjNote', 'tmdbId', 'isPublished', 'createdAt', 'updatedAt'
                        ]) &&
                        isValidPublishedMovie(incoming());
@@ -163,7 +168,8 @@ service cloud.firestore {
                        incoming().createdAt == existing().createdAt &&
                        incoming().diff(existing()).affectedKeys().hasOnly([
                          'title', 'overview', 'streamUrl', 'posterUrl', 'backdropUrl',
-                         'releaseYear', 'runtimeMinutes', 'runtimeSeconds', 'genreIds', 'vjName',
+                         'releaseYear', 'runtimeMinutes', 'runtimeSeconds',
+                         'isSeries', 'seasonNumber', 'episodeNumber', 'episodeTitle', 'genreIds', 'vjName',
                          'vjNote', 'tmdbId', 'isPublished', 'updatedAt'
                        ]);
 

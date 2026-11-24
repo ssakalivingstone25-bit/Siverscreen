@@ -420,6 +420,10 @@ class CuratorStudioViewModel(
         vjName: String,
         vjNote: String,
         isPublished: Boolean,
+        isSeries: Boolean,
+        seasonNumber: Int,
+        episodeNumber: Int,
+        episodeTitle: String,
         onSaved: () -> Unit
     ) {
         val cleanTitle = title.trim()
@@ -484,7 +488,11 @@ class CuratorStudioViewModel(
                 vjName = vjName,
                 vjNote = vjNote,
                 tmdbId = 0,
-                isPublished = isPublished
+                isPublished = isPublished,
+                isSeries = isSeries,
+                seasonNumber = seasonNumber,
+                episodeNumber = episodeNumber,
+                episodeTitle = episodeTitle
             )
 
             isSaving.value = false
