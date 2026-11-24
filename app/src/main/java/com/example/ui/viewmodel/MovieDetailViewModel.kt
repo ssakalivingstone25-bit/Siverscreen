@@ -17,6 +17,7 @@ import com.example.model.UiState
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -36,7 +37,8 @@ data class MovieDetailUiModel(
     val favoriteMovieIds: Set<String>,
     val seasonGroups: List<SeriesSeasonGroup> = emptyList(),
     val seriesSummary: SeriesSummary? = null,
-    val relatedSeriesSummariesByMovieId: Map<String, SeriesSummary> = emptyMap()
+    val relatedSeriesSummariesByMovieId: Map<String, SeriesSummary> = emptyMap(),
+    val isSubmittingRating: Boolean = false
 )
 
 class MovieDetailViewModel(
@@ -50,6 +52,9 @@ class MovieDetailViewModel(
 
     private val _events = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val events: SharedFlow<String> = _events.asSharedFlow()
+
+    private val _isSubmittingRating = MutableStateFlow(false)
+    private val _optimisticUserRating = MutableStateFlow<Int?>(null)
 
     private val liveMoviesFlow = publishedMovieRepository.observeLiveMovies()
         .catch { error ->
@@ -88,12 +93,17 @@ class MovieDetailViewModel(
             emit(emptyList())
         }
 
+    private val ratingActionFlow = combine(_isSubmittingRating, _optimisticUserRating) { busy, opt ->
+        busy to opt
+    }
+
     val uiState: StateFlow<UiState<MovieDetailUiModel>> = combine(
         singleMovieFlow,
         liveMoviesFlow,
         ratingsFlow,
-        favoritesFlow
-    ) { directDoc, allLive, rawRatings, favorites ->
+        favoritesFlow,
+        ratingActionFlow
+    ) { directDoc, allLive, rawRatings, favorites, (isSubmittingRating, optimisticRating) ->
         val movie = directDoc
             ?: allLive.firstOrNull { it.id == publishedDocId }
             ?: allLive.firstOrNull { fallbackNumericId > 0 && it.stableNumericId == fallbackNumericId }
@@ -102,7 +112,8 @@ class MovieDetailViewModel(
             UiState.Error("This movie is not currently available.")
         } else {
             val allStats = MovieRatingsRepository.aggregateRatings(rawRatings, currentUserId)
-            val stats = allStats[movie.id] ?: MovieRatingStats()
+            val baseStats = allStats[movie.id] ?: MovieRatingStats()
+            val stats = applyOptimisticRating(baseStats, optimisticRating)
             val favIds = favorites.map { it.movieId.ifBlank { it.id } }.toSet()
             val movieGenres = GenreCatalog.itemsFor(movie.genreIds)
             val genreSet = movie.genreIds.toSet()
@@ -145,7 +156,8 @@ class MovieDetailViewModel(
                     favoriteMovieIds = favIds,
                     seasonGroups = seasonGroups,
                     seriesSummary = seriesSummary,
-                    relatedSeriesSummariesByMovieId = collapsedRelated.seriesSummariesByMovieId
+                    relatedSeriesSummariesByMovieId = collapsedRelated.seriesSummariesByMovieId,
+                    isSubmittingRating = isSubmittingRating
                 )
             )
         }
@@ -171,14 +183,85 @@ class MovieDetailViewModel(
     }
 
     fun submitRating(movieId: String, title: String, stars: Int) {
+        if (_isSubmittingRating.value) return
+        val clamped = stars.coerceIn(1, 5)
         viewModelScope.launch {
-            movieRatingsRepository.submitRating(movieId, stars)
-                .onSuccess {
-                    _events.tryEmit("Rated \"$title\" $stars ★")
-                }
-                .onFailure { err ->
-                    _events.tryEmit(err.localizedMessage ?: "Failed to submit rating")
-                }
+            _isSubmittingRating.value = true
+            _optimisticUserRating.value = clamped
+            try {
+                movieRatingsRepository.submitRating(movieId, clamped)
+                    .onSuccess {
+                        _events.tryEmit("Rated \"$title\" $clamped ★")
+                    }
+                    .onFailure { err ->
+                        _events.tryEmit(friendlyRatingError(err))
+                    }
+            } finally {
+                _optimisticUserRating.value = null
+                _isSubmittingRating.value = false
+            }
+        }
+    }
+
+    fun removeRating(movieId: String, title: String) {
+        if (_isSubmittingRating.value) return
+        viewModelScope.launch {
+            _isSubmittingRating.value = true
+            _optimisticUserRating.value = 0
+            try {
+                movieRatingsRepository.removeRating(movieId)
+                    .onSuccess {
+                        _events.tryEmit("Removed your rating for \"$title\"")
+                    }
+                    .onFailure { err ->
+                        _events.tryEmit(friendlyRatingError(err))
+                    }
+            } finally {
+                _optimisticUserRating.value = null
+                _isSubmittingRating.value = false
+            }
+        }
+    }
+
+    private fun applyOptimisticRating(
+        base: MovieRatingStats,
+        optimistic: Int?
+    ): MovieRatingStats {
+        if (optimistic == null) return base
+        val prev = base.userRating
+        if (optimistic == 0) {
+            if (prev == null) return base.copy(userRating = null)
+            return if (base.ratingCount <= 1) {
+                MovieRatingStats(averageRating = 0.0, ratingCount = 0, userRating = null)
+            } else {
+                val nextCount = base.ratingCount - 1
+                val nextAvg = ((base.averageRating * base.ratingCount) - prev) / nextCount
+                MovieRatingStats(averageRating = nextAvg, ratingCount = nextCount, userRating = null)
+            }
+        }
+        val target = optimistic.coerceIn(1, 5)
+        if (prev == target) return base
+        return if (prev == null) {
+            val nextCount = base.ratingCount + 1
+            val nextAvg = ((base.averageRating * base.ratingCount) + target) / nextCount
+            MovieRatingStats(averageRating = nextAvg, ratingCount = nextCount, userRating = target)
+        } else {
+            val count = base.ratingCount.coerceAtLeast(1)
+            val nextAvg = ((base.averageRating * count) - prev + target) / count
+            MovieRatingStats(averageRating = nextAvg, ratingCount = count, userRating = target)
+        }
+    }
+
+    private fun friendlyRatingError(err: Throwable): String {
+        val firestoreErr = generateSequence(err) { it.cause }
+            .filterIsInstance<FirebaseFirestoreException>()
+            .firstOrNull()
+        return when (firestoreErr?.code) {
+            FirebaseFirestoreException.Code.PERMISSION_DENIED ->
+                "Please sign in with your verified Google account to rate movies."
+            FirebaseFirestoreException.Code.UNAVAILABLE ->
+                "Unable to reach SilverScreen servers. Check your internet connection and try again."
+            else -> err.localizedMessage ?: "Failed to save rating. Please try again."
         }
     }
 

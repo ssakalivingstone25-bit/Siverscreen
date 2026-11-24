@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -39,14 +41,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
 import com.example.R
 import com.example.data.download.DownloadPhase
@@ -62,6 +68,8 @@ import com.example.ui.components.PosterFallback
 import com.example.ui.components.PublishedMoviePosterCard
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.ShimmerBox
+import com.example.ui.theme.AmberPrimary
+import com.example.ui.theme.CinemaBrandFontFamily
 import com.example.ui.theme.EmeraldMatch
 import com.example.ui.viewmodel.DiscoverUiModel
 import compose.icons.FontAwesomeIcons
@@ -513,62 +521,95 @@ private fun EmptyCatalogCard(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(28.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier.size(64.dp)
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(148.dp)
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = FontAwesomeIcons.Solid.Film,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(28.dp)
-                    )
+                Image(
+                    painter = painterResource(id = R.drawable.img_auth_cinema_banner),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+                                    MaterialTheme.colorScheme.surfaceVariant
+                                )
+                            )
+                        )
+                )
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
+                    modifier = Modifier
+                        .size(62.dp)
+                        .align(Alignment.BottomCenter)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = FontAwesomeIcons.Solid.Film,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
                 }
             }
-            Text(
-                text = "No Movies Published Yet",
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = if (isCuratorAdmin) {
-                    "Your SilverScreen catalog is live. Open Curator Studio to upload your first movie stream for viewers."
-                } else {
-                    "New movies uploaded to SilverScreen will appear here in real time. Check back soon!"
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            if (isCuratorAdmin) {
-                Spacer(modifier = Modifier.height(4.dp))
-                Button(
-                    onClick = onOpenCuratorStudio,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    ),
-                    modifier = Modifier
-                        .height(48.dp)
-                        .testTag("empty_open_curator_studio")
-                ) {
-                    Icon(
-                        imageVector = FontAwesomeIcons.Solid.Plus,
-                        contentDescription = null,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Upload First Movie")
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "No Movies Published Yet",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = if (isCuratorAdmin) {
+                        "Your SilverScreen catalog is live. Open Curator Studio to upload your first movie stream for viewers."
+                    } else {
+                        "New movies uploaded to SilverScreen will appear here in real time. Check back soon!"
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+                if (isCuratorAdmin) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Button(
+                        onClick = onOpenCuratorStudio,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        ),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("empty_open_curator_studio")
+                    ) {
+                        Icon(
+                            imageVector = FontAwesomeIcons.Solid.Plus,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Upload First Movie")
+                    }
                 }
             }
         }
@@ -691,12 +732,29 @@ private fun FeaturedMovieHeroBanner(
                         Brush.verticalGradient(
                             colors = listOf(
                                 Color.Transparent,
-                                MaterialTheme.colorScheme.background.copy(alpha = 0.55f),
+                                MaterialTheme.colorScheme.background.copy(alpha = 0.52f),
                                 MaterialTheme.colorScheme.background.copy(alpha = 0.96f)
                             )
                         )
                     )
             )
+
+            // Warm cinema spotlight radial accent
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val glowCenter = Offset(size.width * 0.18f, size.height * 0.72f)
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            AmberPrimary.copy(alpha = 0.18f),
+                            Color.Transparent
+                        ),
+                        center = glowCenter,
+                        radius = size.maxDimension * 0.55f
+                    ),
+                    center = glowCenter,
+                    radius = size.maxDimension * 0.55f
+                )
+            }
 
             // Top row pills: Watch Now / VJ + Live Rating
             Row(
@@ -799,22 +857,42 @@ private fun FeaturedMovieHeroBanner(
                     .fillMaxWidth()
                     .padding(16.dp)
             ) {
-                if (seriesSummary != null) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Surface(
                         shape = RoundedCornerShape(6.dp),
-                        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.94f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f))
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.88f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f))
                     ) {
                         Text(
-                            text = seriesSummary.formattedBadge,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            text = "FEATURED PREMIERE",
+                            fontFamily = CinemaBrandFontFamily,
                             fontWeight = FontWeight.Bold,
+                            fontSize = 10.sp,
+                            letterSpacing = 1.4.sp,
+                            color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
-                    Spacer(modifier = Modifier.height(6.dp))
+                    if (seriesSummary != null) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.94f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f))
+                        ) {
+                            Text(
+                                text = seriesSummary.formattedBadge,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
                 }
+                Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = movie.title,
                     style = MaterialTheme.typography.headlineMedium,

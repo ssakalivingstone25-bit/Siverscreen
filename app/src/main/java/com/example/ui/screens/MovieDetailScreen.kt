@@ -30,12 +30,14 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -99,6 +101,7 @@ fun MovieDetailScreen(
     onOpenMovieDetail: (PublishedMovie) -> Unit,
     onToggleFavorite: (PublishedMovie, Boolean) -> Unit,
     onRateMovie: (PublishedMovie, Int) -> Unit,
+    onRemoveRating: (PublishedMovie) -> Unit = {},
     onRetry: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -597,60 +600,99 @@ fun MovieDetailScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp),
-                        shape = MaterialTheme.shapes.medium,
+                        shape = MaterialTheme.shapes.large,
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.surfaceVariant
                         ),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        border = BorderStroke(
+                            1.dp,
+                            if (stats.userRating != null) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                            else MaterialTheme.colorScheme.outlineVariant
+                        )
                     ) {
                         Column(
                             modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            text = "Viewer Rating",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        if (data.isSubmittingRating) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(14.dp),
+                                                strokeWidth = 2.dp,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                    }
                                     Text(
-                                        text = "Viewer Rating",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = if (stats.userRating != null) {
-                                            "Your rating: ${stats.userRating} / 5 ★ • Tap to update"
-                                        } else {
-                                            "Tap 1 to 5 stars to rate this movie"
+                                        text = when {
+                                            data.isSubmittingRating -> "Saving your rating…"
+                                            stats.userRating != null ->
+                                                "Your rating: ${stats.userRating} / 5 ★ • Tap same star to clear"
+                                            else -> "Tap 1 to 5 stars to rate this film"
                                         },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
+
                                 Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainer
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainer,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (hasRatings) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
+                                        else MaterialTheme.colorScheme.outlineVariant
+                                    )
                                 ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    Column(
+                                        horizontalAlignment = Alignment.End,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                                     ) {
-                                        Icon(
-                                            imageVector = FontAwesomeIcons.Solid.Star,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(13.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = FontAwesomeIcons.Solid.Star,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                            Text(
+                                                text = if (hasRatings) {
+                                                    String.format(Locale.US, "%.1f", stats.averageRating)
+                                                } else {
+                                                    "—"
+                                                },
+                                                style = MaterialTheme.typography.displaySmall,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
                                         Text(
                                             text = if (hasRatings) {
-                                                String.format(Locale.US, "%.1f (%d)", stats.averageRating, stats.ratingCount)
+                                                "${stats.ratingCount} ${if (stats.ratingCount == 1) "rating" else "ratings"}"
                                             } else {
-                                                "—"
+                                                "Be the first"
                                             },
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = MaterialTheme.colorScheme.onSurface
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                 }
@@ -664,7 +706,7 @@ fun MovieDetailScreen(
                                     val selected = (stats.userRating ?: 0) >= star
                                     val exactMatch = stats.userRating == star
                                     Surface(
-                                        shape = RoundedCornerShape(10.dp),
+                                        shape = RoundedCornerShape(12.dp),
                                         color = if (exactMatch) MaterialTheme.colorScheme.primary
                                         else if (selected) MaterialTheme.colorScheme.primaryContainer
                                         else MaterialTheme.colorScheme.surfaceContainer,
@@ -676,8 +718,14 @@ fun MovieDetailScreen(
                                         modifier = Modifier
                                             .weight(1f)
                                             .height(48.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .clickable { onRateMovie(movie, star) }
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .clickable(enabled = !data.isSubmittingRating) {
+                                                if (exactMatch) {
+                                                    onRemoveRating(movie)
+                                                } else {
+                                                    onRateMovie(movie, star)
+                                                }
+                                            }
                                             .testTag("rate_star_$star")
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
@@ -700,6 +748,43 @@ fun MovieDetailScreen(
                                                 )
                                             }
                                         }
+                                    }
+                                }
+                            }
+
+                            if (stats.userRating != null) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        repeat(5) { idx ->
+                                            val filled = idx < (stats.userRating ?: 0)
+                                            Icon(
+                                                imageVector = if (filled) FontAwesomeIcons.Solid.Star else FontAwesomeIcons.Regular.Star,
+                                                contentDescription = null,
+                                                tint = if (filled) MaterialTheme.colorScheme.primary
+                                                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                                                modifier = Modifier.size(12.dp)
+                                            )
+                                        }
+                                    }
+                                    TextButton(
+                                        onClick = { onRemoveRating(movie) },
+                                        enabled = !data.isSubmittingRating,
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("clear_movie_rating")
+                                    ) {
+                                        Text(
+                                            text = "Clear Rating",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
                                     }
                                 }
                             }

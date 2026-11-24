@@ -751,6 +751,13 @@ private fun SilverScreenAppShell(
                                         detailViewModel.submitRating(movie.id, movie.title, stars)
                                     }
                                 },
+                                onRemoveRating = { movie ->
+                                    if (isSignedIn) {
+                                        detailViewModel.removeRating(movie.id, movie.title)
+                                    } else {
+                                        promptAccountSignIn()
+                                    }
+                                },
                                 onRetry = { navController.popBackStack() }
                             )
                         }

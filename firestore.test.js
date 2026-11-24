@@ -432,8 +432,9 @@ test("MovieRatings: public read with isPublic filter, owner create/update/delete
     })
   );
 
-  // Valid create & update by Alice
+  // Valid get (non-existent doc check), create & update by Alice (mirrors MovieRatingsRepository.submitRating)
   const aliceRatingRef = aliceDb.collection("movieRatings").doc(`neon_1_${ALICE_UID}`);
+  await assertSucceeds(aliceRatingRef.get());
   await assertSucceeds(
     aliceRatingRef.set({
       movieId: "neon_1",
@@ -444,6 +445,7 @@ test("MovieRatings: public read with isPublic filter, owner create/update/delete
       updatedAt: ts,
     })
   );
+  await assertSucceeds(aliceRatingRef.get());
   await assertSucceeds(
     aliceRatingRef.update({
       rating: 5,

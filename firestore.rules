@@ -17,15 +17,13 @@ service cloud.firestore {
     function isBootstrappedOwner() {
       return isSignedIn() &&
              'email' in request.auth.token &&
+             request.auth.token.email_verified == true &&
              request.auth.token.email.lower() == 'ssakalivingstone25@gmail.com';
     }
 
     function isCuratorAdmin() {
       return isBootstrappedOwner() ||
-             (isSignedIn() && (
-               ('email' in request.auth.token && request.auth.token.email.lower() == 'ssakalivingstone25@gmail.com') ||
-               exists(/databases/$(database)/documents/admins/$(request.auth.uid))
-             ));
+             (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
     }
 
     function isValidId(id) {
@@ -145,7 +143,7 @@ service cloud.firestore {
       allow list: if existing().isPublished == true ||
         (isSignedIn() && (existing().publisherId == request.auth.uid || isCuratorAdmin()));
 
-      allow create: if (isCuratorAdmin() || (isSignedIn() && incoming().publisherId == request.auth.uid)) &&
+      allow create: if isCuratorAdmin() &&
                        isValidId(movieId) &&
                        incoming().publisherId == request.auth.uid &&
                        incoming().keys().hasAll([
@@ -161,7 +159,7 @@ service cloud.firestore {
                        ]) &&
                        isValidPublishedMovie(incoming());
 
-      allow update: if (isCuratorAdmin() || (isSignedIn() && existing().publisherId == request.auth.uid)) &&
+      allow update: if isCuratorAdmin() &&
                        isValidId(movieId) &&
                        isValidPublishedMovie(incoming()) &&
                        incoming().publisherId == existing().publisherId &&
@@ -173,11 +171,11 @@ service cloud.firestore {
                          'vjNote', 'tmdbId', 'isPublished', 'updatedAt'
                        ]);
 
-      allow delete: if (isCuratorAdmin() || (isSignedIn() && existing().publisherId == request.auth.uid)) && isValidId(movieId);
+      allow delete: if isCuratorAdmin() && isValidId(movieId);
     }
 
     match /movieRatings/{ratingDocId} {
-      allow get: if isValidId(ratingDocId) && existing().isPublic == true;
+      allow get: if isValidId(ratingDocId) && (resource == null || existing().isPublic == true);
       allow list: if existing().isPublic == true;
 
       allow create: if isSignedIn() &&

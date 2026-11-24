@@ -6,6 +6,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -37,12 +38,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
@@ -50,6 +54,10 @@ import com.example.R
 import com.example.model.MovieRatingStats
 import com.example.model.PublishedMovie
 import com.example.model.SeriesSummary
+import com.example.ui.theme.AmberHighlight
+import com.example.ui.theme.AmberPrimary
+import com.example.ui.theme.CopperTertiary
+import com.example.ui.theme.EditorialSerifFontFamily
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Regular
 import compose.icons.fontawesomeicons.Solid
@@ -82,15 +90,19 @@ fun SectionHeader(
             Box(
                 modifier = Modifier
                     .width(4.dp)
-                    .height(24.dp)
+                    .height(26.dp)
                     .clip(RoundedCornerShape(2.dp))
-                    .background(MaterialTheme.colorScheme.primary)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(AmberHighlight, AmberPrimary, CopperTertiary)
+                        )
+                    )
             )
             Spacer(modifier = Modifier.width(10.dp))
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.headlineSmall,
                     color = MaterialTheme.colorScheme.onBackground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -133,7 +145,11 @@ fun PublishedMoviePosterCard(
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant
         ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+        border = BorderStroke(
+            1.dp,
+            if (hasRatings) MaterialTheme.colorScheme.primary.copy(alpha = 0.32f)
+            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+        )
     ) {
         Column {
             Box(
@@ -160,7 +176,20 @@ fun PublishedMoviePosterCard(
                     PosterFallback(title = movie.title)
                 }
 
-                // Professional clean solid dark framing instead of AI gradients
+                // Bottom vignette scrim so badges and poster edge blend cleanly into the card
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    Color.Transparent,
+                                    MaterialTheme.colorScheme.background.copy(alpha = 0.72f)
+                                )
+                            )
+                        )
+                )
 
 
                 // Real-time community rating badge
@@ -333,32 +362,93 @@ fun PublishedMoviePosterCard(
 
 @Composable
 fun PosterFallback(title: String, modifier: Modifier = Modifier) {
+    val accent = MaterialTheme.colorScheme.primary
+    val secondary = MaterialTheme.colorScheme.tertiary
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(
                 Brush.linearGradient(
                     colors = listOf(
+                        MaterialTheme.colorScheme.surfaceContainerLowest,
                         MaterialTheme.colorScheme.surfaceContainer,
                         MaterialTheme.colorScheme.surfaceVariant
                     )
                 )
-            )
-            .padding(12.dp),
+            ),
         contentAlignment = Alignment.Center
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(
-                imageVector = FontAwesomeIcons.Solid.Film,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
-                modifier = Modifier.size(28.dp)
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val center = Offset(size.width * 0.5f, size.height * 0.42f)
+            val maxRadius = size.minDimension * 0.55f
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        accent.copy(alpha = 0.22f),
+                        secondary.copy(alpha = 0.08f),
+                        Color.Transparent
+                    ),
+                    center = center,
+                    radius = maxRadius
+                ),
+                center = center,
+                radius = maxRadius
             )
-            Spacer(modifier = Modifier.height(8.dp))
+            drawCircle(
+                color = accent.copy(alpha = 0.16f),
+                radius = size.minDimension * 0.34f,
+                center = center,
+                style = Stroke(width = 1.dp.toPx())
+            )
+            drawCircle(
+                color = accent.copy(alpha = 0.1f),
+                radius = size.minDimension * 0.46f,
+                center = center,
+                style = Stroke(width = 1.dp.toPx())
+            )
+            val inset = 10.dp.toPx()
+            val bracket = 12.dp.toPx()
+            val strokeW = 1.2.dp.toPx()
+            val frameColor = accent.copy(alpha = 0.35f)
+            // Top-left viewfinder bracket
+            drawLine(frameColor, Offset(inset, inset), Offset(inset + bracket, inset), strokeW)
+            drawLine(frameColor, Offset(inset, inset), Offset(inset, inset + bracket), strokeW)
+            // Top-right viewfinder bracket
+            drawLine(frameColor, Offset(size.width - inset, inset), Offset(size.width - inset - bracket, inset), strokeW)
+            drawLine(frameColor, Offset(size.width - inset, inset), Offset(size.width - inset, inset + bracket), strokeW)
+            // Bottom-left viewfinder bracket
+            drawLine(frameColor, Offset(inset, size.height - inset), Offset(inset + bracket, size.height - inset), strokeW)
+            drawLine(frameColor, Offset(inset, size.height - inset), Offset(inset, size.height - inset - bracket), strokeW)
+            // Bottom-right viewfinder bracket
+            drawLine(frameColor, Offset(size.width - inset, size.height - inset), Offset(size.width - inset - bracket, size.height - inset), strokeW)
+            drawLine(frameColor, Offset(size.width - inset, size.height - inset), Offset(size.width - inset, size.height - inset - bracket), strokeW)
+        }
+        Column(
+            modifier = Modifier.padding(14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+                border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+                modifier = Modifier.size(44.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = FontAwesomeIcons.Solid.Film,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontFamily = EditorialSerifFontFamily,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis
             )
