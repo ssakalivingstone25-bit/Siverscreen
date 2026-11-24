@@ -681,18 +681,7 @@ private fun SilverScreenAppShell(
                                 onSelectCategory = newsViewModel::selectCategory,
                                 onSearchQueryChange = newsViewModel::onSearchQueryChange,
                                 onRefresh = { newsViewModel.refresh(force = true) },
-                                onOpenArticle = { article ->
-                                    runCatching {
-                                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(article.link)).apply {
-                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                        }
-                                        context.startActivity(intent)
-                                    }.onFailure {
-                                        scope.launch {
-                                            snackbarHostState.showSnackbar("Unable to open article link in browser.")
-                                        }
-                                    }
-                                }
+                                onToggleExpandArticle = newsViewModel::toggleArticleExpanded
                             )
                         }
 

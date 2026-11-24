@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class NewsUiState(
@@ -21,6 +22,9 @@ data class NewsUiState(
     val selectedCategory: NewsCategory = NewsCategory.ALL,
     val searchQuery: String = "",
     val articles: List<NewsArticle> = emptyList(),
+    val expandedArticleIds: Set<String> = emptySet(),
+    val loadingFullArticleIds: Set<String> = emptySet(),
+    val fullTextByArticleId: Map<String, String> = emptyMap(),
     val totalCount: Int = 0,
     val ugandaCount: Int = 0,
     val lastUpdatedMillis: Long = 0L,
@@ -38,6 +42,9 @@ class NewsViewModel(
     private val _isRefreshing = MutableStateFlow(false)
     private val _lastUpdatedMillis = MutableStateFlow(0L)
     private val _errorMessage = MutableStateFlow<String?>(null)
+    private val _expandedArticleIds = MutableStateFlow<Set<String>>(emptySet())
+    private val _loadingFullArticleIds = MutableStateFlow<Set<String>>(emptySet())
+    private val _fullTextByArticleId = MutableStateFlow<Map<String, String>>(emptyMap())
 
     private val _events = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val events: SharedFlow<String> = _events.asSharedFlow()
@@ -51,12 +58,21 @@ class NewsViewModel(
         NewsStatusSnapshot(isLoading, isRefreshing, lastUpdated, error)
     }
 
+    private val expansionFlow = combine(
+        _expandedArticleIds,
+        _loadingFullArticleIds,
+        _fullTextByArticleId
+    ) { expandedIds, loadingIds, fullTextMap ->
+        NewsExpansionSnapshot(expandedIds, loadingIds, fullTextMap)
+    }
+
     val uiState: StateFlow<NewsUiState> = combine(
         _allArticles,
         _selectedCategory,
         _searchQuery,
-        statusFlow
-    ) { all, category, query, status ->
+        statusFlow,
+        expansionFlow
+    ) { all, category, query, status, expansion ->
         val filteredByCategory = when (category) {
             NewsCategory.ALL -> all
             NewsCategory.UGANDA -> all.filter { it.isUgandaFocus || it.category == NewsCategory.UGANDA }
@@ -69,6 +85,7 @@ class NewsViewModel(
             filteredByCategory.filter { article ->
                 article.title.contains(trimmedQuery, ignoreCase = true) ||
                     article.summary.contains(trimmedQuery, ignoreCase = true) ||
+                    article.fullText.contains(trimmedQuery, ignoreCase = true) ||
                     article.sourceName.contains(trimmedQuery, ignoreCase = true)
             }
         }
@@ -79,6 +96,9 @@ class NewsViewModel(
             selectedCategory = category,
             searchQuery = query,
             articles = finalArticles,
+            expandedArticleIds = expansion.expandedIds,
+            loadingFullArticleIds = expansion.loadingIds,
+            fullTextByArticleId = expansion.fullTextMap,
             totalCount = all.size,
             ugandaCount = all.count { it.isUgandaFocus || it.category == NewsCategory.UGANDA },
             lastUpdatedMillis = status.lastUpdatedMillis,
@@ -100,6 +120,34 @@ class NewsViewModel(
 
     fun onSearchQueryChange(query: String) {
         _searchQuery.value = query
+    }
+
+    fun toggleArticleExpanded(article: NewsArticle) {
+        val currentlyExpanded = article.id in _expandedArticleIds.value
+        if (currentlyExpanded) {
+            _expandedArticleIds.update { it - article.id }
+            return
+        }
+
+        _expandedArticleIds.update { it + article.id }
+        val alreadyLoaded = article.hasEmbeddedFullText || article.id in _fullTextByArticleId.value
+        if (alreadyLoaded || article.id in _loadingFullArticleIds.value) {
+            return
+        }
+
+        viewModelScope.launch {
+            _loadingFullArticleIds.update { it + article.id }
+            newsRepository.loadFullArticleText(article)
+                .onSuccess { text ->
+                    if (text.isNotBlank()) {
+                        _fullTextByArticleId.update { it + (article.id to text) }
+                    }
+                }
+                .onFailure {
+                    _events.tryEmit("Showing headline summary — full story could not be loaded.")
+                }
+            _loadingFullArticleIds.update { it - article.id }
+        }
     }
 
     fun refresh(force: Boolean = true) {
@@ -141,5 +189,11 @@ class NewsViewModel(
         val isRefreshing: Boolean,
         val lastUpdatedMillis: Long,
         val errorMessage: String?
+    )
+
+    private data class NewsExpansionSnapshot(
+        val expandedIds: Set<String>,
+        val loadingIds: Set<String>,
+        val fullTextMap: Map<String, String>
     )
 }

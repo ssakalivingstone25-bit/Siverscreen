@@ -24,10 +24,14 @@ data class NewsArticle(
     val id: String,
     val title: String,
     val summary: String,
+    val fullText: String = summary,
     val link: String,
     val sourceName: String,
     val imageUrl: String?,
     val publishedAtMillis: Long,
     val category: NewsCategory,
     val isUgandaFocus: Boolean
-)
+) {
+    val hasEmbeddedFullText: Boolean
+        get() = fullText.length > summary.length + 80 || fullText.contains("\n\n")
+}

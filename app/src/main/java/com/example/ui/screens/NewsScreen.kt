@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -29,13 +30,16 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -67,7 +71,8 @@ import com.example.ui.viewmodel.NewsUiState
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.BroadcastTower
-import compose.icons.fontawesomeicons.solid.ExternalLinkAlt
+import compose.icons.fontawesomeicons.solid.ChevronDown
+import compose.icons.fontawesomeicons.solid.ChevronUp
 import compose.icons.fontawesomeicons.solid.GlobeAfrica
 import compose.icons.fontawesomeicons.solid.Newspaper
 import compose.icons.fontawesomeicons.solid.Search
@@ -81,7 +86,7 @@ fun NewsScreen(
     onSelectCategory: (NewsCategory) -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onRefresh: () -> Unit,
-    onOpenArticle: (NewsArticle) -> Unit,
+    onToggleExpandArticle: (NewsArticle) -> Unit,
     modifier: Modifier = Modifier
 ) {
     when {
@@ -204,6 +209,11 @@ fun NewsScreen(
                     }
 
                     if (leadArticle != null) {
+                        val isLeadExpanded = leadArticle.id in uiState.expandedArticleIds
+                        val isLeadLoadingFull = leadArticle.id in uiState.loadingFullArticleIds
+                        val resolvedLeadText = uiState.fullTextByArticleId[leadArticle.id]
+                            ?: leadArticle.fullText.ifBlank { leadArticle.summary }
+
                         item(key = "news_lead_${leadArticle.id}") {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 SectionHeader(
@@ -212,11 +222,14 @@ fun NewsScreen(
                                     } else {
                                         "Breaking Dispatch"
                                     },
-                                    subtitle = "Live headlines updated automatically"
+                                    subtitle = "Tap Read more to expand full coverage inside the app"
                                 )
                                 LeadNewsCard(
                                     article = leadArticle,
-                                    onClick = { onOpenArticle(leadArticle) },
+                                    isExpanded = isLeadExpanded,
+                                    isLoadingFullText = isLeadLoadingFull,
+                                    resolvedFullText = resolvedLeadText,
+                                    onToggleExpand = { onToggleExpandArticle(leadArticle) },
                                     modifier = Modifier.padding(horizontal = 16.dp)
                                 )
                             }
@@ -268,9 +281,17 @@ fun NewsScreen(
                         }
 
                         items(remainingArticles, key = { it.id }) { article ->
+                            val isExpanded = article.id in uiState.expandedArticleIds
+                            val isLoadingFull = article.id in uiState.loadingFullArticleIds
+                            val resolvedFullText = uiState.fullTextByArticleId[article.id]
+                                ?: article.fullText.ifBlank { article.summary }
+
                             NewsArticleRowCard(
                                 article = article,
-                                onClick = { onOpenArticle(article) },
+                                isExpanded = isExpanded,
+                                isLoadingFullText = isLoadingFull,
+                                resolvedFullText = resolvedFullText,
+                                onToggleExpand = { onToggleExpandArticle(article) },
                                 modifier = Modifier.padding(horizontal = 16.dp)
                             )
                         }
@@ -415,17 +436,24 @@ private fun NewsHeaderBanner(
 @Composable
 private fun LeadNewsCard(
     article: NewsArticle,
-    onClick: () -> Unit,
+    isExpanded: Boolean,
+    isLoadingFullText: Boolean,
+    resolvedFullText: String,
+    onToggleExpand: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Card(
         modifier = modifier
             .fillMaxWidth()
+            .animateContentSize()
             .testTag("news_lead_card_${article.id}")
-            .clickable { onClick() },
+            .clickable { onToggleExpand() },
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.42f))
+        border = BorderStroke(
+            width = if (isExpanded) 1.5.dp else 1.dp,
+            color = MaterialTheme.colorScheme.primary.copy(alpha = if (isExpanded) 0.75f else 0.42f)
+        )
     ) {
         Column {
             if (!article.imageUrl.isNullOrBlank()) {
@@ -490,11 +518,17 @@ private fun LeadNewsCard(
                     fontFamily = EditorialSerifFontFamily,
                     style = MaterialTheme.typography.headlineSmall,
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis
+                    maxLines = if (isExpanded) Int.MAX_VALUE else 3,
+                    overflow = if (isExpanded) TextOverflow.Clip else TextOverflow.Ellipsis
                 )
 
-                if (article.summary.isNotBlank()) {
+                if (isExpanded) {
+                    ExpandedArticleBody(
+                        resolvedFullText = resolvedFullText,
+                        fallbackSummary = article.summary,
+                        isLoadingFullText = isLoadingFullText
+                    )
+                } else if (article.summary.isNotBlank()) {
                     Text(
                         text = article.summary,
                         style = MaterialTheme.typography.bodyMedium,
@@ -515,23 +549,45 @@ private fun LeadNewsCard(
                         color = MaterialTheme.colorScheme.primary
                     )
 
-                    Button(
-                        onClick = onClick,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
-                        ),
-                        shape = MaterialTheme.shapes.small,
-                        contentPadding = PaddingValues(horizontal = 14.dp),
-                        modifier = Modifier.height(48.dp)
-                    ) {
-                        Text("Read Story")
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Icon(
-                            imageVector = FontAwesomeIcons.Solid.ExternalLinkAlt,
-                            contentDescription = null,
-                            modifier = Modifier.size(12.dp)
-                        )
+                    if (isExpanded) {
+                        OutlinedButton(
+                            onClick = onToggleExpand,
+                            shape = MaterialTheme.shapes.small,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)),
+                            contentPadding = PaddingValues(horizontal = 14.dp),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("news_show_less_${article.id}")
+                        ) {
+                            Text("Show less")
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Icon(
+                                imageVector = FontAwesomeIcons.Solid.ChevronUp,
+                                contentDescription = null,
+                                modifier = Modifier.size(12.dp)
+                            )
+                        }
+                    } else {
+                        Button(
+                            onClick = onToggleExpand,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            ),
+                            shape = MaterialTheme.shapes.small,
+                            contentPadding = PaddingValues(horizontal = 14.dp),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("news_read_more_${article.id}")
+                        ) {
+                            Text("Read more")
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Icon(
+                                imageVector = FontAwesomeIcons.Solid.ChevronDown,
+                                contentDescription = null,
+                                modifier = Modifier.size(12.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -542,81 +598,40 @@ private fun LeadNewsCard(
 @Composable
 private fun NewsArticleRowCard(
     article: NewsArticle,
-    onClick: () -> Unit,
+    isExpanded: Boolean,
+    isLoadingFullText: Boolean,
+    resolvedFullText: String,
+    onToggleExpand: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Card(
         modifier = modifier
             .fillMaxWidth()
+            .animateContentSize()
             .testTag("news_article_${article.id}")
-            .clickable { onClick() },
+            .clickable { onToggleExpand() },
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        border = BorderStroke(
+            width = if (isExpanded) 1.5.dp else 1.dp,
+            color = if (isExpanded) {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+            } else {
+                MaterialTheme.colorScheme.outlineVariant
+            }
+        )
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (article.isUgandaFocus) {
-                        UgandaBadge()
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer
-                    ) {
-                        Text(
-                            text = article.sourceName,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                        )
-                    }
-                    Text(
-                        text = NewsRepository.formatRelativeTime(article.publishedAtMillis),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
-                    )
-                }
-
-                Text(
-                    text = article.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                if (article.summary.isNotBlank()) {
-                    Text(
-                        text = article.summary,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            if (!article.imageUrl.isNullOrBlank()) {
+            if (isExpanded && !article.imageUrl.isNullOrBlank()) {
                 Box(
                     modifier = Modifier
-                        .size(88.dp)
+                        .fillMaxWidth()
+                        .height(176.dp)
                         .clip(MaterialTheme.shapes.small)
                         .background(MaterialTheme.colorScheme.surfaceContainer)
                 ) {
@@ -629,6 +644,183 @@ private fun NewsArticleRowCard(
                         error = { NewsImageFallback(article.sourceName) }
                     )
                 }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (article.isUgandaFocus) {
+                            UgandaBadge()
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer
+                        ) {
+                            Text(
+                                text = article.sourceName,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                            )
+                        }
+                        Text(
+                            text = NewsRepository.formatRelativeTime(article.publishedAtMillis),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
+
+                    Text(
+                        text = article.title,
+                        fontFamily = if (isExpanded) EditorialSerifFontFamily else null,
+                        style = if (isExpanded) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = if (isExpanded) Int.MAX_VALUE else 3,
+                        overflow = if (isExpanded) TextOverflow.Clip else TextOverflow.Ellipsis
+                    )
+
+                    if (!isExpanded && article.summary.isNotBlank()) {
+                        Text(
+                            text = article.summary,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                if (!isExpanded && !article.imageUrl.isNullOrBlank()) {
+                    Box(
+                        modifier = Modifier
+                            .size(88.dp)
+                            .clip(MaterialTheme.shapes.small)
+                            .background(MaterialTheme.colorScheme.surfaceContainer)
+                    ) {
+                        SubcomposeAsyncImage(
+                            model = article.imageUrl,
+                            contentDescription = article.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                            loading = { ShimmerBox(Modifier.fillMaxSize()) },
+                            error = { NewsImageFallback(article.sourceName) }
+                        )
+                    }
+                }
+            }
+
+            if (isExpanded) {
+                ExpandedArticleBody(
+                    resolvedFullText = resolvedFullText,
+                    fallbackSummary = article.summary,
+                    isLoadingFullText = isLoadingFullText
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(
+                    onClick = onToggleExpand,
+                    contentPadding = PaddingValues(horizontal = 10.dp),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag(
+                            if (isExpanded) "news_show_less_${article.id}" else "news_read_more_${article.id}"
+                        )
+                ) {
+                    Text(
+                        text = if (isExpanded) "Show less" else "Read more",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Icon(
+                        imageVector = if (isExpanded) {
+                            FontAwesomeIcons.Solid.ChevronUp
+                        } else {
+                            FontAwesomeIcons.Solid.ChevronDown
+                        },
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(11.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExpandedArticleBody(
+    resolvedFullText: String,
+    fallbackSummary: String,
+    isLoadingFullText: Boolean
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+
+        if (isLoadingFullText) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.padding(vertical = 6.dp)
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = "Loading full story…",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+
+        val displayBody = resolvedFullText.ifBlank { fallbackSummary }
+        val paragraphs = displayBody
+            .split("\n\n")
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+
+        if (paragraphs.isEmpty() && !isLoadingFullText) {
+            Text(
+                text = "Full article text is unavailable for this media dispatch.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            paragraphs.forEach { paragraph ->
+                Text(
+                    text = paragraph,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 15.sp,
+                        lineHeight = 23.sp
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f)
+                )
             }
         }
     }

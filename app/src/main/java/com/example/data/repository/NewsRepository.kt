@@ -38,6 +38,7 @@ class NewsRepository(
     private val cacheMutex = Mutex()
     private var cachedArticles: List<NewsArticle> = emptyList()
     private var cachedAtMillis: Long = 0L
+    private val fullArticleCache = HashMap<String, String>()
 
     suspend fun getLatestNews(forceRefresh: Boolean = false): Result<NewsFetchResult> {
         val now = System.currentTimeMillis()
@@ -106,6 +107,53 @@ class NewsRepository(
         }
     }
 
+    suspend fun loadFullArticleText(article: NewsArticle): Result<String> {
+        if (article.hasEmbeddedFullText) {
+            return Result.success(article.fullText)
+        }
+
+        cacheMutex.withLock {
+            fullArticleCache[article.id]?.let { cached ->
+                return Result.success(cached)
+            }
+        }
+
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val request = Request.Builder()
+                    .url(article.link)
+                    .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126.0 Mobile Safari/537.36")
+                    .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                    .build()
+
+                val html = httpClient.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) {
+                        error("HTTP ${response.code}")
+                    }
+                    response.body?.string().orEmpty()
+                }
+
+                val extracted = ArticleHtmlExtractor.extractFromWebPage(html)
+                val bestText = when {
+                    extracted.length > article.fullText.length + 40 -> extracted
+                    article.fullText.isNotBlank() -> article.fullText
+                    extracted.isNotBlank() -> extracted
+                    else -> article.summary
+                }
+
+                if (bestText.isNotBlank()) {
+                    cacheMutex.withLock {
+                        fullArticleCache[article.id] = bestText
+                    }
+                }
+                bestText
+            }.recoverCatching { err ->
+                Log.w(TAG, "Full article fetch fallback for ${article.link}: ${err.message}")
+                article.fullText.ifBlank { article.summary }.ifBlank { throw err }
+            }
+        }
+    }
+
     private fun fetchSingleFeed(source: NewsFeedSource): List<NewsArticle> {
         val request = Request.Builder()
             .url(source.url)
@@ -129,9 +177,16 @@ class NewsRepository(
 
         val DEFAULT_FEEDS: List<NewsFeedSource> = listOf(
             NewsFeedSource(
-                id = "google_news_uganda",
-                name = "Uganda Headlines",
-                url = "https://news.google.com/rss?hl=en-UG&gl=UG&ceid=UG:en",
+                id = "independent_ug",
+                name = "The Independent UG",
+                url = "https://www.independent.co.ug/feed/",
+                category = NewsCategory.UGANDA,
+                isUgandaFocus = true
+            ),
+            NewsFeedSource(
+                id = "softpower_ug",
+                name = "SoftPower News",
+                url = "https://softpower.ug/feed/",
                 category = NewsCategory.UGANDA,
                 isUgandaFocus = true
             ),
@@ -195,7 +250,7 @@ class NewsRepository(
 
         fun defaultNewsHttpClient(): OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(12, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
             .followRedirects(true)
             .followSslRedirects(true)
             .build()
@@ -244,13 +299,153 @@ class NewsRepository(
     }
 }
 
+object ArticleHtmlExtractor {
+    private val SCRIPT_NOISE_REGEX = Regex("<script(?![^>]*application/ld\\+json)[^>]*>.*?</script>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+    private val STYLE_NOISE_REGEX = Regex("<(style|noscript|svg|nav|header|footer|aside|form|figure|figcaption|iframe)[^>]*>.*?</\\1>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+    private val ARTICLE_TAG_REGEX = Regex("<article[^>]*>(.*?)</article>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+    private val MAIN_TAG_REGEX = Regex("<main[^>]*>(.*?)</main>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+    private val WYSIWYG_DIV_REGEX = Regex("""<div[^>]*class=["'][^"']*\bwysiwyg\b[^"']*["'][^>]*>(.*?)</div>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+    private val P_TAG_REGEX = Regex("<p[^>]*>(.*?)</p>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+    private val BLOCK_BREAK_REGEX = Regex("</(p|div|h[1-6]|li|blockquote|section|tr)>|<br\\s*/?>", RegexOption.IGNORE_CASE)
+    private val HTML_TAG_REGEX = Regex("<[^>]*>")
+    private val WHITESPACE_REGEX = Regex("[ \\t\\x0B\\f\\r]+")
+    private val MULTI_NEWLINE_REGEX = Regex("\\n{2,}")
+    private val NUMERIC_ENTITY_REGEX = Regex("&#(\\d+);")
+    private val HEX_ENTITY_REGEX = Regex("&#x([0-9a-fA-F]+);")
+    private val JSON_LD_BODY_REGEX = Regex(""""articleBody"\s*:\s*"((?:\\.|[^"\\])*)"""")
+    private val WP_APPEARED_FIRST_REGEX = Regex("""The post .+ appeared first on .+\.?$""", RegexOption.IGNORE_CASE)
+
+    fun extractParagraphsFromRssHtml(rawHtml: String): String {
+        if (rawHtml.isBlank()) return ""
+        var working = unescapeHtmlEntities(rawHtml)
+        working = SCRIPT_NOISE_REGEX.replace(working, " ")
+        working = STYLE_NOISE_REGEX.replace(working, " ")
+        working = BLOCK_BREAK_REGEX.replace(working, "\n\n")
+        working = HTML_TAG_REGEX.replace(working, " ")
+        working = unescapeHtmlEntities(working)
+
+        val paragraphs = cleanAndFilterParagraphs(working.split(MULTI_NEWLINE_REGEX))
+        return paragraphs.joinToString("\n\n")
+    }
+
+    fun extractFromWebPage(html: String): String {
+        if (html.isBlank()) return ""
+
+        // 1. Prefer structured JSON-LD articleBody when available and substantial
+        val ldBodyMatch = JSON_LD_BODY_REGEX.find(html)
+        val ldBody = ldBodyMatch?.groupValues?.getOrNull(1)?.let { decodeJsonString(it) }.orEmpty()
+        val cleanedLdParagraphs = cleanAndFilterParagraphs(
+            ldBody.replace("\r\n", "\n").split(Regex("\\n+"))
+        )
+
+        // 2. Also inspect HTML body (<div class="wysiwyg"> / <article> / <main>)
+        var strippedHtml = SCRIPT_NOISE_REGEX.replace(html, " ")
+        strippedHtml = STYLE_NOISE_REGEX.replace(strippedHtml, " ")
+
+        val container = WYSIWYG_DIV_REGEX.find(strippedHtml)?.groupValues?.getOrNull(1)
+            ?: ARTICLE_TAG_REGEX.find(strippedHtml)?.groupValues?.getOrNull(1)
+            ?: MAIN_TAG_REGEX.find(strippedHtml)?.groupValues?.getOrNull(1)
+            ?: strippedHtml
+
+        val rawParagraphs = P_TAG_REGEX.findAll(container)
+            .map { match ->
+                val text = HTML_TAG_REGEX.replace(match.groupValues[1], " ")
+                unescapeHtmlEntities(text)
+            }
+            .toList()
+
+        val htmlParagraphs = cleanAndFilterParagraphs(rawParagraphs)
+            .filter { it.length >= 35 }
+
+        val htmlJoined = htmlParagraphs.joinToString("\n\n")
+        val ldJoined = cleanedLdParagraphs.joinToString("\n\n")
+
+        return when {
+            htmlParagraphs.size >= 3 && htmlJoined.length >= ldJoined.length -> htmlJoined
+            ldParagraphsHasRichText(cleanedLdParagraphs) -> ldJoined
+            htmlJoined.isNotBlank() -> htmlJoined
+            else -> ldJoined
+        }
+    }
+
+    private fun ldParagraphsHasRichText(paragraphs: List<String>): Boolean {
+        val totalLen = paragraphs.sumOf { it.length }
+        return paragraphs.isNotEmpty() && totalLen >= 220
+    }
+
+    private fun cleanAndFilterParagraphs(rawParagraphs: List<String>): List<String> {
+        val seen = HashSet<String>()
+        val result = ArrayList<String>(rawParagraphs.size)
+        for (raw in rawParagraphs) {
+            val normalized = WHITESPACE_REGEX.replace(raw.replace('\n', ' '), " ").trim()
+            if (normalized.isBlank()) continue
+            if (isBoilerplateLine(normalized)) continue
+            if (seen.add(normalized)) {
+                result += normalized
+            }
+        }
+        return result
+    }
+
+    private fun isBoilerplateLine(line: String): Boolean {
+        val lower = line.lowercase(Locale.US)
+        if (WP_APPEARED_FIRST_REGEX.containsMatchIn(line)) return true
+        return lower.startsWith("image source,") ||
+            lower.startsWith("image caption,") ||
+            lower.startsWith("skip to content") ||
+            lower.startsWith("show navigation menu") ||
+            lower.startsWith("add al jazeera on google") ||
+            lower.startsWith("follow us on ") ||
+            lower.startsWith("share on ") ||
+            lower == "advertisement" ||
+            lower == "sign up" ||
+            lower == "related topics" ||
+            lower == "more on this story"
+    }
+
+    private fun decodeJsonString(encoded: String): String {
+        val unescaped = encoded
+            .replace("\\n", "\n")
+            .replace("\\r", "\r")
+            .replace("\\t", " ")
+            .replace("\\\"", "\"")
+            .replace("\\/", "/")
+            .replace("\\\\", "\\")
+        return unescapeHtmlEntities(HTML_TAG_REGEX.replace(unescaped, " "))
+    }
+
+    fun unescapeHtmlEntities(input: String): String {
+        var result = input
+            .replace("&amp;", "&")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace("&#39;", "'")
+            .replace("&#039;", "'")
+            .replace("&apos;", "'")
+            .replace("&nbsp;", " ")
+            .replace("&rsquo;", "’")
+            .replace("&lsquo;", "‘")
+            .replace("&rdquo;", "”")
+            .replace("&ldquo;", "“")
+            .replace("&ndash;", "–")
+            .replace("&mdash;", "—")
+            .replace("&hellip;", "…")
+        result = NUMERIC_ENTITY_REGEX.replace(result) { m ->
+            m.groupValues[1].toIntOrNull()?.toChar()?.toString() ?: m.value
+        }
+        result = HEX_ENTITY_REGEX.replace(result) { m ->
+            m.groupValues[1].toIntOrNull(16)?.toChar()?.toString() ?: m.value
+        }
+        return result
+    }
+}
+
 object NewsRssParser {
 
     private val IMG_SRC_REGEX = Regex("""<img[^>]+src=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
     private val HTML_TAG_REGEX = Regex("<[^>]*>")
     private val WHITESPACE_REGEX = Regex("\\s+")
-    private val NUMERIC_ENTITY_REGEX = Regex("&#(\\d+);")
-    private val HEX_ENTITY_REGEX = Regex("&#x([0-9a-fA-F]+);")
 
     private val DATE_PATTERNS = listOf(
         "EEE, dd MMM yyyy HH:mm:ss Z",
@@ -358,18 +553,20 @@ object NewsRssParser {
             val cleanedTitle = stripTrailingSource(rawTitle, resolvedSource)
             val rawHtmlBody = contentEncoded.ifBlank { description }
             val resolvedImage = imageUrl ?: extractFirstImageUrl(rawHtmlBody)
-            val cleanedSummary = buildSummary(description, contentEncoded, source.id)
+            val fullText = buildFullText(description, contentEncoded, source.id)
+            val cleanedSummary = buildSummary(description, fullText, source.id)
 
             if (cleanedTitle.isNotBlank() && isHttpUrl(cleanedLink)) {
                 val isUganda = source.isUgandaFocus ||
                     cleanedTitle.contains("uganda", ignoreCase = true) ||
                     cleanedTitle.contains("kampala", ignoreCase = true) ||
-                    cleanedSummary.contains("uganda", ignoreCase = true)
+                    fullText.contains("uganda", ignoreCase = true)
 
                 results += NewsArticle(
                     id = stableId(cleanedLink, cleanedTitle),
                     title = cleanedTitle,
                     summary = cleanedSummary,
+                    fullText = fullText,
                     link = cleanedLink,
                     sourceName = resolvedSource,
                     imageUrl = resolvedImage,
@@ -407,14 +604,20 @@ object NewsRssParser {
         }
     }
 
-    private fun buildSummary(description: String, contentEncoded: String, sourceId: String): String {
-        if (sourceId.startsWith("google_news")) {
-            // Google News RSS descriptions contain HTML lists of duplicate anchor headlines; keep summary crisp
-            return ""
-        }
-        val primary = decodeAndCleanText(description).ifBlank { decodeAndCleanText(contentEncoded) }
-        return if (primary.length > 220) {
-            primary.take(217).trimEnd() + "…"
+    private fun buildFullText(description: String, contentEncoded: String, sourceId: String): String {
+        if (sourceId.startsWith("google_news")) return ""
+        val richEncoded = ArticleHtmlExtractor.extractParagraphsFromRssHtml(contentEncoded)
+        val richDesc = ArticleHtmlExtractor.extractParagraphsFromRssHtml(description)
+        return if (richEncoded.length >= richDesc.length) richEncoded else richDesc
+    }
+
+    private fun buildSummary(description: String, fullText: String, sourceId: String): String {
+        if (sourceId.startsWith("google_news")) return ""
+        val primary = ArticleHtmlExtractor.extractParagraphsFromRssHtml(description)
+            .replace("\n\n", " ")
+            .ifBlank { fullText.replace("\n\n", " ") }
+        return if (primary.length > 210) {
+            primary.take(207).trimEnd() + "…"
         } else {
             primary
         }
@@ -429,34 +632,9 @@ object NewsRssParser {
 
     fun decodeAndCleanText(raw: String): String {
         if (raw.isBlank()) return ""
-        val unescaped = unescapeHtmlEntities(raw)
+        val unescaped = ArticleHtmlExtractor.unescapeHtmlEntities(raw)
         val stripped = HTML_TAG_REGEX.replace(unescaped, " ")
-        return WHITESPACE_REGEX.replace(unescapeHtmlEntities(stripped), " ").trim()
-    }
-
-    private fun unescapeHtmlEntities(input: String): String {
-        var result = input
-            .replace("&amp;", "&")
-            .replace("&lt;", "<")
-            .replace("&gt;", ">")
-            .replace("&quot;", "\"")
-            .replace("&#39;", "'")
-            .replace("&#039;", "'")
-            .replace("&apos;", "'")
-            .replace("&nbsp;", " ")
-            .replace("&rsquo;", "’")
-            .replace("&lsquo;", "‘")
-            .replace("&rdquo;", "”")
-            .replace("&ldquo;", "“")
-            .replace("&ndash;", "–")
-            .replace("&mdash;", "—")
-        result = NUMERIC_ENTITY_REGEX.replace(result) { m ->
-            m.groupValues[1].toIntOrNull()?.toChar()?.toString() ?: m.value
-        }
-        result = HEX_ENTITY_REGEX.replace(result) { m ->
-            m.groupValues[1].toIntOrNull(16)?.toChar()?.toString() ?: m.value
-        }
-        return result
+        return WHITESPACE_REGEX.replace(ArticleHtmlExtractor.unescapeHtmlEntities(stripped), " ").trim()
     }
 
     private fun isHttpUrl(url: String): Boolean =
