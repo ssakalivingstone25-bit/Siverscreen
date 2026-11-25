@@ -58,6 +58,7 @@ import com.example.model.FootballMatch
 import com.example.model.FootballStandingRow
 import com.example.model.LiveMatchChannel
 import com.example.model.MatchStatusPhase
+import com.example.notifications.FootballMatchReminderStore
 import com.example.ui.components.AdMobBanner
 import com.example.ui.components.ErrorStateCard
 import com.example.ui.components.SectionHeader
@@ -70,7 +71,11 @@ import com.example.ui.theme.EmeraldMatch
 import com.example.ui.viewmodel.FootballSubTab
 import com.example.ui.viewmodel.FootballUiState
 import compose.icons.FontAwesomeIcons
+import compose.icons.fontawesomeicons.Regular
 import compose.icons.fontawesomeicons.Solid
+import compose.icons.fontawesomeicons.regular.Bell as RegularBell
+import compose.icons.fontawesomeicons.solid.Bell
+import compose.icons.fontawesomeicons.solid.BellSlash
 import compose.icons.fontawesomeicons.solid.BroadcastTower
 import compose.icons.fontawesomeicons.solid.Futbol
 import compose.icons.fontawesomeicons.solid.Play
@@ -89,6 +94,8 @@ fun FootballHubSection(
     onRefresh: () -> Unit,
     onWatchLiveChannel: (LiveMatchChannel) -> Unit,
     onOpenManageChannels: () -> Unit,
+    onToggleAutoMatchAlerts: () -> Unit = {},
+    onToggleMatchReminder: (FootballMatch) -> Unit = {},
     headerSlot: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -119,6 +126,14 @@ fun FootballHubSection(
                     lastUpdatedMillis = uiState.lastUpdatedMillis,
                     isRefreshing = uiState.isRefreshing,
                     onRefresh = onRefresh
+                )
+            }
+
+            item(key = "football_matchday_alerts") {
+                MatchdayAlertsBannerCard(
+                    autoAlertsEnabled = uiState.autoMatchAlertsEnabled,
+                    armedOfflineCount = uiState.armedOfflineReminderCount,
+                    onToggleAutoAlerts = onToggleAutoMatchAlerts
                 )
             }
 
@@ -241,8 +256,12 @@ fun FootballHubSection(
                         )
                     }
                     items(uiState.matches, key = { "${it.leagueCode}_${it.id}" }) { match ->
+                        val matchKey = FootballMatchReminderStore.stableMatchKey(match)
+                        val isReminderArmed = matchKey in uiState.activeReminderMatchKeys
                         FootballMatchCard(
                             match = match,
+                            isReminderArmed = isReminderArmed,
+                            onToggleReminder = { onToggleMatchReminder(match) },
                             modifier = Modifier.padding(horizontal = 16.dp)
                         )
                     }
@@ -376,6 +395,89 @@ private fun FootballHeaderBanner(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MatchdayAlertsBannerCard(
+    autoAlertsEnabled: Boolean,
+    armedOfflineCount: Int,
+    onToggleAutoAlerts: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        border = BorderStroke(
+            1.dp,
+            if (autoAlertsEnabled) AmberPrimary.copy(alpha = 0.55f)
+            else MaterialTheme.colorScheme.outlineVariant
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = if (autoAlertsEnabled) AmberPrimary.copy(alpha = 0.16f)
+                else MaterialTheme.colorScheme.surfaceContainer,
+                modifier = Modifier.size(38.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = if (autoAlertsEnabled) FontAwesomeIcons.Solid.Bell
+                        else FontAwesomeIcons.Solid.BellSlash,
+                        contentDescription = null,
+                        tint = if (autoAlertsEnabled) AmberPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "UCL & Premier League Alerts",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = if (autoAlertsEnabled) {
+                        val armedText = if (armedOfflineCount > 0) "$armedOfflineCount matches armed offline" else "Offline-ready"
+                        "$armedText • 60m, 15m & Live kickoff alerts"
+                    } else {
+                        "Tap ON to get offline-ready kickoff alerts with team badges"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Surface(
+                onClick = onToggleAutoAlerts,
+                shape = RoundedCornerShape(10.dp),
+                color = if (autoAlertsEnabled) EmeraldMatch else MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(
+                    1.dp,
+                    if (autoAlertsEnabled) EmeraldMatch else MaterialTheme.colorScheme.outlineVariant
+                ),
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("football_auto_alerts_toggle")
+            ) {
+                Text(
+                    text = if (autoAlertsEnabled) "ON" else "OFF",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = if (autoAlertsEnabled) Color.Black else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                )
             }
         }
     }
@@ -552,9 +654,12 @@ private fun LiveWatchChannelsSection(
 @Composable
 private fun FootballMatchCard(
     match: FootballMatch,
+    isReminderArmed: Boolean = false,
+    onToggleReminder: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val isLive = match.phase == MatchStatusPhase.LIVE
+    val isUpcoming = match.phase == MatchStatusPhase.UPCOMING
     Card(
         modifier = modifier
             .fillMaxWidth()
@@ -631,7 +736,7 @@ private fun FootballMatchCard(
                     modifier = Modifier.padding(horizontal = 8.dp)
                 ) {
                     Text(
-                        text = if (match.phase == MatchStatusPhase.UPCOMING) {
+                        text = if (isUpcoming) {
                             "vs"
                         } else {
                             "${match.homeScore}  -  ${match.awayScore}"
@@ -652,18 +757,62 @@ private fun FootballMatchCard(
                 )
             }
 
-            if (match.venueName.isNotBlank() || match.broadcastLabel.isNotBlank()) {
+            if (match.venueName.isNotBlank() || match.broadcastLabel.isNotBlank() || isUpcoming) {
                 val meta = listOfNotNull(
                     match.venueName.takeIf { it.isNotBlank() },
                     match.broadcastLabel.takeIf { it.isNotBlank() }?.let { "TV: $it" }
                 ).joinToString(" • ")
-                Text(
-                    text = meta,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = meta.ifBlank { if (isUpcoming) "Offline-ready matchday alert" else "" },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (isUpcoming && match.kickoffEpochMillis > 0L) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Surface(
+                            onClick = onToggleReminder,
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (isReminderArmed) AmberPrimary.copy(alpha = 0.18f)
+                            else MaterialTheme.colorScheme.surfaceContainer,
+                            border = BorderStroke(
+                                1.dp,
+                                if (isReminderArmed) AmberPrimary else MaterialTheme.colorScheme.outlineVariant
+                            ),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("football_remind_btn_${match.id}")
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (isReminderArmed) FontAwesomeIcons.Solid.Bell
+                                    else FontAwesomeIcons.Regular.RegularBell,
+                                    contentDescription = if (isReminderArmed) "Alert armed" else "Remind me",
+                                    tint = if (isReminderArmed) AmberPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (isReminderArmed) "Alert Set" else "Remind Me",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isReminderArmed) AmberPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }

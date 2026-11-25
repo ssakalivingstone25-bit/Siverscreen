@@ -8,7 +8,9 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.os.Build
+import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -19,6 +21,9 @@ import com.example.data.remote.R2UploadTarget
 import com.example.data.remote.formatByteCount
 import com.example.model.PublishedMovie
 import com.example.player.PlaybackBackgroundService
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 object SilverScreenNotifications {
 
@@ -26,13 +31,17 @@ object SilverScreenNotifications {
     const val CHANNEL_UPLOAD_COMPLETE = "silverscreen_upload_complete"
     const val CHANNEL_NEW_MOVIES = "silverscreen_new_movies"
     const val CHANNEL_PLAYBACK = "silverscreen_media_playback"
+    const val CHANNEL_FOOTBALL_ALERTS = "silverscreen_football_alerts"
 
     const val NOTIFICATION_ID_UPLOAD_PROGRESS = 4001
     const val NOTIFICATION_ID_UPLOAD_RESULT = 4002
     const val NOTIFICATION_ID_PLAYBACK = 4003
     private const val NOTIFICATION_ID_NEW_MOVIE_BASE = 5000
+    private const val NOTIFICATION_ID_FOOTBALL_BASE = 6000
 
     const val EXTRA_OPEN_STUDIO = "extra_open_studio"
+    const val EXTRA_OPEN_FOOTBALL_HUB = "extra_open_football_hub"
+    const val EXTRA_MATCH_LEAGUE_CODE = "extra_match_league_code"
     const val EXTRA_MOVIE_DOC_ID = "extra_movie_doc_id"
     const val EXTRA_MOVIE_NUMERIC_ID = "extra_movie_numeric_id"
 
@@ -75,8 +84,24 @@ object SilverScreenNotifications {
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
 
+        val footballAlertsChannel = NotificationChannel(
+            CHANNEL_FOOTBALL_ALERTS,
+            "Live Football & Kickoff Alerts",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "Champions League, Premier League & matchday kickoff reminders with live team badges."
+            enableVibration(true)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
+
         manager.createNotificationChannels(
-            listOf(uploadChannel, uploadDoneChannel, newMoviesChannel, playbackChannel)
+            listOf(
+                uploadChannel,
+                uploadDoneChannel,
+                newMoviesChannel,
+                playbackChannel,
+                footballAlertsChannel
+            )
         )
     }
 
@@ -347,5 +372,93 @@ object SilverScreenNotifications {
                 stopPendingIntent
             )
             .build()
+    }
+
+    fun showFootballMatchReminderNotification(
+        context: Context,
+        entry: MatchReminderEntry,
+        stage: MatchReminderStage,
+        homeBitmap: Bitmap,
+        awayBitmap: Bitmap
+    ) {
+        ensureChannels(context)
+        if (!hasNotificationPermission(context)) return
+
+        val openFootballIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_OPEN_FOOTBALL_HUB, true)
+            putExtra(EXTRA_MATCH_LEAGUE_CODE, entry.leagueCode)
+        }
+        val requestCode = NOTIFICATION_ID_FOOTBALL_BASE + (entry.matchKey.hashCode() and 0x3FFF)
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            requestCode,
+            openFootballIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val statusPill = when (stage) {
+            MatchReminderStage.ONE_HOUR -> "KICKOFF IN 1 HR"
+            MatchReminderStage.FIFTEEN_MINUTES -> "STARTING IN 15M"
+            MatchReminderStage.KICKOFF_LIVE -> "LIVE KICKOFF"
+        }
+        val headline = "${entry.homeName} vs ${entry.awayName}"
+        val kickoffTime = SimpleDateFormat("HH:mm", Locale.getDefault())
+            .format(Date(entry.kickoffEpochMillis))
+        val collapsedSummary = when (stage) {
+            MatchReminderStage.ONE_HOUR ->
+                "${entry.leagueName} • Kickoff at $kickoffTime — Get ready to watch live on SilverScreen"
+            MatchReminderStage.FIFTEEN_MINUTES ->
+                "${entry.leagueName} • Starting in 15 min! Open SilverScreen to catch kickoff live"
+            MatchReminderStage.KICKOFF_LIVE ->
+                "${entry.leagueName} • Match starting now! Tap to watch live on SilverScreen"
+        }
+
+        val dualCrestIcon = MatchupBitmapRenderer.createDualCrestLargeIcon(homeBitmap, awayBitmap)
+
+        val expandedViews = RemoteViews(context.packageName, R.layout.notification_match_vs).apply {
+            setTextViewText(R.id.tv_match_league, entry.leagueName.ifBlank { "Live Matchday" })
+            setTextViewText(R.id.tv_match_status_pill, statusPill)
+            setImageViewBitmap(R.id.iv_home_crest, homeBitmap)
+            setTextViewText(R.id.tv_home_name, entry.homeName)
+            setImageViewBitmap(R.id.iv_away_crest, awayBitmap)
+            setTextViewText(R.id.tv_away_name, entry.awayName)
+            setTextViewText(R.id.tv_center_vs, "VS")
+            setTextViewText(
+                R.id.tv_kickoff_clock,
+                if (stage == MatchReminderStage.KICKOFF_LIVE) "LIVE" else kickoffTime
+            )
+            setTextViewText(
+                R.id.tv_match_cta_hint,
+                if (entry.venueName.isNotBlank()) {
+                    "${entry.venueName} • Catch it live on SilverScreen"
+                } else {
+                    "Catch the match live on SilverScreen"
+                }
+            )
+        }
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_FOOTBALL_ALERTS)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setLargeIcon(dualCrestIcon)
+            .setContentTitle(headline)
+            .setContentText(collapsedSummary)
+            .setCustomBigContentView(expandedViews)
+            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_EVENT)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setAutoCancel(true)
+            .setContentIntent(pendingIntent)
+            .addAction(
+                android.R.drawable.ic_media_play,
+                "Watch Live",
+                pendingIntent
+            )
+            .build()
+
+        runCatching {
+            NotificationManagerCompat.from(context).notify(requestCode, notification)
+        }
     }
 }

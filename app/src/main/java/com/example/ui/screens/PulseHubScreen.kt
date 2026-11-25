@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.model.FootballLeagueOption
+import com.example.model.FootballMatch
 import com.example.model.LiveMatchChannel
 import com.example.model.MatchStatusPhase
 import com.example.model.NewsArticle
@@ -42,6 +43,8 @@ fun PulseHubScreen(
     onRefreshFootball: () -> Unit,
     onWatchLiveChannel: (LiveMatchChannel) -> Unit,
     onOpenManageChannels: () -> Unit,
+    onToggleAutoMatchAlerts: () -> Unit = {},
+    onToggleMatchReminder: (FootballMatch) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val liveMatchesCount = footballUiState.matches.count { it.phase == MatchStatusPhase.LIVE } +
@@ -98,6 +101,8 @@ fun PulseHubScreen(
                     onRefresh = onRefreshFootball,
                     onWatchLiveChannel = onWatchLiveChannel,
                     onOpenManageChannels = onOpenManageChannels,
+                    onToggleAutoMatchAlerts = onToggleAutoMatchAlerts,
+                    onToggleMatchReminder = onToggleMatchReminder,
                     modifier = Modifier.weight(1f)
                 )
             }

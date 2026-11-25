@@ -1,5 +1,6 @@
 package com.example.ui.viewmodel
 
+import android.content.Context
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -9,8 +10,12 @@ import com.example.model.FootballLeagueOption
 import com.example.model.FootballMatch
 import com.example.model.FootballStandingRow
 import com.example.model.LiveMatchChannel
+import com.example.model.MatchStatusPhase
+import com.example.notifications.FootballMatchReminderScheduler
+import com.example.notifications.FootballMatchReminderStore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,6 +27,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class FootballSubTab(val label: String) {
     MATCHES_AND_LIVE("Matches & Live"),
@@ -34,6 +40,9 @@ data class FootballUiState(
     val liveChannels: List<LiveMatchChannel> = emptyList(),
     val matches: List<FootballMatch> = emptyList(),
     val standings: List<FootballStandingRow> = emptyList(),
+    val autoMatchAlertsEnabled: Boolean = true,
+    val activeReminderMatchKeys: Set<String> = emptySet(),
+    val armedOfflineReminderCount: Int = 0,
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
     val lastUpdatedMillis: Long = 0L,
@@ -42,13 +51,22 @@ data class FootballUiState(
 
 class FootballViewModel(
     private val footballRepository: FootballRepository,
-    private val liveChannelRepository: LiveMatchChannelRepository
+    private val liveChannelRepository: LiveMatchChannelRepository,
+    appContext: Context? = null
 ) : ViewModel() {
+
+    private val appCtx = appContext?.applicationContext
+    private val reminderStore = appCtx?.let { FootballMatchReminderStore(it) }
 
     private val _selectedLeague = MutableStateFlow(FootballLeagueOption.TOP_MATCHES)
     private val _selectedSubTab = MutableStateFlow(FootballSubTab.MATCHES_AND_LIVE)
     private val _matches = MutableStateFlow<List<FootballMatch>>(emptyList())
     private val _standings = MutableStateFlow<List<FootballStandingRow>>(emptyList())
+    private val _autoMatchAlertsEnabled = MutableStateFlow(
+        reminderStore?.isAutoLeagueAlertsEnabled() ?: true
+    )
+    private val _activeReminderKeys = MutableStateFlow<Set<String>>(emptySet())
+    private val _armedOfflineCount = MutableStateFlow(0)
     private val _isLoading = MutableStateFlow(true)
     private val _isRefreshing = MutableStateFlow(false)
     private val _lastUpdatedMillis = MutableStateFlow(0L)
@@ -74,6 +92,14 @@ class FootballViewModel(
         _selectedSubTab
     ) { league, subTab -> league to subTab }
 
+    private val reminderStateFlow = combine(
+        _autoMatchAlertsEnabled,
+        _activeReminderKeys,
+        _armedOfflineCount
+    ) { autoEnabled, keys, armedCount ->
+        Triple(autoEnabled, keys, armedCount)
+    }
+
     private val statusFlow = combine(
         _isLoading,
         _isRefreshing,
@@ -94,16 +120,21 @@ class FootballViewModel(
     val uiState: StateFlow<FootballUiState> = combine(
         headerSelectionFlow,
         feedDataFlow,
+        reminderStateFlow,
         statusFlow
-    ) { selection, feedData, status ->
+    ) { selection, feedData, reminderState, status ->
         val (league, subTab) = selection
         val (channels, matches, standings) = feedData
+        val (autoEnabled, keys, armedCount) = reminderState
         FootballUiState(
             selectedLeague = league,
             selectedSubTab = subTab,
             liveChannels = channels,
             matches = matches,
             standings = standings,
+            autoMatchAlertsEnabled = autoEnabled,
+            activeReminderMatchKeys = keys,
+            armedOfflineReminderCount = armedCount,
             isLoading = status.isLoading && matches.isEmpty() && channels.isEmpty(),
             isRefreshing = status.isRefreshing,
             lastUpdatedMillis = status.lastUpdatedMillis,
@@ -117,6 +148,7 @@ class FootballViewModel(
 
     init {
         loadLeague(forceRefresh = false)
+        syncPriorityCompetitionsInBackground()
     }
 
     fun selectLeague(league: FootballLeagueOption) {
@@ -128,12 +160,87 @@ class FootballViewModel(
         loadLeague(forceRefresh = false)
     }
 
+    fun selectLeagueByCode(leagueCode: String) {
+        val target = FootballLeagueOption.entries.firstOrNull {
+            it.apiCode.equals(leagueCode, ignoreCase = true)
+        } ?: return
+        _selectedLeague.value = target
+        _selectedSubTab.value = FootballSubTab.MATCHES_AND_LIVE
+        loadLeague(forceRefresh = true)
+    }
+
     fun selectSubTab(subTab: FootballSubTab) {
         _selectedSubTab.value = subTab
     }
 
     fun refresh() {
         loadLeague(forceRefresh = true)
+        syncPriorityCompetitionsInBackground()
+    }
+
+    fun toggleAutoMatchAlerts() {
+        val store = reminderStore ?: return
+        val ctx = appCtx ?: return
+        val next = !store.isAutoLeagueAlertsEnabled()
+        store.setAutoLeagueAlertsEnabled(next)
+        _autoMatchAlertsEnabled.value = next
+
+        viewModelScope.launch(Dispatchers.IO) {
+            if (next) {
+                FootballMatchReminderScheduler.processSyncedMatches(
+                    context = ctx,
+                    matches = _matches.value,
+                    allowImmediateDispatch = false
+                )
+                syncPriorityLeagueList(ctx)
+            } else {
+                // Cancel alarms for auto-tracked priority matches that aren't explicitly pinned
+                val followed = store.getFollowedMatchIds()
+                store.getSavedMatches().forEach { entry ->
+                    if (entry.matchKey !in followed) {
+                        FootballMatchReminderScheduler.cancelMatchAlarms(ctx, entry.matchKey)
+                    }
+                }
+            }
+            refreshReminderSnapshot()
+        }
+
+        _events.tryEmit(
+            if (next) {
+                "Champions League & Premier League alerts enabled (works offline)."
+            } else {
+                "Automatic UCL & Premier League alerts paused."
+            }
+        )
+    }
+
+    fun toggleMatchReminder(match: FootballMatch) {
+        val store = reminderStore ?: return
+        val ctx = appCtx ?: return
+        val activeNow = store.toggleMatchReminder(match)
+        val key = FootballMatchReminderStore.stableMatchKey(match)
+
+        viewModelScope.launch(Dispatchers.IO) {
+            if (activeNow) {
+                FootballMatchReminderScheduler.processSyncedMatches(
+                    context = ctx,
+                    matches = listOf(match),
+                    allowImmediateDispatch = true
+                )
+            } else {
+                FootballMatchReminderScheduler.cancelMatchAlarms(ctx, key)
+            }
+            refreshReminderSnapshot()
+        }
+
+        val matchup = "${match.homeShort} vs ${match.awayShort}"
+        _events.tryEmit(
+            if (activeNow) {
+                "Alert set for $matchup (-60m, -15m & Kickoff — works offline)."
+            } else {
+                "Removed match alert for $matchup."
+            }
+        )
     }
 
     private fun loadLeague(forceRefresh: Boolean) {
@@ -154,6 +261,16 @@ class FootballViewModel(
                     _standings.value = snapshot.standings
                     _lastUpdatedMillis.value = snapshot.fetchedAtMillis
                     _errorMessage.value = null
+                    appCtx?.let { ctx ->
+                        withContext(Dispatchers.IO) {
+                            FootballMatchReminderScheduler.processSyncedMatches(
+                                context = ctx,
+                                matches = snapshot.matches,
+                                allowImmediateDispatch = true
+                            )
+                            refreshReminderSnapshot()
+                        }
+                    }
                     if (forceRefresh) {
                         _events.tryEmit("Updated ${league.label} match center")
                     }
@@ -170,6 +287,49 @@ class FootballViewModel(
             _isLoading.value = false
             _isRefreshing.value = false
         }
+    }
+
+    private fun syncPriorityCompetitionsInBackground() {
+        val ctx = appCtx ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            syncPriorityLeagueList(ctx)
+            refreshReminderSnapshot()
+        }
+    }
+
+    private suspend fun syncPriorityLeagueList(ctx: Context) {
+        val ucl = footballRepository
+            .getLeagueData(FootballLeagueOption.CHAMPIONS_LEAGUE, forceRefresh = false)
+            .getOrNull()
+            ?.matches
+            .orEmpty()
+        val epl = footballRepository
+            .getLeagueData(FootballLeagueOption.PREMIER_LEAGUE, forceRefresh = false)
+            .getOrNull()
+            ?.matches
+            .orEmpty()
+        val combined = ucl + epl
+        if (combined.isNotEmpty()) {
+            FootballMatchReminderScheduler.processSyncedMatches(
+                context = ctx,
+                matches = combined,
+                allowImmediateDispatch = true
+            )
+        } else {
+            FootballMatchReminderScheduler.scheduleAlarmsFromSavedMatches(ctx)
+        }
+    }
+
+    private fun refreshReminderSnapshot() {
+        val store = reminderStore ?: return
+        val currentMatches = _matches.value
+        val activeKeys = currentMatches
+            .filter { it.phase != MatchStatusPhase.FINISHED && store.isMatchReminderActive(it) }
+            .map { FootballMatchReminderStore.stableMatchKey(it) }
+            .toSet()
+        _activeReminderKeys.value = activeKeys
+        _armedOfflineCount.value = store.getSavedMatches()
+            .count { it.kickoffEpochMillis > System.currentTimeMillis() - 15 * 60_000L }
     }
 
     private data class FootballStatusSnapshot(

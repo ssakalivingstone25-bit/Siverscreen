@@ -73,6 +73,7 @@ import com.example.model.LiveMatchChannel
 import com.example.model.PlayerMode
 import com.example.model.PublishedMovie
 import com.example.model.UiState
+import com.example.notifications.FootballMatchReminderScheduler
 import com.example.notifications.NewMovieAlertScheduler
 import com.example.notifications.NewMovieMonitorStore
 import com.example.notifications.SilverScreenNotifications
@@ -214,6 +215,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         SilverScreenNotifications.ensureChannels(applicationContext)
         NewMovieAlertScheduler.schedulePeriodicChecks(applicationContext)
+        FootballMatchReminderScheduler.schedulePeriodicSync(applicationContext)
         handleNotificationIntent(intent)
 
         val pipFilter = IntentFilter().apply {
@@ -232,6 +234,7 @@ class MainActivity : ComponentActivity() {
         PipWindowHelper.syncActivityPipParams(this)
 
         lifecycleScope.launch(Dispatchers.IO) {
+            FootballMatchReminderScheduler.scheduleAlarmsFromSavedMatches(applicationContext)
             runCatching {
                 val reqConfig = com.google.android.gms.ads.RequestConfiguration.Builder()
                     .setTestDeviceIds(listOf(com.google.android.gms.ads.AdRequest.DEVICE_ID_EMULATOR))
@@ -274,6 +277,13 @@ class MainActivity : ComponentActivity() {
 
     private fun handleNotificationIntent(intent: Intent?) {
         if (intent == null) return
+        if (intent.getBooleanExtra(SilverScreenNotifications.EXTRA_OPEN_FOOTBALL_HUB, false)) {
+            val leagueCode = intent.getStringExtra(SilverScreenNotifications.EXTRA_MATCH_LEAGUE_CODE).orEmpty()
+            pendingDeepLinkRoute = "football_hub?league=${Uri.encode(leagueCode)}"
+            intent.removeExtra(SilverScreenNotifications.EXTRA_OPEN_FOOTBALL_HUB)
+            intent.removeExtra(SilverScreenNotifications.EXTRA_MATCH_LEAGUE_CODE)
+            return
+        }
         if (intent.getBooleanExtra(SilverScreenNotifications.EXTRA_OPEN_STUDIO, false)) {
             pendingDeepLinkRoute = DetailRoutes.CURATOR_STUDIO
             intent.removeExtra(SilverScreenNotifications.EXTRA_OPEN_STUDIO)
@@ -623,7 +633,8 @@ private fun SilverScreenAppShell(
             initializer {
                 FootballViewModel(
                     footballRepository = footballRepository,
-                    liveChannelRepository = liveMatchChannelRepository
+                    liveChannelRepository = liveMatchChannelRepository,
+                    appContext = appContext
                 )
             }
         }
@@ -738,11 +749,24 @@ private fun SilverScreenAppShell(
         val route = pendingDeepLinkRoute
         if (!route.isNullOrBlank()) {
             onConsumeDeepLinkRoute()
-            if (route == DetailRoutes.CURATOR_STUDIO && !isSignedIn) {
-                promptAccountSignIn()
-            } else {
-                navController.navigate(route) {
-                    launchSingleTop = true
+            when {
+                route.startsWith("football_hub") -> {
+                    val leagueCode = Uri.parse(route).getQueryParameter("league").orEmpty()
+                    pulseHubTab = PulseHubTab.FOOTBALL
+                    if (leagueCode.isNotBlank()) {
+                        footballViewModel.selectLeagueByCode(leagueCode)
+                    } else {
+                        footballViewModel.refresh()
+                    }
+                    navigateToTopDestination(TopDestination.NEWS)
+                }
+                route == DetailRoutes.CURATOR_STUDIO && !isSignedIn -> {
+                    promptAccountSignIn()
+                }
+                else -> {
+                    navController.navigate(route) {
+                        launchSingleTop = true
+                    }
                 }
             }
         }
@@ -943,6 +967,8 @@ private fun SilverScreenAppShell(
                                 onSelectFootballSubTab = footballViewModel::selectSubTab,
                                 onRefreshFootball = footballViewModel::refresh,
                                 onWatchLiveChannel = handleWatchLiveChannel,
+                                onToggleAutoMatchAlerts = footballViewModel::toggleAutoMatchAlerts,
+                                onToggleMatchReminder = footballViewModel::toggleMatchReminder,
                                 onOpenManageChannels = {
                                     if (isSignedIn) {
                                         navController.navigate(DetailRoutes.CURATOR_STUDIO)
