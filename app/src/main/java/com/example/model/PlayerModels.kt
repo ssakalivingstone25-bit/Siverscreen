@@ -1,9 +1,12 @@
 package com.example.model
 
+import java.util.Locale
+
 enum class PlayerMode(val routeValue: String) {
     CINEMA("cinema"),
     ORIGINAL("original"),
-    LIVE_FOOTBALL("live_football");
+    LIVE_FOOTBALL("live_football"),
+    LIVE_NEWS("live_news");
 
     companion object {
         fun fromRoute(raw: String?): PlayerMode =
@@ -11,10 +14,10 @@ enum class PlayerMode(val routeValue: String) {
     }
 }
 
-enum class VideoResizeOption(val label: String) {
-    FIT("Fit"),
-    FILL("Fill"),
-    ZOOM("Zoom");
+enum class VideoResizeOption(val label: String, val shortLabel: String) {
+    FIT("Fit to Screen", "Fit"),
+    FILL("Fill Screen", "Fill"),
+    ZOOM("Zoomed", "Zoom");
 
     fun next(): VideoResizeOption = when (this) {
         FIT -> FILL
@@ -30,52 +33,28 @@ enum class VideoQualityPreset(
     val maxHeight: Int,
     val preferHighestBitrate: Boolean
 ) {
-    AUTO_HD(
-        label = "Auto HD",
-        shortLabel = "Auto HD",
-        maxWidth = Int.MAX_VALUE,
-        maxHeight = Int.MAX_VALUE,
-        preferHighestBitrate = false
-    ),
-    FULL_HD_1080(
-        label = "1080p Full HD",
-        shortLabel = "1080p",
-        maxWidth = 1920,
-        maxHeight = 1080,
-        preferHighestBitrate = true
-    ),
-    HD_720(
-        label = "720p HD",
-        shortLabel = "720p",
-        maxWidth = 1280,
-        maxHeight = 720,
-        preferHighestBitrate = false
-    ),
-    DATA_SAVER_480(
-        label = "480p Smooth",
-        shortLabel = "480p",
-        maxWidth = 854,
-        maxHeight = 480,
-        preferHighestBitrate = false
-    );
+    AUTO_HD("Auto (Adaptive HD)", "Auto", 1920, 1080, false),
+    HIGH_1080P("1080p Full HD", "1080p", 1920, 1080, true),
+    HD_720P("720p HD", "720p", 1280, 720, true),
+    SD_480P("480p SD", "480p", 854, 480, false);
 
     fun next(): VideoQualityPreset = when (this) {
-        AUTO_HD -> FULL_HD_1080
-        FULL_HD_1080 -> HD_720
-        HD_720 -> DATA_SAVER_480
-        DATA_SAVER_480 -> AUTO_HD
+        AUTO_HD -> HIGH_1080P
+        HIGH_1080P -> HD_720P
+        HD_720P -> SD_480P
+        SD_480P -> AUTO_HD
     }
 }
 
-fun formatMediaTimestamp(ms: Long): String {
-    if (ms <= 0L) return "0:00"
-    val totalSeconds = ms / 1000L
-    val hours = totalSeconds / 3600L
-    val minutes = (totalSeconds % 3600L) / 60L
-    val seconds = totalSeconds % 60L
-    return if (hours > 0L) {
-        String.format(java.util.Locale.US, "%d:%02d:%02d", hours, minutes, seconds)
+fun formatMediaTimestamp(millis: Long): String {
+    if (millis <= 0L || millis == Long.MAX_VALUE) return "00:00"
+    val totalSeconds = (millis / 1000).coerceAtLeast(0L)
+    val hours = totalSeconds / 3600
+    val minutes = (totalSeconds % 3600) / 60
+    val seconds = totalSeconds % 60
+    return if (hours > 0) {
+        String.format(Locale.US, "%d:%02d:%02d", hours, minutes, seconds)
     } else {
-        String.format(java.util.Locale.US, "%d:%02d", minutes, seconds)
+        String.format(Locale.US, "%02d:%02d", minutes, seconds)
     }
 }

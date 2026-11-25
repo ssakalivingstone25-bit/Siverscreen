@@ -26,25 +26,25 @@ class PlayerModelsTest {
         assertEquals(VideoResizeOption.ZOOM, VideoResizeOption.FILL.next())
         assertEquals(VideoResizeOption.FIT, VideoResizeOption.ZOOM.next())
 
-        assertEquals("0:00", formatMediaTimestamp(0L))
-        assertEquals("0:00", formatMediaTimestamp(-500L))
-        assertEquals("0:45", formatMediaTimestamp(45_000L))
+        assertEquals("00:00", formatMediaTimestamp(0L))
+        assertEquals("00:00", formatMediaTimestamp(-500L))
+        assertEquals("00:45", formatMediaTimestamp(45_000L))
         assertEquals("12:08", formatMediaTimestamp(728_000L))
         assertEquals("1:36:05", formatMediaTimestamp(5_765_000L))
     }
 
     @Test
     fun `cycles video quality presets with valid resolution constraints`() {
-        assertEquals(VideoQualityPreset.FULL_HD_1080, VideoQualityPreset.AUTO_HD.next())
-        assertEquals(VideoQualityPreset.HD_720, VideoQualityPreset.FULL_HD_1080.next())
-        assertEquals(VideoQualityPreset.DATA_SAVER_480, VideoQualityPreset.HD_720.next())
-        assertEquals(VideoQualityPreset.AUTO_HD, VideoQualityPreset.DATA_SAVER_480.next())
+        assertEquals(VideoQualityPreset.HIGH_1080P, VideoQualityPreset.AUTO_HD.next())
+        assertEquals(VideoQualityPreset.HD_720P, VideoQualityPreset.HIGH_1080P.next())
+        assertEquals(VideoQualityPreset.SD_480P, VideoQualityPreset.HD_720P.next())
+        assertEquals(VideoQualityPreset.AUTO_HD, VideoQualityPreset.SD_480P.next())
 
-        assertTrue(VideoQualityPreset.FULL_HD_1080.preferHighestBitrate)
-        assertFalse(VideoQualityPreset.DATA_SAVER_480.preferHighestBitrate)
-        assertEquals(1920, VideoQualityPreset.FULL_HD_1080.maxWidth)
-        assertEquals(1080, VideoQualityPreset.FULL_HD_1080.maxHeight)
-        assertEquals(720, VideoQualityPreset.HD_720.maxHeight)
-        assertEquals(480, VideoQualityPreset.DATA_SAVER_480.maxHeight)
+        assertTrue(VideoQualityPreset.HIGH_1080P.preferHighestBitrate)
+        assertFalse(VideoQualityPreset.SD_480P.preferHighestBitrate)
+        assertEquals(1920, VideoQualityPreset.HIGH_1080P.maxWidth)
+        assertEquals(1080, VideoQualityPreset.HIGH_1080P.maxHeight)
+        assertEquals(720, VideoQualityPreset.HD_720P.maxHeight)
+        assertEquals(480, VideoQualityPreset.SD_480P.maxHeight)
     }
 }

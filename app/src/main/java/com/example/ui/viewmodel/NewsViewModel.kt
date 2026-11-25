@@ -1,16 +1,22 @@
 package com.example.ui.viewmodel
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.repository.LiveNewsBroadcastRepository
 import com.example.data.repository.NewsRepository
+import com.example.model.LiveNewsBroadcast
 import com.example.model.NewsArticle
 import com.example.model.NewsCategory
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -22,6 +28,7 @@ data class NewsUiState(
     val selectedCategory: NewsCategory = NewsCategory.ALL,
     val searchQuery: String = "",
     val articles: List<NewsArticle> = emptyList(),
+    val liveBroadcasts: List<LiveNewsBroadcast> = emptyList(),
     val expandedArticleIds: Set<String> = emptySet(),
     val loadingFullArticleIds: Set<String> = emptySet(),
     val fullTextByArticleId: Map<String, String> = emptyMap(),
@@ -32,10 +39,12 @@ data class NewsUiState(
 )
 
 class NewsViewModel(
-    private val newsRepository: NewsRepository = NewsRepository()
+    private val newsRepository: NewsRepository = NewsRepository(),
+    private val broadcastRepository: LiveNewsBroadcastRepository? = null
 ) : ViewModel() {
 
     private val _allArticles = MutableStateFlow<List<NewsArticle>>(emptyList())
+    private val _liveBroadcasts = MutableStateFlow<List<LiveNewsBroadcast>>(emptyList())
     private val _selectedCategory = MutableStateFlow(NewsCategory.ALL)
     private val _searchQuery = MutableStateFlow("")
     private val _isLoading = MutableStateFlow(true)
@@ -48,6 +57,29 @@ class NewsViewModel(
 
     private val _events = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val events: SharedFlow<String> = _events.asSharedFlow()
+
+    init {
+        refresh(force = false)
+        observeLiveBroadcasts()
+    }
+
+    private fun observeLiveBroadcasts() {
+        val repo = broadcastRepository ?: return
+        viewModelScope.launch {
+            repo.observeActiveBroadcasts()
+                .catch { err ->
+                    val firestoreErr = generateSequence(err) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreErr == null && err is CancellationException) throw err
+                    Log.w("NewsVM", "Live news broadcasts fallback", firestoreErr ?: err)
+                    emit(emptyList())
+                }
+                .collect { list ->
+                    _liveBroadcasts.value = list
+                }
+        }
+    }
 
     private val statusFlow = combine(
         _isLoading,
@@ -66,17 +98,24 @@ class NewsViewModel(
         NewsExpansionSnapshot(expandedIds, loadingIds, fullTextMap)
     }
 
-    val uiState: StateFlow<NewsUiState> = combine(
-        _allArticles,
-        _selectedCategory,
-        _searchQuery,
+    private val statusAndExpansionFlow = combine(
         statusFlow,
         expansionFlow
-    ) { all, category, query, status, expansion ->
+    ) { status, expansion ->
+        status to expansion
+    }
+
+    val uiState: StateFlow<NewsUiState> = combine(
+        _allArticles,
+        _liveBroadcasts,
+        _selectedCategory,
+        _searchQuery,
+        statusAndExpansionFlow
+    ) { allArticles, broadcasts, category, query, (status, expansion) ->
         val filteredByCategory = when (category) {
-            NewsCategory.ALL -> all
-            NewsCategory.UGANDA -> all.filter { it.isUgandaFocus || it.category == NewsCategory.UGANDA }
-            else -> all.filter { it.category == category }
+            NewsCategory.ALL -> allArticles
+            NewsCategory.UGANDA -> allArticles.filter { it.isUgandaFocus || it.category == NewsCategory.UGANDA }
+            else -> allArticles.filter { it.category == category }
         }
         val trimmedQuery = query.trim()
         val finalArticles = if (trimmedQuery.isBlank()) {
@@ -91,28 +130,25 @@ class NewsViewModel(
         }
 
         NewsUiState(
-            isLoading = status.isLoading && all.isEmpty(),
+            isLoading = status.isLoading && allArticles.isEmpty(),
             isRefreshing = status.isRefreshing,
             selectedCategory = category,
             searchQuery = query,
             articles = finalArticles,
+            liveBroadcasts = broadcasts,
             expandedArticleIds = expansion.expandedIds,
             loadingFullArticleIds = expansion.loadingIds,
             fullTextByArticleId = expansion.fullTextMap,
-            totalCount = all.size,
-            ugandaCount = all.count { it.isUgandaFocus || it.category == NewsCategory.UGANDA },
+            totalCount = allArticles.size,
+            ugandaCount = allArticles.count { it.isUgandaFocus || it.category == NewsCategory.UGANDA },
             lastUpdatedMillis = status.lastUpdatedMillis,
-            errorMessage = if (all.isEmpty()) status.errorMessage else null
+            errorMessage = if (allArticles.isEmpty()) status.errorMessage else null
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000L),
         initialValue = NewsUiState()
     )
-
-    init {
-        refresh(force = false)
-    }
 
     fun selectCategory(category: NewsCategory) {
         _selectedCategory.value = category
