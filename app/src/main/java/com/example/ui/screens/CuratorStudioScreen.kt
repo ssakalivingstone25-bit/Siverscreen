@@ -1,11 +1,15 @@
 package com.example.ui.screens
 
+import android.Manifest
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import com.example.data.remote.CompletedVideoUploadDraft
+import com.example.notifications.SilverScreenNotifications
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -79,6 +83,7 @@ import com.example.data.remote.R2UploadState
 import com.example.data.remote.R2UploadTarget
 import com.example.data.remote.StreamCheckState
 import com.example.data.remote.StreamUrlValidator
+import com.example.model.LiveMatchChannel
 import com.example.model.PublishedMovie
 import com.example.model.SeriesGrouping
 import com.example.ui.components.PosterFallback
@@ -117,6 +122,7 @@ fun CuratorStudioScreen(
     onUploadMediaToR2: (Uri, R2UploadTarget, onUploaded: (String, String?, String?, String?, Long) -> Unit) -> Unit,
     onCancelR2Upload: () -> Unit,
     onResetR2UploadState: () -> Unit,
+    onDismissPendingDraft: () -> Unit = {},
     onVerifyStreamUrl: (String) -> Unit,
     onResetStreamCheck: () -> Unit,
     onDismissPublishing: () -> Unit = {},
@@ -151,6 +157,22 @@ fun CuratorStudioScreen(
         isMandatory: Boolean,
         onComplete: () -> Unit
     ) -> Unit,
+    onSaveLiveChannel: (
+        existingId: String?,
+        matchTitle: String,
+        competition: String,
+        homeTeam: String,
+        awayTeam: String,
+        streamUrl: String,
+        qualityLabel: String,
+        kickoffInfo: String,
+        liveNow: Boolean,
+        active: Boolean,
+        onSaved: () -> Unit
+    ) -> Unit = { _, _, _, _, _, _, _, _, _, _, _ -> },
+    onToggleLiveChannelActive: (LiveMatchChannel) -> Unit = {},
+    onDeleteLiveChannel: (LiveMatchChannel) -> Unit = {},
+    onTestPlayLiveChannel: (LiveMatchChannel) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     BackHandler { onBack() }
@@ -160,11 +182,25 @@ fun CuratorStudioScreen(
     var showR2ConfigDialog by remember { mutableStateOf(false) }
     var showR2BucketBrowser by remember { mutableStateOf(false) }
     var showUpdateBroadcastDialog by remember { mutableStateOf(false) }
+    var showLiveChannelEditor by remember { mutableStateOf(false) }
+    var editingLiveChannel by remember { mutableStateOf<LiveMatchChannel?>(null) }
+    var deleteLiveChannelCandidate by remember { mutableStateOf<LiveMatchChannel?>(null) }
     var editingMovie by remember { mutableStateOf<PublishedMovie?>(null) }
     var prefilledSeriesTemplate by remember { mutableStateOf<PublishedMovie?>(null) }
     var prefilledTitle by remember { mutableStateOf("") }
     var prefilledStreamUrl by remember { mutableStateOf("") }
+    var prefilledPosterUrl by remember { mutableStateOf("") }
+    var prefilledBackdropUrl by remember { mutableStateOf("") }
+    var prefilledRuntimeSeconds by remember { mutableStateOf(0L) }
     var deleteCandidate by remember { mutableStateOf<PublishedMovie?>(null) }
+    var notificationsGranted by remember {
+        mutableStateOf(SilverScreenNotifications.hasNotificationPermission(context))
+    }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        notificationsGranted = granted || SilverScreenNotifications.hasNotificationPermission(context)
+    }
 
     val openUrl: (String) -> Unit = { url ->
         runCatching {
@@ -233,6 +269,9 @@ fun CuratorStudioScreen(
                     prefilledSeriesTemplate = null
                     prefilledTitle = ""
                     prefilledStreamUrl = ""
+                    prefilledPosterUrl = ""
+                    prefilledBackdropUrl = ""
+                    prefilledRuntimeSeconds = 0L
                     onResetStreamCheck()
                     onResetR2UploadState()
                     showEditor = true
@@ -298,6 +337,9 @@ fun CuratorStudioScreen(
                                 prefilledSeriesTemplate = null
                                 prefilledTitle = ""
                                 prefilledStreamUrl = ""
+                                prefilledPosterUrl = ""
+                                prefilledBackdropUrl = ""
+                                prefilledRuntimeSeconds = 0L
                                 onResetStreamCheck()
                                 onResetR2UploadState()
                                 showEditor = true
@@ -319,6 +361,86 @@ fun CuratorStudioScreen(
                             Text("Add & Publish Movie")
                         }
                     }
+                }
+            }
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notificationsGranted) {
+                item(key = "studio_notification_permission") {
+                    Surface(
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = FontAwesomeIcons.Solid.BroadcastTower,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Enable Background Upload Alerts",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "See live progress and get notified when your movie finishes uploading.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Button(
+                                onClick = {
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                },
+                                contentPadding = PaddingValues(horizontal = 12.dp),
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("studio_enable_notifications_button")
+                            ) {
+                                Text("Enable")
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (uiState.r2State.uploadState is R2UploadState.Preparing ||
+                uiState.r2State.uploadState is R2UploadState.Uploading ||
+                uiState.r2State.uploadState is R2UploadState.Failed
+            ) {
+                item(key = "studio_bg_upload_progress") {
+                    R2UploadProgressCard(
+                        uploadState = uiState.r2State.uploadState,
+                        onCancel = onCancelR2Upload
+                    )
+                }
+            }
+
+            uiState.r2State.pendingVideoDraft?.let { draft ->
+                item(key = "studio_pending_completed_draft") {
+                    CompletedUploadReadyCard(
+                        draft = draft,
+                        onFinalizePublish = {
+                            editingMovie = null
+                            prefilledSeriesTemplate = null
+                            prefilledTitle = draft.suggestedTitle
+                            prefilledStreamUrl = draft.publicUrl
+                            prefilledPosterUrl = draft.posterUrl
+                            prefilledBackdropUrl = draft.backdropUrl
+                            prefilledRuntimeSeconds = draft.runtimeSeconds
+                            onResetStreamCheck()
+                            onResetR2UploadState()
+                            showEditor = true
+                        },
+                        onDismiss = onDismissPendingDraft
+                    )
                 }
             }
 
@@ -347,6 +469,23 @@ fun CuratorStudioScreen(
                 AppUpdateManagerCard(
                     appUpdateInfo = uiState.appUpdateInfo,
                     onOpenPublishDialog = { showUpdateBroadcastDialog = true }
+                )
+            }
+
+            item(key = "studio_live_football_channels") {
+                LiveChannelsStudioCard(
+                    channels = uiState.liveChannels,
+                    onAddChannel = {
+                        editingLiveChannel = null
+                        showLiveChannelEditor = true
+                    },
+                    onTestPlayChannel = onTestPlayLiveChannel,
+                    onEditChannel = { ch ->
+                        editingLiveChannel = ch
+                        showLiveChannelEditor = true
+                    },
+                    onToggleActive = onToggleLiveChannelActive,
+                    onDeleteChannel = { ch -> deleteLiveChannelCandidate = ch }
                 )
             }
 
@@ -392,6 +531,9 @@ fun CuratorStudioScreen(
                             prefilledSeriesTemplate = null
                             prefilledTitle = ""
                             prefilledStreamUrl = ""
+                            prefilledPosterUrl = ""
+                            prefilledBackdropUrl = ""
+                            prefilledRuntimeSeconds = 0L
                             onResetStreamCheck()
                             onResetR2UploadState()
                             showEditor = true
@@ -408,6 +550,9 @@ fun CuratorStudioScreen(
                             editingMovie = null
                             prefilledTitle = ""
                             prefilledStreamUrl = ""
+                            prefilledPosterUrl = ""
+                            prefilledBackdropUrl = ""
+                            prefilledRuntimeSeconds = 0L
                             prefilledSeriesTemplate = movie.copy(
                                 id = "",
                                 streamUrl = "",
@@ -436,6 +581,9 @@ fun CuratorStudioScreen(
             prefilledSeriesTemplate = prefilledSeriesTemplate,
             prefilledTitle = prefilledTitle,
             prefilledStreamUrl = prefilledStreamUrl,
+            prefilledPosterUrl = prefilledPosterUrl,
+            prefilledBackdropUrl = prefilledBackdropUrl,
+            prefilledRuntimeSeconds = prefilledRuntimeSeconds,
             uiState = uiState,
             onVerifyStreamUrl = onVerifyStreamUrl,
             onResetStreamCheck = onResetStreamCheck,
@@ -446,7 +594,7 @@ fun CuratorStudioScreen(
             onOpenR2Config = { showR2ConfigDialog = true },
             onOpenCloudflareR2 = openCloudflareR2,
             onDismiss = {
-                onCancelR2Upload()
+                // Keep active background uploads running when closing the editor dialog
                 showEditor = false
             },
             onSave = { title, overview, streamUrl, posterUrl, backdropUrl, year, runtimeMinutes, runtimeSeconds, genres, vjName, vjNote, isPublished, isSeries, seasonNumber, episodeNumber, episodeTitle ->
@@ -501,6 +649,9 @@ fun CuratorStudioScreen(
                 prefilledSeriesTemplate = null
                 prefilledTitle = R2Config.suggestTitleFromFileName(obj.fileName)
                 prefilledStreamUrl = obj.publicUrl
+                prefilledPosterUrl = ""
+                prefilledBackdropUrl = ""
+                prefilledRuntimeSeconds = 0L
                 onResetStreamCheck()
                 onResetR2UploadState()
                 showEditor = true
@@ -527,7 +678,6 @@ fun CuratorStudioScreen(
                 }
             },
             onDismiss = {
-                onCancelR2Upload()
                 showUpdateBroadcastDialog = false
             }
         )
@@ -554,6 +704,57 @@ fun CuratorStudioScreen(
             },
             dismissButton = {
                 TextButton(onClick = { deleteCandidate = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    if (showLiveChannelEditor) {
+        LiveMatchChannelEditorDialog(
+            initial = editingLiveChannel,
+            isSaving = uiState.isSaving,
+            onDismiss = { showLiveChannelEditor = false },
+            onSave = { matchTitle, competition, homeTeam, awayTeam, streamUrl, qualityLabel, kickoffInfo, liveNow, active ->
+                onSaveLiveChannel(
+                    editingLiveChannel?.id,
+                    matchTitle,
+                    competition,
+                    homeTeam,
+                    awayTeam,
+                    streamUrl,
+                    qualityLabel,
+                    kickoffInfo,
+                    liveNow,
+                    active
+                ) {
+                    showLiveChannelEditor = false
+                }
+            }
+        )
+    }
+
+    deleteLiveChannelCandidate?.let { channel ->
+        AlertDialog(
+            onDismissRequest = { deleteLiveChannelCandidate = null },
+            title = { Text("Remove \"${channel.matchTitle}\"?") },
+            text = { Text("This deletes the live match channel from Football Hub.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteLiveChannel(channel)
+                        deleteLiveChannelCandidate = null
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
+                ) {
+                    Text("Remove")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteLiveChannelCandidate = null }) {
                     Text("Cancel")
                 }
             }
@@ -768,6 +969,88 @@ private fun StudioMovieItemCard(
     }
 }
 
+@Composable
+private fun CompletedUploadReadyCard(
+    draft: CompletedVideoUploadDraft,
+    onFinalizePublish: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = EmeraldMatch.copy(alpha = 0.14f),
+        border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.65f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("studio_completed_draft_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = FontAwesomeIcons.Solid.CheckCircle,
+                        contentDescription = null,
+                        tint = EmeraldMatch,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "Background Upload Ready to Publish",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = EmeraldMatch,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.minimumInteractiveComponentSize()
+                ) {
+                    Icon(
+                        imageVector = FontAwesomeIcons.Solid.Times,
+                        contentDescription = "Dismiss finished draft",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
+
+            Text(
+                text = draft.suggestedTitle.ifBlank { draft.fileName },
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = "Your movie video, auto-generated poster/backdrop, and runtime are saved. Tap below to add VJ/genres and publish.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Button(
+                onClick = onFinalizePublish,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = EmeraldMatch,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("studio_finalize_draft_button")
+            ) {
+                Text("Review & Finalize Publishing")
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MovieEditorDialog(
@@ -775,6 +1058,9 @@ private fun MovieEditorDialog(
     prefilledSeriesTemplate: PublishedMovie? = null,
     prefilledTitle: String,
     prefilledStreamUrl: String,
+    prefilledPosterUrl: String = "",
+    prefilledBackdropUrl: String = "",
+    prefilledRuntimeSeconds: Long = 0L,
     uiState: CuratorStudioUiModel,
     onVerifyStreamUrl: (String) -> Unit,
     onResetStreamCheck: () -> Unit,
@@ -811,14 +1097,23 @@ private fun MovieEditorDialog(
     var streamUrl by remember(initial, prefilledSeriesTemplate, prefilledStreamUrl) {
         mutableStateOf(initial?.streamUrl ?: prefilledStreamUrl)
     }
-    var posterUrl by remember(initial, prefilledSeriesTemplate) { mutableStateOf(seed?.posterUrl.orEmpty()) }
-    var backdropUrl by remember(initial, prefilledSeriesTemplate) { mutableStateOf(seed?.backdropUrl.orEmpty()) }
-    var releaseYear by remember(initial, prefilledSeriesTemplate) { mutableStateOf(seed?.releaseYear.orEmpty()) }
-    var runtimeText by remember(initial, prefilledSeriesTemplate) {
-        mutableStateOf(initial?.runtimeMinutes?.takeIf { it > 0L }?.toString().orEmpty())
+    var posterUrl by remember(initial, prefilledSeriesTemplate, prefilledPosterUrl) {
+        mutableStateOf(seed?.posterUrl?.takeIf { it.isNotBlank() } ?: prefilledPosterUrl)
     }
-    var extractedRuntimeSeconds by remember(initial, prefilledSeriesTemplate) {
-        mutableStateOf(initial?.runtimeSeconds ?: (initial?.runtimeMinutes ?: 0L) * 60L)
+    var backdropUrl by remember(initial, prefilledSeriesTemplate, prefilledBackdropUrl) {
+        mutableStateOf(seed?.backdropUrl?.takeIf { it.isNotBlank() } ?: prefilledBackdropUrl)
+    }
+    var releaseYear by remember(initial, prefilledSeriesTemplate) { mutableStateOf(seed?.releaseYear.orEmpty()) }
+    var runtimeText by remember(initial, prefilledSeriesTemplate, prefilledRuntimeSeconds) {
+        val initialMins = initial?.runtimeMinutes?.takeIf { it > 0L }
+            ?: prefilledRuntimeSeconds.takeIf { it > 0L }?.let { (it + 59L) / 60L }
+        mutableStateOf(initialMins?.toString().orEmpty())
+    }
+    var extractedRuntimeSeconds by remember(initial, prefilledSeriesTemplate, prefilledRuntimeSeconds) {
+        val secs = initial?.runtimeSeconds?.takeIf { it > 0L }
+            ?: ((initial?.runtimeMinutes ?: 0L) * 60L).takeIf { it > 0L }
+            ?: prefilledRuntimeSeconds
+        mutableStateOf(secs)
     }
     var overview by remember(initial, prefilledSeriesTemplate) { mutableStateOf(seed?.overview.orEmpty()) }
     var vjName by remember(initial, prefilledSeriesTemplate) { mutableStateOf(seed?.vjName.orEmpty()) }

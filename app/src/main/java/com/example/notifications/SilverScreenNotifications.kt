@@ -1,0 +1,351 @@
+package com.example.notifications
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import com.example.MainActivity
+import com.example.R
+import com.example.data.remote.R2UploadService
+import com.example.data.remote.R2UploadTarget
+import com.example.data.remote.formatByteCount
+import com.example.model.PublishedMovie
+import com.example.player.PlaybackBackgroundService
+
+object SilverScreenNotifications {
+
+    const val CHANNEL_UPLOADS = "silverscreen_uploads"
+    const val CHANNEL_UPLOAD_COMPLETE = "silverscreen_upload_complete"
+    const val CHANNEL_NEW_MOVIES = "silverscreen_new_movies"
+    const val CHANNEL_PLAYBACK = "silverscreen_media_playback"
+
+    const val NOTIFICATION_ID_UPLOAD_PROGRESS = 4001
+    const val NOTIFICATION_ID_UPLOAD_RESULT = 4002
+    const val NOTIFICATION_ID_PLAYBACK = 4003
+    private const val NOTIFICATION_ID_NEW_MOVIE_BASE = 5000
+
+    const val EXTRA_OPEN_STUDIO = "extra_open_studio"
+    const val EXTRA_MOVIE_DOC_ID = "extra_movie_doc_id"
+    const val EXTRA_MOVIE_NUMERIC_ID = "extra_movie_numeric_id"
+
+    fun ensureChannels(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+
+        val uploadChannel = NotificationChannel(
+            CHANNEL_UPLOADS,
+            "Background Movie Uploads",
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            description = "Live upload progress while movies or artwork upload in the background."
+            setShowBadge(false)
+        }
+
+        val uploadDoneChannel = NotificationChannel(
+            CHANNEL_UPLOAD_COMPLETE,
+            "Upload Completed Alerts",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "Notifies you when a movie upload finishes so you can finalize publishing."
+        }
+
+        val newMoviesChannel = NotificationChannel(
+            CHANNEL_NEW_MOVIES,
+            "New Movie & Episode Releases",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "Alerts you whenever a new movie or series episode is published on SilverScreen."
+        }
+
+        val playbackChannel = NotificationChannel(
+            CHANNEL_PLAYBACK,
+            "Background Audio & Mini-Player",
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            description = "Keeps cinema audio and live match commentary running while using other apps."
+            setShowBadge(false)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
+
+        manager.createNotificationChannels(
+            listOf(uploadChannel, uploadDoneChannel, newMoviesChannel, playbackChannel)
+        )
+    }
+
+    fun hasNotificationPermission(context: Context): Boolean {
+        val systemEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
+        if (!systemEnabled) return false
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+    }
+
+    fun buildUploadProgressNotification(
+        context: Context,
+        fileName: String,
+        target: R2UploadTarget,
+        uploadedBytes: Long,
+        totalBytes: Long,
+        partNumber: Int,
+        totalParts: Int,
+        isPreparing: Boolean
+    ): Notification {
+        ensureChannels(context)
+
+        val openStudioIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_OPEN_STUDIO, true)
+        }
+        val contentPendingIntent = PendingIntent.getActivity(
+            context,
+            101,
+            openStudioIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val cancelIntent = R2UploadService.createCancelIntent(context)
+        val cancelPendingIntent = PendingIntent.getService(
+            context,
+            102,
+            cancelIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val pct = if (totalBytes > 0L) {
+            ((uploadedBytes * 100L) / totalBytes).toInt().coerceIn(0, 100)
+        } else {
+            0
+        }
+
+        val title = when {
+            isPreparing -> "Preparing ${target.label}: $fileName"
+            pct > 0 -> "Uploading ${target.label} ($pct%)"
+            else -> "Uploading ${target.label}…"
+        }
+
+        val detail = when {
+            isPreparing -> "Opening file from device storage…"
+            totalBytes > 0L && totalParts > 1 ->
+                "$fileName • ${formatByteCount(uploadedBytes)} / ${formatByteCount(totalBytes)} (Part $partNumber/$totalParts)"
+            totalBytes > 0L ->
+                "$fileName • ${formatByteCount(uploadedBytes)} / ${formatByteCount(totalBytes)}"
+            else -> fileName
+        }
+
+        return NotificationCompat.Builder(context, CHANNEL_UPLOADS)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle(title)
+            .setContentText(detail)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(detail))
+            .setOnlyAlertOnce(true)
+            .setOngoing(true)
+            .setProgress(100, pct, isPreparing || totalBytes <= 0L)
+            .setContentIntent(contentPendingIntent)
+            .addAction(0, "Cancel", cancelPendingIntent)
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .build()
+    }
+
+    fun showUploadCompletedNotification(
+        context: Context,
+        displayTitle: String,
+        target: R2UploadTarget
+    ) {
+        ensureChannels(context)
+        if (!hasNotificationPermission(context)) return
+
+        val openStudioIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_OPEN_STUDIO, true)
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            103,
+            openStudioIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val title = if (target == R2UploadTarget.VIDEO) {
+            "Upload Finished: $displayTitle"
+        } else {
+            "${target.label} Uploaded"
+        }
+        val body = if (target == R2UploadTarget.VIDEO) {
+            "Video, poster & runtime are ready. Tap to open Curator Studio and finalize publishing."
+        } else {
+            "$displayTitle is uploaded and ready in Curator Studio."
+        }
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_UPLOAD_COMPLETE)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(pendingIntent)
+            .build()
+
+        runCatching {
+            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID_UPLOAD_RESULT, notification)
+        }
+    }
+
+    fun showUploadFailedNotification(
+        context: Context,
+        fileName: String,
+        reason: String
+    ) {
+        ensureChannels(context)
+        if (!hasNotificationPermission(context)) return
+
+        val openStudioIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_OPEN_STUDIO, true)
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            104,
+            openStudioIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_UPLOAD_COMPLETE)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle("Upload Interrupted: $fileName")
+            .setContentText(reason)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(reason))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(pendingIntent)
+            .build()
+
+        runCatching {
+            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID_UPLOAD_RESULT, notification)
+        }
+    }
+
+    fun showNewMoviePublishedNotification(
+        context: Context,
+        movie: PublishedMovie
+    ) {
+        ensureChannels(context)
+        if (!hasNotificationPermission(context)) return
+
+        val detailIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_MOVIE_DOC_ID, movie.id)
+            putExtra(EXTRA_MOVIE_NUMERIC_ID, movie.stableNumericId)
+        }
+        val requestCode = NOTIFICATION_ID_NEW_MOVIE_BASE + (movie.id.hashCode() and 0x7FFF)
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            requestCode,
+            detailIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val headline = if (movie.isSeries) {
+            "New Episode: ${movie.title} (${movie.formattedSeasonEpisode})"
+        } else {
+            "New Movie on SilverScreen: ${movie.title}"
+        }
+
+        val details = buildList {
+            if (movie.vjName.isNotBlank()) add("Narrated by ${movie.vjName}")
+            if (movie.formattedRuntime.isNotBlank() && movie.formattedRuntime != "HD") add(movie.formattedRuntime)
+            add("Tap to watch or download now")
+        }.joinToString(" • ")
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_NEW_MOVIES)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle(headline)
+            .setContentText(details)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(details))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(pendingIntent)
+            .build()
+
+        runCatching {
+            NotificationManagerCompat.from(context).notify(requestCode, notification)
+        }
+    }
+
+    fun buildBackgroundPlaybackNotification(
+        context: Context,
+        title: String,
+        subtitle: String,
+        isPlaying: Boolean,
+        isLive: Boolean
+    ): Notification {
+        ensureChannels(context)
+
+        val openPlayerIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+        }
+        val contentPendingIntent = PendingIntent.getActivity(
+            context,
+            201,
+            openPlayerIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val togglePendingIntent = PendingIntent.getService(
+            context,
+            202,
+            PlaybackBackgroundService.createTogglePlayIntent(context),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val stopPendingIntent = PendingIntent.getService(
+            context,
+            203,
+            PlaybackBackgroundService.createStopIntent(context),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val contentLabel = buildList {
+            if (isLive) add("LIVE BROADCAST")
+            if (subtitle.isNotBlank()) add(subtitle)
+            add(if (isPlaying) "Playing in background" else "Paused")
+        }.joinToString(" • ")
+
+        return NotificationCompat.Builder(context, CHANNEL_PLAYBACK)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle(title.ifBlank { "SilverScreen" })
+            .setContentText(contentLabel)
+            .setOnlyAlertOnce(true)
+            .setOngoing(isPlaying)
+            .setSilent(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .setContentIntent(contentPendingIntent)
+            .addAction(
+                if (isPlaying) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,
+                if (isPlaying) "Pause" else "Play",
+                togglePendingIntent
+            )
+            .addAction(
+                android.R.drawable.ic_menu_close_clear_cancel,
+                "Stop",
+                stopPendingIntent
+            )
+            .build()
+    }
+}

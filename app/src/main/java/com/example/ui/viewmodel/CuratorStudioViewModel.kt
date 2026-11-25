@@ -7,16 +7,20 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.remote.CloudflareR2Client
+import com.example.data.remote.CompletedVideoUploadDraft
 import com.example.data.remote.R2BucketObject
 import com.example.data.remote.R2Config
 import com.example.data.remote.R2CredentialsStore
+import com.example.data.remote.R2UploadCoordinator
 import com.example.data.remote.R2UploadState
 import com.example.data.remote.R2UploadTarget
 import com.example.data.remote.StreamCheckState
 import com.example.data.remote.StreamUrlValidator
+import com.example.data.repository.LiveMatchChannelRepository
 import com.example.data.repository.PublishedMovieRepository
 import com.example.model.GenreCatalog
 import com.example.model.GenreItem
+import com.example.model.LiveMatchChannel
 import com.example.model.PublishedMovie
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
@@ -60,7 +64,8 @@ data class R2StudioState(
     val isLoadingBucket: Boolean = false,
     val connectionNotice: String? = null,
     val isConnectionError: Boolean = false,
-    val uploadState: R2UploadState = R2UploadState.Idle
+    val uploadState: R2UploadState = R2UploadState.Idle,
+    val pendingVideoDraft: CompletedVideoUploadDraft? = null
 ) {
     val isConnected: Boolean
         get() = config?.isComplete == true
@@ -68,6 +73,7 @@ data class R2StudioState(
 
 data class CuratorStudioUiModel(
     val studioMovies: List<PublishedMovie> = emptyList(),
+    val liveChannels: List<LiveMatchChannel> = emptyList(),
     val genres: List<GenreItem> = GenreCatalog.allGenres,
     val isSaving: Boolean = false,
     val publishingState: PublishingState = PublishingState.Idle,
@@ -77,15 +83,10 @@ data class CuratorStudioUiModel(
     val isPublishingUpdate: Boolean = false
 )
 
-data class VideoAutoMeta(
-    val runtimeSeconds: Long,
-    val posterUrl: String,
-    val backdropUrl: String
-)
-
 class CuratorStudioViewModel(
     appContext: Context,
     private val publishedMovieRepository: PublishedMovieRepository,
+    private val liveMatchChannelRepository: LiveMatchChannelRepository,
     private val appUpdateRepository: com.example.data.repository.AppUpdateRepository,
     private val publisherId: String
 ) : ViewModel() {
@@ -97,13 +98,71 @@ class CuratorStudioViewModel(
     private val isPublishingUpdate = MutableStateFlow(false)
     private val publishingState = MutableStateFlow<PublishingState>(PublishingState.Idle)
     private val streamCheckState = MutableStateFlow<StreamCheckState>(StreamCheckState.Idle)
-    private val r2State = MutableStateFlow(
+    private val r2BaseState = MutableStateFlow(
         R2StudioState(config = credentialsStore.loadConfig())
     )
-    private var activeUploadJob: Job? = null
+    private var activeEditorCallback: ((String, String?, String?, String?, Long) -> Unit)? = null
+    private var activeAssetTarget: R2UploadTarget? = null
 
     private val _events = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val events: SharedFlow<String> = _events.asSharedFlow()
+
+    init {
+        R2UploadCoordinator.hydratePendingDraft(context)
+
+        viewModelScope.launch {
+            R2UploadCoordinator.events.collect { msg ->
+                _events.tryEmit(msg)
+            }
+        }
+
+        viewModelScope.launch {
+            R2UploadCoordinator.pendingVideoDraft.collect { draft ->
+                if (draft != null && activeAssetTarget == R2UploadTarget.VIDEO) {
+                    streamCheckState.value = StreamCheckState.Verified(
+                        summary = "Uploaded to Cloudflare R2 • Direct HTTPS stream ready",
+                        supportsByteRanges = true
+                    )
+                    activeEditorCallback?.invoke(
+                        draft.publicUrl,
+                        draft.suggestedTitle.takeIf { it.isNotBlank() },
+                        draft.posterUrl.takeIf { it.isNotBlank() },
+                        draft.backdropUrl.takeIf { it.isNotBlank() },
+                        draft.runtimeSeconds
+                    )
+                    activeAssetTarget = null
+                    activeEditorCallback = null
+                    refreshR2Bucket()
+                }
+            }
+        }
+
+        viewModelScope.launch {
+            R2UploadCoordinator.completedAssets.collect { asset ->
+                if (activeAssetTarget == asset.target) {
+                    activeEditorCallback?.invoke(asset.publicUrl, null, null, null, 0L)
+                    activeAssetTarget = null
+                    activeEditorCallback = null
+                }
+                refreshR2Bucket()
+            }
+        }
+    }
+
+    private val r2State: StateFlow<R2StudioState> = combine(
+        r2BaseState,
+        R2UploadCoordinator.uploadState,
+        R2UploadCoordinator.pendingVideoDraft
+    ) { base, uploadState, pendingDraft ->
+        base.copy(
+            uploadState = uploadState,
+            pendingVideoDraft = pendingDraft
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000L),
+        initialValue = r2BaseState.value
+    )
 
     private val studioMoviesSafeFlow = publishedMovieRepository.observeStudioMovies(publisherId)
         .catch { error ->
@@ -112,6 +171,16 @@ class CuratorStudioViewModel(
                 .firstOrNull()
             if (firestoreError == null && error is CancellationException) throw error
             Log.w(TAG, "Studio movies observer fallback", firestoreError ?: error)
+            emit(emptyList())
+        }
+
+    private val liveChannelsSafeFlow = liveMatchChannelRepository.observeCuratorChannels(publisherId)
+        .catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<com.google.firebase.firestore.FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+            Log.w(TAG, "Studio live channels observer fallback", firestoreError ?: error)
             emit(emptyList())
         }
 
@@ -134,21 +203,23 @@ class CuratorStudioViewModel(
 
     private val updateFlow = combine(
         appUpdateRepository.observeUpdateInfo(),
-        isPublishingUpdate
-    ) { upd, pub -> upd to pub }
+        isPublishingUpdate,
+        liveChannelsSafeFlow
+    ) { upd, pub, channels -> Triple(upd, pub, channels) }
 
     val uiState: StateFlow<CuratorStudioUiModel> = combine(
         baseStateFlow,
         updateFlow
-    ) { base, updatePair ->
+    ) { base, updateTriple ->
         base.copy(
-            appUpdateInfo = updatePair.first,
-            isPublishingUpdate = updatePair.second
+            appUpdateInfo = updateTriple.first,
+            isPublishingUpdate = updateTriple.second,
+            liveChannels = updateTriple.third
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000L),
-        initialValue = CuratorStudioUiModel(r2State = r2State.value)
+        initialValue = CuratorStudioUiModel(r2State = r2BaseState.value)
     )
 
     fun publishAppUpdate(
@@ -198,7 +269,7 @@ class CuratorStudioViewModel(
             publicBaseUrl = rawConfig.normalizedPublicBaseUrl
         )
         if (!clean.isComplete) {
-            r2State.update {
+            r2BaseState.update {
                 it.copy(
                     connectionNotice = "Fill Account ID (or S3 URL), Bucket Name, Access Key, Secret Key, and https:// Public URL.",
                     isConnectionError = true
@@ -208,7 +279,7 @@ class CuratorStudioViewModel(
         }
 
         viewModelScope.launch {
-            r2State.update {
+            r2BaseState.update {
                 it.copy(
                     isLoadingBucket = true,
                     connectionNotice = null,
@@ -218,7 +289,7 @@ class CuratorStudioViewModel(
             val result = CloudflareR2Client.listObjects(clean)
             result.onSuccess { objects ->
                 credentialsStore.saveConfig(clean)
-                r2State.update {
+                r2BaseState.update {
                     it.copy(
                         config = clean,
                         bucketObjects = objects,
@@ -230,7 +301,7 @@ class CuratorStudioViewModel(
                 _events.tryEmit("Cloudflare R2 connected (${clean.normalizedBucketName})")
                 onConnected()
             }.onFailure { err ->
-                r2State.update {
+                r2BaseState.update {
                     it.copy(
                         isLoadingBucket = false,
                         connectionNotice = err.localizedMessage ?: "Failed to connect to R2 bucket.",
@@ -242,22 +313,22 @@ class CuratorStudioViewModel(
     }
 
     fun disconnectR2() {
-        activeUploadJob?.cancel()
+        R2UploadCoordinator.cancelUpload(context)
         credentialsStore.clearConfig()
-        r2State.value = R2StudioState()
+        r2BaseState.value = R2StudioState()
         _events.tryEmit("Removed saved R2 credentials from this device.")
     }
 
     fun refreshR2Bucket() {
-        val config = r2State.value.config ?: return
+        val config = r2BaseState.value.config ?: return
         if (!config.isComplete) return
         viewModelScope.launch {
-            r2State.update {
+            r2BaseState.update {
                 it.copy(isLoadingBucket = true, connectionNotice = null, isConnectionError = false)
             }
             CloudflareR2Client.listObjects(config)
                 .onSuccess { objects ->
-                    r2State.update {
+                    r2BaseState.update {
                         it.copy(
                             bucketObjects = objects,
                             isLoadingBucket = false,
@@ -268,7 +339,7 @@ class CuratorStudioViewModel(
                 }
                 .onFailure { err ->
                     val msg = err.localizedMessage ?: "Unable to list R2 bucket files."
-                    r2State.update {
+                    r2BaseState.update {
                         it.copy(
                             isLoadingBucket = false,
                             connectionNotice = msg,
@@ -285,165 +356,29 @@ class CuratorStudioViewModel(
         target: R2UploadTarget,
         onUploaded: (publicUrl: String, suggestedTitle: String?, posterUrl: String?, backdropUrl: String?, runtimeSeconds: Long) -> Unit
     ) {
-        val config = r2State.value.config
+        val config = r2BaseState.value.config
         if (config == null || !config.isComplete) {
             _events.tryEmit("Connect your Cloudflare R2 bucket first.")
             return
         }
 
-        activeUploadJob?.cancel()
-        activeUploadJob = viewModelScope.launch {
-            val metadata = withContext(Dispatchers.IO) { resolveUriMetadata(uri, target) }
-            val fallbackExt = when (target) {
-                R2UploadTarget.VIDEO -> "mp4"
-                R2UploadTarget.POSTER, R2UploadTarget.BACKDROP -> "jpg"
-                R2UploadTarget.APK -> "apk"
-            }
-            val objectKey = if (target == R2UploadTarget.APK) {
-                "releases/SilverScreen-latest.apk"
-            } else {
-                R2Config.sanitizeObjectKey(
-                    prefix = target.folderPrefix,
-                    originalFileName = metadata.displayName,
-                    fallbackExt = fallbackExt
-                )
-            }
-            val suggestedTitle = if (target == R2UploadTarget.VIDEO) {
-                R2Config.suggestTitleFromFileName(metadata.displayName).takeIf { it.isNotBlank() }
-            } else {
-                null
-            }
-
-            r2State.update {
-                it.copy(
-                    uploadState = R2UploadState.Preparing(
-                        fileName = metadata.displayName,
-                        target = target
-                    )
-                )
-            }
-
-            val uploadResult = CloudflareR2Client.uploadStream(
-                config = config,
-                objectKey = objectKey,
-                contentType = metadata.mimeType,
-                totalBytes = metadata.sizeBytes,
-                openInputStream = { context.contentResolver.openInputStream(uri) },
-                onProgress = { uploaded, total, part, totalParts ->
-                    r2State.update {
-                        it.copy(
-                            uploadState = R2UploadState.Uploading(
-                                fileName = metadata.displayName,
-                                target = target,
-                                uploadedBytes = uploaded,
-                                totalBytes = total,
-                                partNumber = part,
-                                totalParts = totalParts
-                            )
-                        )
-                    }
-                }
-            )
-
-            uploadResult.onSuccess { publicUrl ->
-                r2State.update {
-                    it.copy(
-                        uploadState = R2UploadState.Completed(
-                            publicUrl = publicUrl,
-                            target = target,
-                            fileName = metadata.displayName
-                        )
-                    )
-                }
-
-                var autoPoster: String? = null
-                var autoBackdrop: String? = null
-                var autoRuntimeSecs = 0L
-
-                if (target == R2UploadTarget.VIDEO) {
-                    streamCheckState.value = StreamCheckState.Verified(
-                        summary = "Uploaded to Cloudflare R2 • Direct HTTPS stream ready",
-                        supportsByteRanges = true
-                    )
-                    val baseName = metadata.displayName.substringBeforeLast('.')
-                    val autoMeta = extractAndUploadVideoMeta(config, uri, baseName)
-                    autoPoster = autoMeta.posterUrl.takeIf { it.isNotBlank() }
-                    autoBackdrop = autoMeta.backdropUrl.takeIf { it.isNotBlank() }
-                    autoRuntimeSecs = autoMeta.runtimeSeconds
-                }
-
-                _events.tryEmit("${target.label} uploaded to Cloudflare R2!")
-                onUploaded(publicUrl, suggestedTitle, autoPoster, autoBackdrop, autoRuntimeSecs)
-                refreshR2Bucket()
-            }.onFailure { err ->
-                val reason = err.localizedMessage ?: "Upload failed. Check your network and R2 API token."
-                r2State.update {
-                    it.copy(uploadState = R2UploadState.Failed(reason = reason, target = target))
-                }
-                _events.tryEmit(reason)
-            }
-        }
-    }
-
-    private suspend fun extractAndUploadVideoMeta(
-        config: R2Config,
-        videoUri: Uri,
-        baseName: String
-    ): VideoAutoMeta = withContext(Dispatchers.IO) {
-        var runtimeSecs = 0L
-        var poster = ""
-        var backdrop = ""
-        val retriever = android.media.MediaMetadataRetriever()
-        try {
-            retriever.setDataSource(context, videoUri)
-            val durationMs = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
-            runtimeSecs = durationMs / 1000L
-
-            // Poster frame at 2 seconds
-            val posterBmp = retriever.getFrameAtTime(2_000_000L, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-            if (posterBmp != null) {
-                val bytes = java.io.ByteArrayOutputStream().use { out ->
-                    posterBmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, out)
-                    out.toByteArray()
-                }
-                val key = R2Config.sanitizeObjectKey("posters", "${baseName}_poster", "jpg")
-                val res = CloudflareR2Client.uploadStream(config, key, "image/jpeg", bytes.size.toLong(), { java.io.ByteArrayInputStream(bytes) }, { _, _, _, _ -> })
-                res.onSuccess { poster = it }
-            }
-
-            // Backdrop frame at 30% duration
-            val backdropTimeUs = (durationMs * 1000L * 3) / 10
-            val backdropBmp = retriever.getFrameAtTime(backdropTimeUs, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-            if (backdropBmp != null) {
-                val bytes = java.io.ByteArrayOutputStream().use { out ->
-                    backdropBmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, out)
-                    out.toByteArray()
-                }
-                val key = R2Config.sanitizeObjectKey("backdrops", "${baseName}_backdrop", "jpg")
-                val res = CloudflareR2Client.uploadStream(config, key, "image/jpeg", bytes.size.toLong(), { java.io.ByteArrayInputStream(bytes) }, { _, _, _, _ -> })
-                res.onSuccess { backdrop = it }
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed extracting video meta", e)
-        } finally {
-            runCatching { retriever.release() }
-        }
-        VideoAutoMeta(runtimeSecs, poster, backdrop)
+        activeAssetTarget = target
+        activeEditorCallback = onUploaded
+        R2UploadCoordinator.startUpload(context, uri, target)
     }
 
     fun cancelR2Upload() {
-        activeUploadJob?.cancel()
-        activeUploadJob = null
-        r2State.update { it.copy(uploadState = R2UploadState.Idle) }
-        _events.tryEmit("Upload cancelled.")
+        activeAssetTarget = null
+        activeEditorCallback = null
+        R2UploadCoordinator.cancelUpload(context)
     }
 
     fun resetR2UploadState() {
-        if (r2State.value.uploadState !is R2UploadState.Uploading &&
-            r2State.value.uploadState !is R2UploadState.Preparing
-        ) {
-            r2State.update { it.copy(uploadState = R2UploadState.Idle) }
-        }
+        R2UploadCoordinator.resetStateIfIdle()
+    }
+
+    fun dismissPendingVideoDraft() {
+        R2UploadCoordinator.clearPendingVideoDraft(context)
     }
 
     fun verifyStreamUrl(url: String) {
@@ -560,7 +495,8 @@ class CuratorStudioViewModel(
                 delay(300L)
                 streamCheckState.value = StreamCheckState.Idle
                 resetR2UploadState()
-                val successMsg = if (isPublished) "Published \"$cleanTitle\" — ready for viewers to watch!"
+                R2UploadCoordinator.clearPendingVideoDraft(context)
+                val successMsg = if (isPublished) "Published \"$cleanTitle\" — viewers are notified to watch & download!"
                 else "Saved \"$cleanTitle\" as draft"
                 publishingState.value = PublishingState.Success(cleanTitle, isPublished, successMsg)
                 _events.tryEmit(successMsg)
@@ -600,59 +536,78 @@ class CuratorStudioViewModel(
         }
     }
 
-    private data class UriFileMetadata(
-        val displayName: String,
-        val sizeBytes: Long,
-        val mimeType: String
-    )
+    fun saveLiveMatchChannel(
+        existingId: String?,
+        matchTitle: String,
+        competition: String,
+        homeTeam: String,
+        awayTeam: String,
+        streamUrl: String,
+        qualityLabel: String,
+        kickoffInfo: String,
+        liveNow: Boolean,
+        active: Boolean,
+        onSaved: () -> Unit
+    ) {
+        val cleanTitle = matchTitle.trim()
+        if (cleanTitle.isBlank()) {
+            _events.tryEmit("Enter a match title (e.g. Arsenal vs Chelsea).")
+            return
+        }
+        val cleanCompetition = competition.trim().ifBlank { "Football Live" }
+        val authUser = Firebase.auth.currentUser
+        val effectivePublisherId = authUser?.uid ?: publisherId.ifBlank { "curator_admin" }
 
-    private fun resolveUriMetadata(uri: Uri, target: R2UploadTarget): UriFileMetadata {
-        var name = ""
-        var size = -1L
-        runCatching {
-            context.contentResolver.query(
-                uri,
-                arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
-                null,
-                null,
-                null
-            )?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
-                    if (nameIdx >= 0) name = cursor.getString(nameIdx).orEmpty()
-                    if (sizeIdx >= 0) size = cursor.getLong(sizeIdx)
-                }
+        viewModelScope.launch {
+            isSaving.value = true
+            liveMatchChannelRepository.saveChannel(
+                existingId = existingId,
+                publisherId = effectivePublisherId,
+                matchTitle = cleanTitle,
+                competition = cleanCompetition,
+                homeTeam = homeTeam,
+                awayTeam = awayTeam,
+                streamUrl = streamUrl,
+                qualityLabel = qualityLabel,
+                kickoffInfo = kickoffInfo,
+                liveNow = liveNow,
+                active = active
+            ).onSuccess {
+                isSaving.value = false
+                _events.tryEmit(
+                    if (active) "Live channel \"$cleanTitle\" is now visible in Football Hub!"
+                    else "Saved live channel \"$cleanTitle\" (hidden)."
+                )
+                onSaved()
+            }.onFailure { err ->
+                isSaving.value = false
+                _events.tryEmit(err.localizedMessage ?: "Failed to save live channel.")
             }
         }
-        val detectedMime = context.contentResolver.getType(uri).orEmpty()
-        val fallbackExt = when (target) {
-            R2UploadTarget.VIDEO -> "mp4"
-            R2UploadTarget.POSTER, R2UploadTarget.BACKDROP -> "jpg"
-            R2UploadTarget.APK -> "apk"
-        }
-        val safeName = name.ifBlank { "${target.folderPrefix}_${System.currentTimeMillis()}.$fallbackExt" }
-        val mime = if (target == R2UploadTarget.APK) {
-            "application/vnd.android.package-archive"
-        } else {
-            detectedMime.ifBlank {
-                when (safeName.substringAfterLast('.', "").lowercase()) {
-                    "mp4" -> "video/mp4"
-                    "mkv" -> "video/x-matroska"
-                    "webm" -> "video/webm"
-                    "mov" -> "video/quicktime"
-                    "png" -> "image/png"
-                    "webp" -> "image/webp"
-                    "apk" -> "application/vnd.android.package-archive"
-                    else -> if (target == R2UploadTarget.VIDEO) "video/mp4" else "image/jpeg"
+    }
+
+    fun toggleLiveChannelActive(channel: LiveMatchChannel) {
+        viewModelScope.launch {
+            val next = !channel.active
+            liveMatchChannelRepository.toggleActive(channel.id, next)
+                .onSuccess {
+                    _events.tryEmit(
+                        if (next) "\"${channel.matchTitle}\" is now live in Football Hub"
+                        else "\"${channel.matchTitle}\" hidden from Football Hub"
+                    )
                 }
-            }
+                .onFailure { err ->
+                    _events.tryEmit(err.localizedMessage ?: "Failed to update channel status.")
+                }
         }
-        return UriFileMetadata(
-            displayName = safeName,
-            sizeBytes = size,
-            mimeType = mime
-        )
+    }
+
+    fun deleteLiveChannel(channel: LiveMatchChannel) {
+        viewModelScope.launch {
+            liveMatchChannelRepository.deleteChannel(channel.id)
+                .onSuccess { _events.tryEmit("Removed channel \"${channel.matchTitle}\"") }
+                .onFailure { err -> _events.tryEmit(err.localizedMessage ?: "Failed to remove channel.") }
+        }
     }
 
     private companion object {

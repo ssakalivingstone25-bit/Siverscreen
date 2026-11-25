@@ -1,0 +1,675 @@
+package com.example.ui.components
+
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
+import android.graphics.Rect
+import android.os.Build
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import androidx.activity.ComponentActivity
+import androidx.annotation.OptIn
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.app.PictureInPictureModeChangedInfo
+import androidx.core.util.Consumer
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
+import com.example.model.VideoQualityPreset
+import com.example.model.VideoResizeOption
+import com.example.player.ActivePlaybackBridge
+import com.example.player.PlaybackBackgroundService
+import compose.icons.FontAwesomeIcons
+import compose.icons.fontawesomeicons.Solid
+import compose.icons.fontawesomeicons.solid.ExclamationTriangle
+import compose.icons.fontawesomeicons.solid.SyncAlt
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
+
+@OptIn(UnstableApi::class)
+class PlayerPlaybackController(
+    val exoPlayer: ExoPlayer,
+    private val trackSelector: DefaultTrackSelector,
+    val streamUrl: String,
+    val isLiveStream: Boolean
+) {
+    var isPlaying by mutableStateOf(false)
+    var isBuffering by mutableStateOf(streamUrl.isNotBlank())
+    var playbackError by mutableStateOf<String?>(
+        if (streamUrl.isBlank()) "No stream URL was provided." else null
+    )
+    var currentPositionMs by mutableLongStateOf(0L)
+    var bufferedPositionMs by mutableLongStateOf(0L)
+    var durationMs by mutableLongStateOf(0L)
+    var isMuted by mutableStateOf(false)
+    var playbackSpeed by mutableStateOf(1.0f)
+    var resizeOption by mutableStateOf(VideoResizeOption.FIT)
+    var qualityPreset by mutableStateOf(VideoQualityPreset.AUTO_HD)
+    var detectedResolutionLabel by mutableStateOf("")
+    var backgroundPlayEnabled by mutableStateOf(true)
+    var isLiveWindow by mutableStateOf(isLiveStream)
+    var isAtLiveEdge by mutableStateOf(true)
+
+    internal var autoRetryCount = 0
+
+    fun togglePlayPause() {
+        if (exoPlayer.isPlaying) {
+            exoPlayer.pause()
+        } else {
+            if (exoPlayer.playbackState == Player.STATE_ENDED) {
+                exoPlayer.seekTo(0L)
+            }
+            exoPlayer.play()
+        }
+    }
+
+    fun seekBy(deltaMs: Long) {
+        val dur = exoPlayer.duration.takeIf { it > 0L } ?: Long.MAX_VALUE
+        val target = (exoPlayer.currentPosition + deltaMs).coerceIn(0L, dur)
+        exoPlayer.seekTo(target)
+        currentPositionMs = target
+    }
+
+    fun seekTo(positionMs: Long) {
+        val dur = exoPlayer.duration.takeIf { it > 0L } ?: Long.MAX_VALUE
+        val target = positionMs.coerceIn(0L, dur)
+        exoPlayer.seekTo(target)
+        currentPositionMs = target
+    }
+
+    fun jumpToLiveEdge() {
+        exoPlayer.seekToDefaultPosition()
+        exoPlayer.playWhenReady = true
+        isAtLiveEdge = true
+    }
+
+    fun toggleMute() {
+        val next = !isMuted
+        isMuted = next
+        exoPlayer.volume = if (next) 0f else 1f
+    }
+
+    fun cyclePlaybackSpeed() {
+        val next = when (playbackSpeed) {
+            1.0f -> 1.25f
+            1.25f -> 1.5f
+            1.5f -> 2.0f
+            else -> 1.0f
+        }
+        playbackSpeed = next
+        exoPlayer.setPlaybackSpeed(next)
+    }
+
+    fun cycleResizeMode() {
+        resizeOption = resizeOption.next()
+    }
+
+    fun cycleQualityPreset() {
+        selectQualityPreset(qualityPreset.next())
+    }
+
+    fun selectQualityPreset(preset: VideoQualityPreset) {
+        qualityPreset = preset
+        runCatching {
+            trackSelector.parameters = trackSelector.buildUponParameters()
+                .setAllowVideoMixedMimeTypeAdaptiveness(true)
+                .setAllowAudioMixedMimeTypeAdaptiveness(true)
+                .setAllowVideoNonSeamlessAdaptiveness(true)
+                .setExceedVideoConstraintsIfNecessary(true)
+                .setMaxVideoSize(preset.maxWidth, preset.maxHeight)
+                .setForceHighestSupportedBitrate(preset.preferHighestBitrate)
+                .build()
+        }
+    }
+
+    fun toggleBackgroundPlay() {
+        backgroundPlayEnabled = !backgroundPlayEnabled
+    }
+
+    fun retry(resetAutoRetries: Boolean = true) {
+        if (streamUrl.isBlank()) {
+            playbackError = "No stream URL was provided."
+            isBuffering = false
+            return
+        }
+        if (resetAutoRetries) {
+            autoRetryCount = 0
+        }
+        playbackError = null
+        isBuffering = true
+        exoPlayer.setMediaItem(MediaItem.fromUri(streamUrl))
+        exoPlayer.prepare()
+        exoPlayer.playWhenReady = true
+    }
+}
+
+@OptIn(UnstableApi::class)
+@Composable
+fun rememberSilverScreenPlayerController(
+    streamUrl: String,
+    isLiveStream: Boolean,
+    title: String = "",
+    subtitle: String = "",
+    onExitPlayer: () -> Unit = {}
+): PlayerPlaybackController {
+    val context = LocalContext.current
+    val appContext = context.applicationContext
+    val activity = remember(context) { context.findPlayerActivity() }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val trimmedUrl = remember(streamUrl) { streamUrl.trim() }
+    var pendingAutoRetryTick by remember(trimmedUrl) { mutableIntStateOf(0) }
+
+    val controller = remember(trimmedUrl, isLiveStream) {
+        val httpDataSourceFactory = DefaultHttpDataSource.Factory()
+            .setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(15_000)
+            .setReadTimeoutMs(25_000)
+            .setUserAgent("SilverScreen-Android/1.0")
+        val dataSourceFactory = DefaultDataSource.Factory(context, httpDataSourceFactory)
+        val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
+
+        val trackSelector = DefaultTrackSelector(context).apply {
+            parameters = buildUponParameters()
+                .setAllowVideoMixedMimeTypeAdaptiveness(true)
+                .setAllowAudioMixedMimeTypeAdaptiveness(true)
+                .setAllowVideoNonSeamlessAdaptiveness(true)
+                .setExceedVideoConstraintsIfNecessary(true)
+                .setMaxVideoSize(
+                    VideoQualityPreset.AUTO_HD.maxWidth,
+                    VideoQualityPreset.AUTO_HD.maxHeight
+                )
+                .build()
+        }
+
+        val loadControl = if (isLiveStream) {
+            DefaultLoadControl.Builder()
+                .setBufferDurationsMs(
+                    6_000,   // minBufferMs — quick live startup
+                    24_000,  // maxBufferMs — anti-stutter live buffer
+                    1_500,   // bufferForPlaybackMs
+                    3_000    // bufferForPlaybackAfterRebufferMs
+                )
+                .setPrioritizeTimeOverSizeThresholds(true)
+                .build()
+        } else {
+            DefaultLoadControl.Builder()
+                .setBufferDurationsMs(
+                    12_000,  // minBufferMs
+                    45_000,  // maxBufferMs
+                    2_000,   // bufferForPlaybackMs
+                    4_000    // bufferForPlaybackAfterRebufferMs
+                )
+                .setPrioritizeTimeOverSizeThresholds(true)
+                .build()
+        }
+
+        val audioAttributes = AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+            .build()
+
+        val player = ExoPlayer.Builder(context)
+            .setTrackSelector(trackSelector)
+            .setLoadControl(loadControl)
+            .setMediaSourceFactory(mediaSourceFactory)
+            .setAudioAttributes(audioAttributes, true)
+            .setHandleAudioBecomingNoisy(true)
+            .build()
+            .apply {
+                if (trimmedUrl.isNotBlank()) {
+                    setMediaItem(MediaItem.fromUri(trimmedUrl))
+                    playWhenReady = true
+                    prepare()
+                }
+            }
+
+        PlayerPlaybackController(
+            exoPlayer = player,
+            trackSelector = trackSelector,
+            streamUrl = trimmedUrl,
+            isLiveStream = isLiveStream
+        )
+    }
+
+    // Automatic recovery for transient live/cinema stream drops (up to 2 attempts)
+    LaunchedEffect(pendingAutoRetryTick, controller) {
+        if (pendingAutoRetryTick > 0) {
+            delay(1_600L)
+            if (controller.playbackError == null && controller.streamUrl.isNotBlank()) {
+                controller.retry(resetAutoRetries = false)
+            }
+        }
+    }
+
+    DisposableEffect(controller) {
+        val listener = object : Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                controller.isBuffering = playbackState == Player.STATE_BUFFERING
+                if (playbackState == Player.STATE_READY) {
+                    controller.autoRetryCount = 0
+                    controller.playbackError = null
+                    controller.durationMs = controller.exoPlayer.duration.coerceAtLeast(0L)
+                    controller.isLiveWindow = controller.exoPlayer.isCurrentMediaItemLive || isLiveStream
+                }
+            }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                controller.isPlaying = isPlaying
+            }
+
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                val h = videoSize.height
+                controller.detectedResolutionLabel = when {
+                    h >= 2160 -> "4K"
+                    h >= 1080 -> "1080p"
+                    h >= 720 -> "720p"
+                    h >= 480 -> "480p"
+                    h > 0 -> "${h}p"
+                    else -> ""
+                }
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                if (controller.streamUrl.isNotBlank() && controller.autoRetryCount < 2) {
+                    controller.autoRetryCount += 1
+                    controller.isBuffering = true
+                    controller.playbackError = null
+                    pendingAutoRetryTick += 1
+                    return
+                }
+                controller.isBuffering = false
+                controller.playbackError = error.localizedMessage
+                    ?: if (isLiveStream) {
+                        "Unable to reach the live match broadcast. Tap Reconnect to retry."
+                    } else {
+                        "Unable to play this video stream. Tap Retry to reload."
+                    }
+            }
+        }
+        controller.exoPlayer.addListener(listener)
+
+        ActivePlaybackBridge.registerPlayer(
+            title = title,
+            subtitle = subtitle,
+            isPlaying = controller.isPlaying,
+            isLive = isLiveStream,
+            backgroundPlayEnabled = controller.backgroundPlayEnabled,
+            onTogglePlayPause = { controller.togglePlayPause() },
+            onSecondaryAction = {
+                if (isLiveStream) controller.jumpToLiveEdge()
+                else controller.seekBy(10_000L)
+            },
+            onStopPlayback = {
+                controller.exoPlayer.pause()
+                onExitPlayer()
+            }
+        )
+
+        onDispose {
+            controller.exoPlayer.removeListener(listener)
+            ActivePlaybackBridge.unregisterPlayer()
+            PlaybackBackgroundService.stop(appContext)
+            controller.exoPlayer.release()
+        }
+    }
+
+    LaunchedEffect(
+        controller,
+        title,
+        subtitle,
+        controller.isPlaying,
+        controller.backgroundPlayEnabled,
+        isLiveStream
+    ) {
+        ActivePlaybackBridge.updateState(
+            title = title,
+            subtitle = subtitle,
+            isPlaying = controller.isPlaying,
+            isLive = isLiveStream,
+            backgroundPlayEnabled = controller.backgroundPlayEnabled
+        )
+    }
+
+    DisposableEffect(lifecycleOwner, controller, activity) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START, Lifecycle.Event.ON_RESUME -> {
+                    PlaybackBackgroundService.stop(appContext)
+                }
+                // IMPORTANT: Do NOT pause on ON_PAUSE!
+                // Android delivers ON_PAUSE immediately when entering Picture-in-Picture mini-window.
+                Lifecycle.Event.ON_STOP -> {
+                    val inPip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                        activity?.isInPictureInPictureMode == true
+                    when {
+                        inPip -> Unit // Keep video rendering smoothly inside PiP window
+                        controller.backgroundPlayEnabled && controller.isPlaying -> {
+                            PlaybackBackgroundService.startOrUpdate(
+                                context = appContext,
+                                title = ActivePlaybackBridge.title.ifBlank { "SilverScreen" },
+                                subtitle = ActivePlaybackBridge.subtitle,
+                                isPlaying = true,
+                                isLive = isLiveStream
+                            )
+                        }
+                        else -> {
+                            controller.exoPlayer.pause()
+                            PlaybackBackgroundService.stop(appContext)
+                        }
+                    }
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    // Periodic position / live-edge sync while player is active
+    LaunchedEffect(controller) {
+        while (true) {
+            val player = controller.exoPlayer
+            val dur = player.duration.coerceAtLeast(0L)
+            val pos = player.currentPosition.coerceAtLeast(0L)
+            controller.durationMs = dur
+            controller.currentPositionMs = pos
+            controller.bufferedPositionMs = player.bufferedPosition.coerceAtLeast(0L)
+            controller.isLiveWindow = player.isCurrentMediaItemLive || isLiveStream
+            if (controller.isLiveWindow && dur > 0L) {
+                controller.isAtLiveEdge = (dur - pos) <= 15_000L
+            }
+            delay(500L)
+        }
+    }
+
+    return controller
+}
+
+@Composable
+fun rememberIsInPipMode(): Boolean {
+    val context = LocalContext.current
+    val activity = remember(context) { context.findPlayerActivity() as? ComponentActivity }
+    var inPipMode by remember(activity) {
+        mutableStateOf(
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                activity?.isInPictureInPictureMode == true
+        )
+    }
+
+    DisposableEffect(activity) {
+        if (activity == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            return@DisposableEffect onDispose {}
+        }
+        val listener = Consumer<PictureInPictureModeChangedInfo> { info ->
+            inPipMode = info.isInPictureInPictureMode
+        }
+        activity.addOnPictureInPictureModeChangedListener(listener)
+        onDispose {
+            activity.removeOnPictureInPictureModeChangedListener(listener)
+        }
+    }
+    return inPipMode
+}
+
+fun Modifier.trackPipVideoBounds(enabled: Boolean = true): Modifier {
+    if (!enabled) return this
+    return this.onGloballyPositioned { coordinates ->
+        val bounds = coordinates.boundsInWindow()
+        val rect = Rect(
+            bounds.left.roundToInt(),
+            bounds.top.roundToInt(),
+            bounds.right.roundToInt(),
+            bounds.bottom.roundToInt()
+        )
+        if (rect.width() > 0 && rect.height() > 0) {
+            ActivePlaybackBridge.updateBounds(rect)
+        }
+    }
+}
+
+@Composable
+fun SystemImmersiveFullscreenEffect(
+    isFullscreen: Boolean
+) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val activity = remember(context) { context.findPlayerActivity() }
+    val configuration = LocalConfiguration.current
+    val isLandscape = isFullscreen || configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+    DisposableEffect(activity, view, isLandscape) {
+        val window = activity?.window
+        if (window != null) {
+            val insetsController = WindowCompat.getInsetsController(window, view)
+            if (isLandscape) {
+                insetsController.systemBarsBehavior =
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                insetsController.hide(WindowInsetsCompat.Type.systemBars())
+            } else {
+                insetsController.show(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+        onDispose {
+            val win = activity?.window
+            if (win != null) {
+                WindowCompat.getInsetsController(win, view)
+                    .show(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+    }
+}
+
+@OptIn(UnstableApi::class)
+@Composable
+fun SilverScreenVideoSurface(
+    controller: PlayerPlaybackController,
+    loadingLabel: String,
+    errorTitle: String,
+    retryLabel: String,
+    accentColor: Color,
+    onSurfaceTap: () -> Unit,
+    modifier: Modifier = Modifier,
+    overlayContent: @Composable BoxScope.() -> Unit
+) {
+    val targetResizeMode = when (controller.resizeOption) {
+        VideoResizeOption.FIT -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+        VideoResizeOption.FILL -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+        VideoResizeOption.ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+    }
+
+    Box(
+        modifier = modifier
+            .background(Color.Black)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onSurfaceTap
+            )
+    ) {
+        AndroidView(
+            factory = { ctx ->
+                PlayerView(ctx).apply {
+                    player = controller.exoPlayer
+                    useController = false
+                    resizeMode = targetResizeMode
+                    keepScreenOn = controller.isPlaying || controller.isBuffering
+                    layoutParams = FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                }
+            },
+            update = { view ->
+                if (view.player !== controller.exoPlayer) {
+                    view.player = controller.exoPlayer
+                }
+                if (view.resizeMode != targetResizeMode) {
+                    view.resizeMode = targetResizeMode
+                }
+                view.keepScreenOn = controller.isPlaying || controller.isBuffering
+            },
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("movie_player_view")
+        )
+
+        overlayContent()
+
+        if (controller.isBuffering && controller.playbackError == null) {
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = Color.Black.copy(alpha = 0.72f),
+                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
+                modifier = Modifier.align(Alignment.Center)
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    CircularProgressIndicator(
+                        color = accentColor,
+                        strokeWidth = 2.5.dp,
+                        modifier = Modifier.size(28.dp)
+                    )
+                    Text(
+                        text = loadingLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White
+                    )
+                }
+            }
+        }
+
+        if (controller.playbackError != null) {
+            Surface(
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.75f)),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(20.dp)
+                    .widthIn(max = 400.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = FontAwesomeIcons.Solid.ExclamationTriangle,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Text(
+                        text = errorTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = controller.playbackError.orEmpty(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Button(
+                        onClick = { controller.retry() },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = accentColor,
+                            contentColor = Color.Black
+                        ),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("player_retry_button")
+                    ) {
+                        Icon(
+                            imageVector = FontAwesomeIcons.Solid.SyncAlt,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(retryLabel)
+                    }
+                }
+            }
+        }
+    }
+}
+
+tailrec fun Context.findPlayerActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findPlayerActivity()
+    else -> null
+}
+
+fun Activity?.setLandscapeFullscreen(enabled: Boolean) {
+    this?.requestedOrientation = if (enabled) {
+        ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+    } else {
+        ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    }
+}

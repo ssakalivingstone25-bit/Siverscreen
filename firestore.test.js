@@ -554,4 +554,93 @@ test("Favorites: owner-scoped real-time favorites CRUD and cross-user isolation"
   await assertSucceeds(favRef.delete());
 });
 
+test("LiveMatchChannels: curator admin CRUD, active-only public reads, HTTPS & shadow update guards", async () => {
+  const OWNER_UID = "owner_curator";
+  const ownerDb = testEnv
+    .authenticatedContext(OWNER_UID, {
+      email: "ssakalivingstone25@gmail.com",
+      email_verified: true,
+    })
+    .firestore(DATABASE_ID);
+
+  const aliceDb = dbFor(ALICE_UID);
+  const unauthDb = dbFor(null);
+  const ts = new Date(Date.now() - 10000);
+
+  const validChannel = {
+    publisherId: OWNER_UID,
+    matchTitle: "KCCA FC vs Vipers SC",
+    competition: "Uganda Premier League",
+    homeTeam: "KCCA FC",
+    awayTeam: "Vipers SC",
+    streamUrl: "https://cdn.example.com/live/upl-match.m3u8",
+    qualityLabel: "HD Live",
+    kickoffInfo: "LIVE NOW",
+    liveNow: true,
+    active: true,
+    createdAt: ts,
+    updatedAt: ts,
+  };
+
+  // Regular & unauth users cannot create
+  await assertFails(
+    aliceDb.collection("liveMatchChannels").doc("upl_1").set({ ...validChannel, publisherId: ALICE_UID })
+  );
+  await assertFails(
+    unauthDb.collection("liveMatchChannels").doc("upl_1").set({ ...validChannel, publisherId: "anon" })
+  );
+
+  // Non-HTTPS streamUrl rejected
+  await assertFails(
+    ownerDb.collection("liveMatchChannels").doc("bad_url").set({
+      ...validChannel,
+      streamUrl: "http://insecure.example.com/live.m3u8",
+    })
+  );
+
+  // Shadow ghost field rejected
+  await assertFails(
+    ownerDb.collection("liveMatchChannels").doc("ghost").set({
+      ...validChannel,
+      id: "ghost",
+    })
+  );
+
+  // Owner creates active and inactive channels
+  await assertSucceeds(ownerDb.collection("liveMatchChannels").doc("upl_1").set(validChannel));
+  await assertSucceeds(
+    ownerDb.collection("liveMatchChannels").doc("upl_draft").set({
+      ...validChannel,
+      matchTitle: "Upcoming Fixture",
+      liveNow: false,
+      active: false,
+    })
+  );
+
+  // Visitors & regular users CAN list active channels and get active channel
+  await assertSucceeds(unauthDb.collection("liveMatchChannels").where("active", "==", true).get());
+  await assertSucceeds(aliceDb.collection("liveMatchChannels").where("active", "==", true).get());
+  await assertSucceeds(unauthDb.collection("liveMatchChannels").doc("upl_1").get());
+
+  // Visitors & regular users CANNOT run unfiltered list or read inactive channels
+  await assertFails(unauthDb.collection("liveMatchChannels").get());
+  await assertFails(aliceDb.collection("liveMatchChannels").get());
+  await assertFails(unauthDb.collection("liveMatchChannels").doc("upl_draft").get());
+
+  // Curator updates active channel and deletes draft
+  await assertSucceeds(
+    ownerDb.collection("liveMatchChannels").doc("upl_1").update({
+      kickoffInfo: "HT 1-0",
+      liveNow: true,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("liveMatchChannels").doc("upl_1").update({
+      matchTitle: "Hijacked",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertSucceeds(ownerDb.collection("liveMatchChannels").doc("upl_draft").delete());
+});
 

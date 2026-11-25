@@ -130,6 +130,22 @@ service cloud.firestore {
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
+    function isValidLiveMatchChannel(data) {
+      return data.publisherId is string && data.publisherId.size() >= 1 && data.publisherId.size() <= 128 &&
+             data.matchTitle is string && data.matchTitle.size() >= 1 && data.matchTitle.size() <= 160 &&
+             data.competition is string && data.competition.size() >= 1 && data.competition.size() <= 100 &&
+             data.homeTeam is string && data.homeTeam.size() <= 80 &&
+             data.awayTeam is string && data.awayTeam.size() <= 80 &&
+             data.streamUrl is string && data.streamUrl.size() >= 10 && data.streamUrl.size() <= 1000 &&
+             data.streamUrl.matches('^https://.*') &&
+             data.qualityLabel is string && data.qualityLabel.size() <= 40 &&
+             data.kickoffInfo is string && data.kickoffInfo.size() <= 80 &&
+             data.liveNow is bool &&
+             data.active is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
     match /admins/{adminId} {
       allow get: if isSignedIn() && request.auth.uid == adminId && isValidId(adminId);
       allow list, create, update, delete: if false;
@@ -304,6 +320,43 @@ service cloud.firestore {
                        incoming().diff(existing()).affectedKeys().hasOnly(['selectedMood', 'preferredGenreIds', 'updatedAt']);
 
       allow delete: if isOwner(userId) && isValidId(prefId);
+    }
+
+    match /liveMatchChannels/{channelId} {
+      allow get: if isValidId(channelId) && (
+        existing().active == true ||
+        (isSignedIn() && (existing().publisherId == request.auth.uid || isCuratorAdmin()))
+      );
+      allow list: if existing().active == true ||
+        (isSignedIn() && (existing().publisherId == request.auth.uid || isCuratorAdmin()));
+
+      allow create: if isCuratorAdmin() &&
+                       isValidId(channelId) &&
+                       incoming().publisherId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'publisherId', 'matchTitle', 'competition', 'homeTeam', 'awayTeam',
+                         'streamUrl', 'qualityLabel', 'kickoffInfo', 'liveNow', 'active',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'publisherId', 'matchTitle', 'competition', 'homeTeam', 'awayTeam',
+                         'streamUrl', 'qualityLabel', 'kickoffInfo', 'liveNow', 'active',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidLiveMatchChannel(incoming());
+
+      allow update: if isCuratorAdmin() &&
+                       isValidId(channelId) &&
+                       isValidLiveMatchChannel(incoming()) &&
+                       incoming().publisherId == existing().publisherId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'matchTitle', 'competition', 'homeTeam', 'awayTeam',
+                         'streamUrl', 'qualityLabel', 'kickoffInfo', 'liveNow', 'active',
+                         'updatedAt'
+                       ]);
+
+      allow delete: if isCuratorAdmin() && isValidId(channelId);
     }
 
     match /appConfig/{configId} {

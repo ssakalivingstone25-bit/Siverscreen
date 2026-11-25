@@ -59,6 +59,8 @@ import com.example.data.download.DownloadPhase
 import com.example.data.download.MovieDownloadState
 import com.example.model.AppUpdateInfo
 import com.example.model.MovieRatingStats
+import com.example.model.OriginalCinemaCategory
+import com.example.model.OriginalCinemaFilm
 import com.example.model.PublishedMovie
 import com.example.model.SeriesSummary
 import com.example.model.UiState
@@ -68,10 +70,13 @@ import com.example.ui.components.PosterFallback
 import com.example.ui.components.PublishedMoviePosterCard
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.ShimmerBox
+import com.example.ui.components.SilverScreenModeTab
+import com.example.ui.components.SilverScreenModeTabs
 import com.example.ui.theme.AmberPrimary
 import com.example.ui.theme.CinemaBrandFontFamily
 import com.example.ui.theme.EmeraldMatch
 import com.example.ui.viewmodel.DiscoverUiModel
+import com.example.ui.viewmodel.OriginalCinemaUiState
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Regular
 import compose.icons.fontawesomeicons.Solid
@@ -81,6 +86,7 @@ import compose.icons.fontawesomeicons.solid.BroadcastTower
 import compose.icons.fontawesomeicons.solid.CheckCircle
 import compose.icons.fontawesomeicons.solid.Download
 import compose.icons.fontawesomeicons.solid.Film
+import compose.icons.fontawesomeicons.solid.Futbol
 import compose.icons.fontawesomeicons.solid.Heart
 import compose.icons.fontawesomeicons.solid.MicrophoneAlt
 import compose.icons.fontawesomeicons.solid.Newspaper
@@ -90,9 +96,17 @@ import compose.icons.fontawesomeicons.solid.Star
 import compose.icons.fontawesomeicons.solid.Video
 import java.util.Locale
 
+enum class DiscoverCatalogMode(val id: String, val label: String) {
+    VJ_TRANSLATED("vj", "VJ Translated"),
+    ORIGINAL_CINEMA("original", "Original Cinema")
+}
+
 @Composable
 fun DiscoverScreen(
+    catalogMode: DiscoverCatalogMode,
+    onSelectCatalogMode: (DiscoverCatalogMode) -> Unit,
     uiState: UiState<DiscoverUiModel>,
+    originalCinemaUiState: OriginalCinemaUiState,
     downloads: Map<String, MovieDownloadState>,
     availableAppUpdate: AppUpdateInfo? = null,
     onTriggerAppUpdate: (AppUpdateInfo) -> Unit = {},
@@ -105,24 +119,75 @@ fun DiscoverScreen(
     onSelectQuickGenre: (Int?) -> Unit,
     onOpenVjNarrator: (String) -> Unit,
     onOpenNews: () -> Unit = {},
+    onOpenFootballHub: () -> Unit = {},
+    onSelectOriginalCategory: (OriginalCinemaCategory) -> Unit = {},
+    onOriginalSearchQueryChange: (String) -> Unit = {},
+    onRefreshOriginalCinema: () -> Unit = {},
+    onToggleOriginalBookmark: (OriginalCinemaFilm) -> Unit = {},
     onRetry: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    when (uiState) {
-        is UiState.Loading -> DiscoverSkeleton(modifier = modifier)
-        is UiState.Error -> ErrorStateCard(
-            message = uiState.message,
-            onRetry = onRetry,
-            modifier = modifier
-        )
-        is UiState.Success -> {
-            val data = uiState.data
+    val vjCount = (uiState as? UiState.Success)?.data?.publishedMovies?.size ?: 0
+    val origCount = originalCinemaUiState.films.size
 
-            LazyColumn(
-                modifier = modifier.fillMaxSize(),
-                contentPadding = PaddingValues(top = 12.dp, bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(22.dp)
-            ) {
+    Column(modifier = modifier.fillMaxSize()) {
+        SilverScreenModeTabs(
+            tabs = listOf(
+                SilverScreenModeTab(
+                    id = DiscoverCatalogMode.VJ_TRANSLATED.id,
+                    label = DiscoverCatalogMode.VJ_TRANSLATED.label,
+                    icon = FontAwesomeIcons.Solid.MicrophoneAlt,
+                    badgeText = vjCount.takeIf { it > 0 }?.toString(),
+                    testTag = "discover_tab_vj"
+                ),
+                SilverScreenModeTab(
+                    id = DiscoverCatalogMode.ORIGINAL_CINEMA.id,
+                    label = DiscoverCatalogMode.ORIGINAL_CINEMA.label,
+                    icon = FontAwesomeIcons.Solid.Film,
+                    badgeText = origCount.takeIf { it > 0 }?.toString(),
+                    testTag = "discover_tab_original"
+                )
+            ),
+            selectedTabId = catalogMode.id,
+            onSelectTab = { id ->
+                val next = DiscoverCatalogMode.entries.firstOrNull { it.id == id }
+                    ?: DiscoverCatalogMode.VJ_TRANSLATED
+                onSelectCatalogMode(next)
+            },
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)
+        )
+
+        if (catalogMode == DiscoverCatalogMode.ORIGINAL_CINEMA) {
+            OriginalCinemaSection(
+                uiState = originalCinemaUiState,
+                downloads = downloads,
+                onSelectCategory = onSelectOriginalCategory,
+                onSearchQueryChange = onOriginalSearchQueryChange,
+                onRefresh = onRefreshOriginalCinema,
+                onWatchFilm = onWatchMovie,
+                onDownloadFilm = onDownloadMovie,
+                onPlayDownloadedMovie = onPlayDownloadedMovie,
+                onToggleBookmark = onToggleOriginalBookmark,
+                modifier = Modifier.weight(1f)
+            )
+            return@Column
+        }
+
+        when (uiState) {
+            is UiState.Loading -> DiscoverSkeleton(modifier = Modifier.weight(1f))
+            is UiState.Error -> ErrorStateCard(
+                message = uiState.message,
+                onRetry = onRetry,
+                modifier = Modifier.weight(1f)
+            )
+            is UiState.Success -> {
+                val data = uiState.data
+
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
+                    verticalArrangement = Arrangement.spacedBy(22.dp)
+                ) {
                 if (availableAppUpdate != null) {
                     item(key = "discover_app_update_banner") {
                         DiscoverAppUpdateBannerCard(
@@ -406,7 +471,14 @@ fun DiscoverScreen(
                     }
                 }
 
-                // Daily Newsroom Shortcut
+                // Live Football Hub & Daily Newsroom Shortcuts
+                item(key = "discover_football_shortcut") {
+                    FootballHubPromoCard(
+                        onOpenFootballHub = onOpenFootballHub,
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+                }
+
                 item(key = "discover_news_shortcut") {
                     DailyNewsPromoCard(
                         onOpenNews = onOpenNews,
@@ -426,6 +498,7 @@ fun DiscoverScreen(
                     }
                 }
             }
+        }
         }
     }
 }
@@ -627,18 +700,18 @@ private fun EmptyCatalogCard(
 }
 
 @Composable
-private fun DailyNewsPromoCard(
-    onOpenNews: () -> Unit,
+private fun FootballHubPromoCard(
+    onOpenFootballHub: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Card(
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.45f)),
+        border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.55f)),
         modifier = modifier
             .fillMaxWidth()
-            .testTag("discover_daily_news_card")
-            .clickable { onOpenNews() }
+            .testTag("discover_football_hub_card")
+            .clickable { onOpenFootballHub() }
     ) {
         Row(
             modifier = Modifier
@@ -654,9 +727,71 @@ private fun DailyNewsPromoCard(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = FontAwesomeIcons.Solid.Newspaper,
+                        imageVector = FontAwesomeIcons.Solid.Futbol,
                         contentDescription = null,
                         tint = EmeraldMatch,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Live Football Hub",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "Live match streams, Uganda PL, EPL & UCL scores",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Button(
+                onClick = onOpenFootballHub,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = EmeraldMatch,
+                    contentColor = Color.Black
+                ),
+                contentPadding = PaddingValues(horizontal = 14.dp),
+                modifier = Modifier.height(48.dp)
+            ) {
+                Text("Matchday", fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DailyNewsPromoCard(
+    onOpenNews: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("discover_daily_news_card")
+            .clickable { onOpenNews() }
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier.size(44.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = FontAwesomeIcons.Solid.Newspaper,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(19.dp)
                     )
                 }
@@ -673,16 +808,13 @@ private fun DailyNewsPromoCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            Button(
+            OutlinedButton(
                 onClick = onOpenNews,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                ),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
                 contentPadding = PaddingValues(horizontal = 14.dp),
                 modifier = Modifier.height(48.dp)
             ) {
-                Text("Read")
+                Text("Read", color = MaterialTheme.colorScheme.primary)
             }
         }
     }

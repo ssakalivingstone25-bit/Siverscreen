@@ -1,12 +1,20 @@
 package com.example
 
+import android.Manifest
 import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -51,14 +59,25 @@ import com.example.auth.signOut
 import com.example.data.download.DownloadStartResult
 import com.example.data.download.MovieDownloadManager
 import com.example.data.download.MovieDownloadState
+import com.example.data.local.OriginalBookmarksStore
 import com.example.data.repository.AppUpdateRepository
 import com.example.data.repository.FavoritesRepository
+import com.example.data.repository.FootballRepository
+import com.example.data.repository.LiveMatchChannelRepository
 import com.example.data.repository.MovieRatingsRepository
 import com.example.data.repository.NewsRepository
 import com.example.data.repository.PublishedMovieRepository
+import com.example.data.repository.UntranslatedCinemaRepository
 import com.example.model.AppUpdateInfo
+import com.example.model.LiveMatchChannel
+import com.example.model.PlayerMode
 import com.example.model.PublishedMovie
 import com.example.model.UiState
+import com.example.notifications.NewMovieAlertScheduler
+import com.example.notifications.NewMovieMonitorStore
+import com.example.notifications.SilverScreenNotifications
+import com.example.player.ActivePlaybackBridge
+import com.example.player.PipWindowHelper
 import com.example.ui.components.AdMobInterstitialManager
 import com.example.ui.components.AppUpdateDialog
 import com.example.ui.components.SignInPromptSheet
@@ -67,19 +86,23 @@ import com.example.ui.components.SilverScreenNavRail
 import com.example.ui.components.SilverScreenTopBar
 import com.example.ui.components.TopDestination
 import com.example.ui.screens.CuratorStudioScreen
+import com.example.ui.screens.DiscoverCatalogMode
 import com.example.ui.screens.DiscoverScreen
 import com.example.ui.screens.FavoritesScreen
 import com.example.ui.screens.MovieDetailScreen
 import com.example.ui.screens.MoviePlayerScreen
-import com.example.ui.screens.NewsScreen
+import com.example.ui.screens.PulseHubScreen
+import com.example.ui.screens.PulseHubTab
 import com.example.ui.screens.SearchFilterScreen
 import com.example.ui.screens.VjHubScreen
 import com.example.ui.theme.SilverScreenTheme
 import com.example.ui.viewmodel.CuratorStudioViewModel
 import com.example.ui.viewmodel.DiscoverViewModel
 import com.example.ui.viewmodel.FavoritesViewModel
+import com.example.ui.viewmodel.FootballViewModel
 import com.example.ui.viewmodel.MovieDetailViewModel
 import com.example.ui.viewmodel.NewsViewModel
+import com.example.ui.viewmodel.OriginalCinemaViewModel
 import com.example.ui.viewmodel.SearchFilterViewModel
 import com.example.ui.viewmodel.VjHubViewModel
 import com.google.firebase.Firebase
@@ -103,33 +126,111 @@ private data class SignInPromptRequest(
 private object DetailRoutes {
     const val MOVIE_DETAIL = "movie_detail/{movieId}?publishedId={publishedId}"
     const val CURATOR_STUDIO = "studio"
-    const val MOVIE_PLAYER = "movie_player?title={title}&subtitle={subtitle}&streamUrl={streamUrl}"
+    const val MOVIE_PLAYER =
+        "movie_player?mode={mode}&title={title}&subtitle={subtitle}&streamUrl={streamUrl}" +
+            "&overview={overview}&competition={competition}&qualityLabel={qualityLabel}&channelId={channelId}"
 
     fun movieDetail(movie: PublishedMovie): String =
         "movie_detail/${movie.stableNumericId}?publishedId=${Uri.encode(movie.id)}"
 
     fun moviePlayer(movie: PublishedMovie): String {
+        val isOriginal = movie.id.startsWith("orig_") ||
+            movie.vjName.equals("Original Audio", ignoreCase = true)
+        val mode = if (isOriginal) PlayerMode.ORIGINAL else PlayerMode.CINEMA
         val seriesInfo = movie.formattedSeasonEpisode.takeIf { it.isNotBlank() }
-        val subtitle = listOfNotNull(
-            seriesInfo,
-            movie.vjName.takeIf { it.isNotBlank() }?.let { "Narrated by $it" },
-            movie.releaseYear.takeIf { it.isNotBlank() }
-        ).joinToString(" • ")
-        return "movie_player?title=${Uri.encode(movie.title)}" +
+        val subtitle = if (isOriginal) {
+            listOfNotNull(
+                "Original Audio",
+                movie.releaseYear.takeIf { it.isNotBlank() }
+            ).joinToString(" • ")
+        } else {
+            listOfNotNull(
+                seriesInfo,
+                movie.vjName.takeIf { it.isNotBlank() }?.let { "Narrated by $it" },
+                movie.releaseYear.takeIf { it.isNotBlank() }
+            ).joinToString(" • ")
+        }
+        return "movie_player?mode=${Uri.encode(mode.routeValue)}" +
+            "&title=${Uri.encode(movie.title)}" +
             "&subtitle=${Uri.encode(subtitle)}" +
-            "&streamUrl=${Uri.encode(movie.streamUrl)}"
+            "&streamUrl=${Uri.encode(movie.streamUrl)}" +
+            "&overview=${Uri.encode(movie.overview.take(800))}" +
+            "&competition=${Uri.encode("")}" +
+            "&qualityLabel=${Uri.encode("")}" +
+            "&channelId=${Uri.encode("")}"
     }
 
     fun offlineMoviePlayer(download: MovieDownloadState): String {
-        return "movie_player?title=${Uri.encode(download.title)}" +
+        return "movie_player?mode=${Uri.encode(PlayerMode.CINEMA.routeValue)}" +
+            "&title=${Uri.encode(download.title)}" +
             "&subtitle=${Uri.encode("Offline Downloaded Copy")}" +
-            "&streamUrl=${Uri.encode(download.localUri.orEmpty())}"
+            "&streamUrl=${Uri.encode(download.localUri.orEmpty())}" +
+            "&overview=${Uri.encode("")}" +
+            "&competition=${Uri.encode("")}" +
+            "&qualityLabel=${Uri.encode("")}" +
+            "&channelId=${Uri.encode("")}"
+    }
+
+    fun liveFootballPlayer(channel: LiveMatchChannel): String {
+        val displayTitle = channel.matchTitle.ifBlank {
+            listOf(channel.homeTeam, channel.awayTeam)
+                .filter { it.isNotBlank() }
+                .joinToString(" vs ")
+        }.ifBlank { "Live Football Match" }
+        val subtitle = listOfNotNull(
+            channel.competition.takeIf { it.isNotBlank() },
+            channel.kickoffInfo.takeIf { it.isNotBlank() }
+        ).joinToString(" • ")
+        return "movie_player?mode=${Uri.encode(PlayerMode.LIVE_FOOTBALL.routeValue)}" +
+            "&title=${Uri.encode(displayTitle)}" +
+            "&subtitle=${Uri.encode(subtitle)}" +
+            "&streamUrl=${Uri.encode(channel.streamUrl)}" +
+            "&overview=${Uri.encode("")}" +
+            "&competition=${Uri.encode(channel.competition)}" +
+            "&qualityLabel=${Uri.encode(channel.qualityLabel)}" +
+            "&channelId=${Uri.encode(channel.id)}"
     }
 }
 
 class MainActivity : ComponentActivity() {
+    private var pendingDeepLinkRoute by mutableStateOf<String?>(null)
+
+    private val pipActionReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                ActivePlaybackBridge.ACTION_PIP_TOGGLE_PLAY -> {
+                    ActivePlaybackBridge.triggerTogglePlayPause()
+                    PipWindowHelper.syncActivityPipParams(this@MainActivity)
+                }
+                ActivePlaybackBridge.ACTION_PIP_SECONDARY -> {
+                    ActivePlaybackBridge.triggerSecondaryAction()
+                    PipWindowHelper.syncActivityPipParams(this@MainActivity)
+                }
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        SilverScreenNotifications.ensureChannels(applicationContext)
+        NewMovieAlertScheduler.schedulePeriodicChecks(applicationContext)
+        handleNotificationIntent(intent)
+
+        val pipFilter = IntentFilter().apply {
+            addAction(ActivePlaybackBridge.ACTION_PIP_TOGGLE_PLAY)
+            addAction(ActivePlaybackBridge.ACTION_PIP_SECONDARY)
+        }
+        ContextCompat.registerReceiver(
+            this,
+            pipActionReceiver,
+            pipFilter,
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        ActivePlaybackBridge.onPipParamsDirty = {
+            PipWindowHelper.syncActivityPipParams(this)
+        }
+        PipWindowHelper.syncActivityPipParams(this)
+
         lifecycleScope.launch(Dispatchers.IO) {
             runCatching {
                 val reqConfig = com.google.android.gms.ads.RequestConfiguration.Builder()
@@ -142,16 +243,63 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             SilverScreenTheme {
-                SilverScreenRoot()
+                SilverScreenRoot(
+                    pendingDeepLinkRoute = pendingDeepLinkRoute,
+                    onConsumeDeepLinkRoute = { pendingDeepLinkRoute = null }
+                )
             }
+        }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (Build.VERSION.SDK_INT in Build.VERSION_CODES.O until Build.VERSION_CODES.S &&
+            ActivePlaybackBridge.shouldAutoEnterPip()
+        ) {
+            PipWindowHelper.enterPipWindow(this)
+        }
+    }
+
+    override fun onDestroy() {
+        ActivePlaybackBridge.onPipParamsDirty = null
+        runCatching { unregisterReceiver(pipActionReceiver) }
+        super.onDestroy()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleNotificationIntent(intent)
+    }
+
+    private fun handleNotificationIntent(intent: Intent?) {
+        if (intent == null) return
+        if (intent.getBooleanExtra(SilverScreenNotifications.EXTRA_OPEN_STUDIO, false)) {
+            pendingDeepLinkRoute = DetailRoutes.CURATOR_STUDIO
+            intent.removeExtra(SilverScreenNotifications.EXTRA_OPEN_STUDIO)
+            return
+        }
+        val movieDocId = intent.getStringExtra(SilverScreenNotifications.EXTRA_MOVIE_DOC_ID).orEmpty()
+        val movieNumericId = intent.getIntExtra(SilverScreenNotifications.EXTRA_MOVIE_NUMERIC_ID, 0)
+        if (movieDocId.isNotBlank()) {
+            pendingDeepLinkRoute = "movie_detail/$movieNumericId?publishedId=${Uri.encode(movieDocId)}"
+            intent.removeExtra(SilverScreenNotifications.EXTRA_MOVIE_DOC_ID)
+            intent.removeExtra(SilverScreenNotifications.EXTRA_MOVIE_NUMERIC_ID)
         }
     }
 }
 
 @Composable
-fun SilverScreenRoot(auth: FirebaseAuth = Firebase.auth) {
+fun SilverScreenRoot(
+    auth: FirebaseAuth = Firebase.auth,
+    pendingDeepLinkRoute: String? = null,
+    onConsumeDeepLinkRoute: () -> Unit = {}
+) {
     val context = LocalContext.current
     val appContext = context.applicationContext
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { }
     val credentialManager = remember(context) { CredentialManager.create(context) }
     val downloadManager = remember(appContext) { MovieDownloadManager(appContext) }
     val downloads by downloadManager.downloads.collectAsStateWithLifecycle()
@@ -163,7 +311,11 @@ fun SilverScreenRoot(auth: FirebaseAuth = Firebase.auth) {
     val movieRatingsRepository = remember(firestore) { MovieRatingsRepository(firestore) }
     val favoritesRepository = remember(firestore) { FavoritesRepository(firestore) }
     val appUpdateRepository = remember(firestore) { AppUpdateRepository(firestore) }
+    val liveMatchChannelRepository = remember(firestore) { LiveMatchChannelRepository(firestore) }
     val newsRepository = remember { NewsRepository() }
+    val untranslatedCinemaRepository = remember { UntranslatedCinemaRepository() }
+    val originalBookmarksStore = remember(appContext) { OriginalBookmarksStore(appContext) }
+    val footballRepository = remember { FootballRepository() }
     val appUpdateInfo by appUpdateRepository.observeUpdateInfo().collectAsStateWithLifecycle(initialValue = null)
     var dismissedUpdateVersion by remember { mutableStateOf<Long?>(null) }
 
@@ -183,6 +335,11 @@ fun SilverScreenRoot(auth: FirebaseAuth = Firebase.auth) {
     }
 
     LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !SilverScreenNotifications.hasNotificationPermission(appContext)
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
         AdMobInterstitialManager.loadAd(context)
         if (auth.currentUser == null) {
             attemptAutoSignIn(
@@ -192,6 +349,18 @@ fun SilverScreenRoot(auth: FirebaseAuth = Firebase.auth) {
                 onUnauthenticated = {},
                 scope = this
             )
+        }
+    }
+
+    LaunchedEffect(publishedMovieRepository) {
+        val monitorStore = NewMovieMonitorStore(appContext)
+        runCatching {
+            publishedMovieRepository.observeLiveMovies().collect { liveMovies ->
+                val newReleases = monitorStore.syncAndDetectNewMovies(liveMovies)
+                newReleases.forEach { movie ->
+                    SilverScreenNotifications.showNewMoviePublishedNotification(appContext, movie)
+                }
+            }
         }
     }
 
@@ -272,10 +441,16 @@ fun SilverScreenRoot(auth: FirebaseAuth = Firebase.auth) {
             movieRatingsRepository = movieRatingsRepository,
             favoritesRepository = favoritesRepository,
             appUpdateRepository = appUpdateRepository,
+            liveMatchChannelRepository = liveMatchChannelRepository,
             newsRepository = newsRepository,
+            untranslatedCinemaRepository = untranslatedCinemaRepository,
+            originalBookmarksStore = originalBookmarksStore,
+            footballRepository = footballRepository,
             availableAppUpdate = availableAppUpdate,
             downloads = downloads,
             pendingBannerMessage = pendingBannerMessage,
+            pendingDeepLinkRoute = pendingDeepLinkRoute,
+            onConsumeDeepLinkRoute = onConsumeDeepLinkRoute,
             onConsumeBannerMessage = { pendingBannerMessage = null },
             onRequestSignIn = { request -> signInPrompt = request },
             onStartDownload = startMovieDownload,
@@ -337,10 +512,16 @@ private fun SilverScreenAppShell(
     movieRatingsRepository: MovieRatingsRepository,
     favoritesRepository: FavoritesRepository,
     appUpdateRepository: AppUpdateRepository,
+    liveMatchChannelRepository: LiveMatchChannelRepository,
     newsRepository: NewsRepository,
+    untranslatedCinemaRepository: UntranslatedCinemaRepository,
+    originalBookmarksStore: OriginalBookmarksStore,
+    footballRepository: FootballRepository,
     availableAppUpdate: AppUpdateInfo?,
     downloads: Map<String, MovieDownloadState>,
     pendingBannerMessage: String?,
+    pendingDeepLinkRoute: String?,
+    onConsumeDeepLinkRoute: () -> Unit,
     onConsumeBannerMessage: () -> Unit,
     onRequestSignIn: (SignInPromptRequest) -> Unit,
     onStartDownload: (PublishedMovie) -> String,
@@ -355,6 +536,8 @@ private fun SilverScreenAppShell(
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    var discoverCatalogMode by remember { mutableStateOf(DiscoverCatalogMode.VJ_TRANSLATED) }
+    var pulseHubTab by remember { mutableStateOf(PulseHubTab.HEADLINES) }
 
     val discoverViewModel: DiscoverViewModel = viewModel(
         key = "discover_$shellKey",
@@ -422,6 +605,30 @@ private fun SilverScreenAppShell(
         }
     )
 
+    val originalCinemaViewModel: OriginalCinemaViewModel = viewModel(
+        key = "original_cinema",
+        factory = viewModelFactory {
+            initializer {
+                OriginalCinemaViewModel(
+                    repository = untranslatedCinemaRepository,
+                    bookmarksStore = originalBookmarksStore
+                )
+            }
+        }
+    )
+
+    val footballViewModel: FootballViewModel = viewModel(
+        key = "football_hub",
+        factory = viewModelFactory {
+            initializer {
+                FootballViewModel(
+                    footballRepository = footballRepository,
+                    liveChannelRepository = liveMatchChannelRepository
+                )
+            }
+        }
+    )
+
     LaunchedEffect(pendingBannerMessage) {
         if (!pendingBannerMessage.isNullOrBlank()) {
             val msg = pendingBannerMessage
@@ -445,8 +652,17 @@ private fun SilverScreenAppShell(
     LaunchedEffect(newsViewModel) {
         newsViewModel.events.collect { msg -> snackbarHostState.showSnackbar(msg) }
     }
+    LaunchedEffect(originalCinemaViewModel) {
+        originalCinemaViewModel.events.collect { msg -> snackbarHostState.showSnackbar(msg) }
+    }
+    LaunchedEffect(footballViewModel) {
+        footballViewModel.events.collect { msg -> snackbarHostState.showSnackbar(msg) }
+    }
 
     val discoverUiState by discoverViewModel.uiState.collectAsStateWithLifecycle()
+    val originalCinemaUiState by originalCinemaViewModel.uiState.collectAsStateWithLifecycle()
+    val originalBookmarks by originalBookmarksStore.bookmarks.collectAsStateWithLifecycle()
+    val footballUiState by footballViewModel.uiState.collectAsStateWithLifecycle()
     val discoverSuccess = (discoverUiState as? UiState.Success)?.data
     val isCuratorAdmin = discoverSuccess?.isCuratorAdmin ?: false
 
@@ -518,6 +734,20 @@ private fun SilverScreenAppShell(
         )
     }
 
+    LaunchedEffect(pendingDeepLinkRoute) {
+        val route = pendingDeepLinkRoute
+        if (!route.isNullOrBlank()) {
+            onConsumeDeepLinkRoute()
+            if (route == DetailRoutes.CURATOR_STUDIO && !isSignedIn) {
+                promptAccountSignIn()
+            } else {
+                navController.navigate(route) {
+                    launchSingleTop = true
+                }
+            }
+        }
+    }
+
     val handleWatchMovie: (PublishedMovie) -> Unit = { movie ->
         val activity = context as? Activity
         if (activity != null) {
@@ -526,6 +756,17 @@ private fun SilverScreenAppShell(
             }
         } else {
             navController.navigate(DetailRoutes.moviePlayer(movie))
+        }
+    }
+
+    val handleWatchLiveChannel: (LiveMatchChannel) -> Unit = { channel ->
+        val activity = context as? Activity
+        if (activity != null) {
+            AdMobInterstitialManager.showAd(activity) {
+                navController.navigate(DetailRoutes.liveFootballPlayer(channel))
+            }
+        } else {
+            navController.navigate(DetailRoutes.liveFootballPlayer(channel))
         }
     }
 
@@ -599,7 +840,10 @@ private fun SilverScreenAppShell(
                     ) {
                         composable(TopDestination.DISCOVER.route) {
                             DiscoverScreen(
+                                catalogMode = discoverCatalogMode,
+                                onSelectCatalogMode = { discoverCatalogMode = it },
                                 uiState = discoverUiState,
+                                originalCinemaUiState = originalCinemaUiState,
                                 downloads = downloads,
                                 availableAppUpdate = availableAppUpdate,
                                 onTriggerAppUpdate = { info ->
@@ -646,8 +890,17 @@ private fun SilverScreenAppShell(
                                     navigateToTopDestination(TopDestination.VJS)
                                 },
                                 onOpenNews = {
+                                    pulseHubTab = PulseHubTab.HEADLINES
                                     navigateToTopDestination(TopDestination.NEWS)
                                 },
+                                onOpenFootballHub = {
+                                    pulseHubTab = PulseHubTab.FOOTBALL
+                                    navigateToTopDestination(TopDestination.NEWS)
+                                },
+                                onSelectOriginalCategory = originalCinemaViewModel::selectCategory,
+                                onOriginalSearchQueryChange = originalCinemaViewModel::onSearchQueryChange,
+                                onRefreshOriginalCinema = originalCinemaViewModel::refresh,
+                                onToggleOriginalBookmark = originalCinemaViewModel::toggleBookmark,
                                 onRetry = {}
                             )
                         }
@@ -676,12 +929,27 @@ private fun SilverScreenAppShell(
 
                         composable(TopDestination.NEWS.route) {
                             val newsUiState by newsViewModel.uiState.collectAsStateWithLifecycle()
-                            NewsScreen(
-                                uiState = newsUiState,
-                                onSelectCategory = newsViewModel::selectCategory,
-                                onSearchQueryChange = newsViewModel::onSearchQueryChange,
-                                onRefresh = { newsViewModel.refresh(force = true) },
-                                onToggleExpandArticle = newsViewModel::toggleArticleExpanded
+                            PulseHubScreen(
+                                selectedTab = pulseHubTab,
+                                onSelectTab = { pulseHubTab = it },
+                                newsUiState = newsUiState,
+                                onSelectNewsCategory = newsViewModel::selectCategory,
+                                onNewsSearchQueryChange = newsViewModel::onSearchQueryChange,
+                                onRefreshNews = { newsViewModel.refresh(force = true) },
+                                onToggleExpandArticle = newsViewModel::toggleArticleExpanded,
+                                footballUiState = footballUiState,
+                                isCuratorAdmin = isCuratorAdmin,
+                                onSelectLeague = footballViewModel::selectLeague,
+                                onSelectFootballSubTab = footballViewModel::selectSubTab,
+                                onRefreshFootball = footballViewModel::refresh,
+                                onWatchLiveChannel = handleWatchLiveChannel,
+                                onOpenManageChannels = {
+                                    if (isSignedIn) {
+                                        navController.navigate(DetailRoutes.CURATOR_STUDIO)
+                                    } else {
+                                        promptAccountSignIn()
+                                    }
+                                }
                             )
                         }
 
@@ -714,6 +982,7 @@ private fun SilverScreenAppShell(
                                 uiState = favUiState,
                                 isSignedIn = isSignedIn,
                                 downloads = downloads,
+                                originalBookmarks = originalBookmarks,
                                 onSignInClick = promptAccountSignIn,
                                 onOpenMovieDetail = { movie ->
                                     navController.navigate(DetailRoutes.movieDetail(movie))
@@ -725,7 +994,21 @@ private fun SilverScreenAppShell(
                                 },
                                 onRemoveDownload = onRemoveDownload,
                                 onRemoveFavorite = favoritesViewModel::removeFavorite,
-                                onExploreClick = { navigateToTopDestination(TopDestination.DISCOVER) }
+                                onWatchOriginalFilm = { film ->
+                                    handleWatchMovie(film.toPublishedMovie())
+                                },
+                                onDownloadOriginalFilm = { film ->
+                                    promptDownloadSignIn(film.toPublishedMovie())
+                                },
+                                onRemoveOriginalBookmark = originalCinemaViewModel::toggleBookmark,
+                                onExploreOriginalsClick = {
+                                    discoverCatalogMode = DiscoverCatalogMode.ORIGINAL_CINEMA
+                                    navigateToTopDestination(TopDestination.DISCOVER)
+                                },
+                                onExploreClick = {
+                                    discoverCatalogMode = DiscoverCatalogMode.VJ_TRANSLATED
+                                    navigateToTopDestination(TopDestination.DISCOVER)
+                                }
                             )
                         }
 
@@ -802,6 +1085,7 @@ private fun SilverScreenAppShell(
                                         CuratorStudioViewModel(
                                             appContext = appContext,
                                             publishedMovieRepository = publishedMovieRepository,
+                                            liveMatchChannelRepository = liveMatchChannelRepository,
                                             appUpdateRepository = appUpdateRepository,
                                             publisherId = uid
                                         )
@@ -821,6 +1105,7 @@ private fun SilverScreenAppShell(
                                 onUploadMediaToR2 = studioViewModel::uploadFileToR2,
                                 onCancelR2Upload = studioViewModel::cancelR2Upload,
                                 onResetR2UploadState = studioViewModel::resetR2UploadState,
+                                onDismissPendingDraft = studioViewModel::dismissPendingVideoDraft,
                                 onVerifyStreamUrl = studioViewModel::verifyStreamUrl,
                                 onResetStreamCheck = studioViewModel::resetStreamCheck,
                                 onDismissPublishing = studioViewModel::dismissPublishingState,
@@ -830,13 +1115,23 @@ private fun SilverScreenAppShell(
                                 onTestPlay = { movie ->
                                     navController.navigate(DetailRoutes.moviePlayer(movie))
                                 },
-                                onPublishAppUpdate = studioViewModel::publishAppUpdate
+                                onPublishAppUpdate = studioViewModel::publishAppUpdate,
+                                onSaveLiveChannel = studioViewModel::saveLiveMatchChannel,
+                                onToggleLiveChannelActive = studioViewModel::toggleLiveChannelActive,
+                                onDeleteLiveChannel = studioViewModel::deleteLiveChannel,
+                                onTestPlayLiveChannel = { channel ->
+                                    navController.navigate(DetailRoutes.liveFootballPlayer(channel))
+                                }
                             )
                         }
 
                         composable(
                             route = DetailRoutes.MOVIE_PLAYER,
                             arguments = listOf(
+                                navArgument("mode") {
+                                    type = NavType.StringType
+                                    defaultValue = PlayerMode.CINEMA.routeValue
+                                },
                                 navArgument("title") {
                                     type = NavType.StringType
                                     defaultValue = ""
@@ -848,16 +1143,46 @@ private fun SilverScreenAppShell(
                                 navArgument("streamUrl") {
                                     type = NavType.StringType
                                     defaultValue = ""
+                                },
+                                navArgument("overview") {
+                                    type = NavType.StringType
+                                    defaultValue = ""
+                                },
+                                navArgument("competition") {
+                                    type = NavType.StringType
+                                    defaultValue = ""
+                                },
+                                navArgument("qualityLabel") {
+                                    type = NavType.StringType
+                                    defaultValue = ""
+                                },
+                                navArgument("channelId") {
+                                    type = NavType.StringType
+                                    defaultValue = ""
                                 }
                             )
                         ) { entry ->
+                            val mode = PlayerMode.fromRoute(
+                                Uri.decode(entry.arguments?.getString("mode").orEmpty())
+                            )
                             val title = Uri.decode(entry.arguments?.getString("title").orEmpty())
                             val subtitle = Uri.decode(entry.arguments?.getString("subtitle").orEmpty())
                             val streamUrl = Uri.decode(entry.arguments?.getString("streamUrl").orEmpty())
+                            val overview = Uri.decode(entry.arguments?.getString("overview").orEmpty())
+                            val competition = Uri.decode(entry.arguments?.getString("competition").orEmpty())
+                            val qualityLabel = Uri.decode(entry.arguments?.getString("qualityLabel").orEmpty())
+                            val channelId = Uri.decode(entry.arguments?.getString("channelId").orEmpty())
                             MoviePlayerScreen(
+                                mode = mode,
                                 title = title,
                                 subtitle = subtitle,
                                 streamUrl = streamUrl,
+                                overview = overview,
+                                competition = competition,
+                                qualityLabel = qualityLabel,
+                                channelId = channelId,
+                                liveChannels = footballUiState.liveChannels,
+                                liveMatches = footballUiState.matches,
                                 onBack = { navController.popBackStack() }
                             )
                         }

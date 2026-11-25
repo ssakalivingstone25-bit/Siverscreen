@@ -348,6 +348,77 @@
         }
       },
       "required": ["role"]
+    },
+    "LiveMatchChannel": {
+      "title": "LiveMatchChannel",
+      "description": "A curator-managed live football match stream channel playable in-app.",
+      "type": "object",
+      "properties": {
+        "publisherId": {
+          "type": "string",
+          "description": "Curator admin UID who created the match channel."
+        },
+        "matchTitle": {
+          "type": "string",
+          "description": "Display match headline (e.g. Arsenal vs Chelsea)."
+        },
+        "competition": {
+          "type": "string",
+          "description": "League or tournament name."
+        },
+        "homeTeam": {
+          "type": "string",
+          "description": "Home club or nation name."
+        },
+        "awayTeam": {
+          "type": "string",
+          "description": "Away club or nation name."
+        },
+        "streamUrl": {
+          "type": "string",
+          "description": "Direct HTTPS live stream URL (.m3u8, .mpd, or .mp4)."
+        },
+        "qualityLabel": {
+          "type": "string",
+          "description": "Optional stream quality label such as HD Live."
+        },
+        "kickoffInfo": {
+          "type": "string",
+          "description": "Match status or kickoff time label."
+        },
+        "liveNow": {
+          "type": "boolean",
+          "description": "True when the match is actively live now."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "True when visible to viewers in the Football Hub."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "publisherId",
+        "matchTitle",
+        "competition",
+        "homeTeam",
+        "awayTeam",
+        "streamUrl",
+        "qualityLabel",
+        "kickoffInfo",
+        "liveNow",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -374,6 +445,10 @@
     "/movieRatings/{ratingDocId}": {
       "schema": { "$ref": "#/entities/MovieRating" },
       "description": "Real-time per-user community ratings (1..5 stars) for published movies."
+    },
+    "/liveMatchChannels/{channelId}": {
+      "schema": { "$ref": "#/entities/LiveMatchChannel" },
+      "description": "Curator-managed live football match channels playable inside the Football Hub."
     },
     "/admins/{adminId}": {
       "schema": { "$ref": "#/entities/AdminUser" },
