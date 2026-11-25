@@ -25,22 +25,29 @@ class LiveMatchChannelRepository(
         }.getOrNull()
 
     fun observeActiveChannels(): Flow<List<LiveMatchChannel>> = callbackFlow {
+        trySend(DEFAULT_SPORTS_CHANNELS)
         val registration = collection
             .whereEqualTo("active", true)
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     Log.w(TAG, "observeActiveChannels error", error)
-                    close(error)
+                    trySend(DEFAULT_SPORTS_CHANNELS)
                     return@addSnapshotListener
                 }
-                val channels = snapshot?.documents
+                val remoteChannels = snapshot?.documents
                     ?.mapNotNull { it.toChannelOrNull() }
                     ?.sortedWith(
                         compareByDescending<LiveMatchChannel> { it.liveNow }
                             .thenByDescending { it.updatedAt?.seconds ?: 0L }
                     )
                     .orEmpty()
-                trySend(channels)
+                val combined = if (remoteChannels.isEmpty()) {
+                    DEFAULT_SPORTS_CHANNELS
+                } else {
+                    val remoteIds = remoteChannels.map { it.id }.toSet()
+                    remoteChannels + DEFAULT_SPORTS_CHANNELS.filterNot { it.id in remoteIds }
+                }
+                trySend(combined)
             }
         awaitClose { registration.remove() }
     }
@@ -181,5 +188,21 @@ class LiveMatchChannelRepository(
         const val COLLECTION_LIVE_MATCH_CHANNELS = "liveMatchChannels"
         private val ID_REGEX = Regex("^[a-zA-Z0-9_\\-]+$")
         private const val TAG = "LiveMatchChannelRepo"
+
+        val DEFAULT_SPORTS_CHANNELS = listOf(
+            LiveMatchChannel(
+                id = "free_redbull_tv_sports",
+                publisherId = "system_public",
+                matchTitle = "Red Bull TV Live Sports & Extreme Events",
+                competition = "Global Sports Broadcast",
+                homeTeam = "Live Sports",
+                awayTeam = "World Tour",
+                streamUrl = "https://rbmn-live.akamaized.net/hls/live/590964/BoRB-AT/master.m3u8",
+                qualityLabel = "1080p Full HD",
+                kickoffInfo = "LIVE NOW",
+                liveNow = true,
+                active = true
+            )
+        )
     }
 }

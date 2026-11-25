@@ -76,8 +76,10 @@ import compose.icons.fontawesomeicons.solid.ChevronUp
 import compose.icons.fontawesomeicons.solid.GlobeAfrica
 import compose.icons.fontawesomeicons.solid.Newspaper
 import compose.icons.fontawesomeicons.solid.Search
+import compose.icons.fontawesomeicons.solid.Play
 import compose.icons.fontawesomeicons.solid.SyncAlt
 import compose.icons.fontawesomeicons.solid.Times
+import com.example.model.LiveNewsBroadcast
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -87,6 +89,7 @@ fun NewsScreen(
     onSearchQueryChange: (String) -> Unit,
     onRefresh: () -> Unit,
     onToggleExpandArticle: (NewsArticle) -> Unit,
+    onWatchLiveBroadcast: (LiveNewsBroadcast) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     when {
@@ -170,6 +173,15 @@ fun NewsScreen(
                                 .padding(horizontal = 16.dp)
                                 .testTag("news_search_input")
                         )
+                    }
+
+                    if (uiState.liveBroadcasts.isNotEmpty()) {
+                        item(key = "news_live_broadcasts_carousel") {
+                            LiveNewsBroadcastsSection(
+                                broadcasts = uiState.liveBroadcasts,
+                                onWatchBroadcast = onWatchLiveBroadcast
+                            )
+                        }
                     }
 
                     item(key = "news_categories") {
@@ -925,3 +937,158 @@ private fun NewsSkeleton(modifier: Modifier = Modifier) {
         }
     }
 }
+
+@Composable
+private fun LiveNewsBroadcastsSection(
+    broadcasts: List<LiveNewsBroadcast>,
+    onWatchBroadcast: (LiveNewsBroadcast) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        SectionHeader(
+            title = "Free 24/7 Live World News & Events",
+            subtitle = "Tap any official broadcast to stream live in-app with PiP"
+        )
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            items(broadcasts, key = { it.id }) { broadcast ->
+                Card(
+                    modifier = Modifier
+                        .width(280.dp)
+                        .clickable { onWatchBroadcast(broadcast) }
+                        .testTag("live_news_card_${broadcast.id}"),
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    border = BorderStroke(
+                        1.2.dp,
+                        if (broadcast.liveNow) EmeraldMatch.copy(alpha = 0.7f)
+                        else MaterialTheme.colorScheme.outlineVariant
+                    )
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = FontAwesomeIcons.Solid.BroadcastTower,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(11.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = broadcast.broadcasterName.ifBlank { "Live News" },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+
+                            if (broadcast.liveNow) {
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = EmeraldMatch
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(6.dp)
+                                                .background(Color.White, CircleShape)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = "LIVE",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Black,
+                                            color = Color.Black
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Text(
+                            text = broadcast.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+
+                        Text(
+                            text = broadcast.description.ifBlank { "Official free-to-air international live broadcast." },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(4.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                            ) {
+                                Text(
+                                    text = broadcast.qualityLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = FontAwesomeIcons.Solid.Play,
+                                    contentDescription = null,
+                                    tint = EmeraldMatch,
+                                    modifier = Modifier.size(11.dp)
+                                )
+                                Text(
+                                    text = "Watch Stream",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = EmeraldMatch
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+

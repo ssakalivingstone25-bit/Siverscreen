@@ -64,12 +64,14 @@ import com.example.data.repository.AppUpdateRepository
 import com.example.data.repository.FavoritesRepository
 import com.example.data.repository.FootballRepository
 import com.example.data.repository.LiveMatchChannelRepository
+import com.example.data.repository.LiveNewsBroadcastRepository
 import com.example.data.repository.MovieRatingsRepository
 import com.example.data.repository.NewsRepository
 import com.example.data.repository.PublishedMovieRepository
 import com.example.data.repository.UntranslatedCinemaRepository
 import com.example.model.AppUpdateInfo
 import com.example.model.LiveMatchChannel
+import com.example.model.LiveNewsBroadcast
 import com.example.model.PlayerMode
 import com.example.model.PublishedMovie
 import com.example.model.UiState
@@ -192,6 +194,17 @@ private object DetailRoutes {
             "&competition=${Uri.encode(channel.competition)}" +
             "&qualityLabel=${Uri.encode(channel.qualityLabel)}" +
             "&channelId=${Uri.encode(channel.id)}"
+    }
+
+    fun liveNewsPlayer(broadcast: LiveNewsBroadcast): String {
+        return "movie_player?mode=${Uri.encode(PlayerMode.LIVE_NEWS.routeValue)}" +
+            "&title=${Uri.encode(broadcast.title)}" +
+            "&subtitle=${Uri.encode(broadcast.broadcasterName)}" +
+            "&streamUrl=${Uri.encode(broadcast.streamUrl)}" +
+            "&overview=${Uri.encode(broadcast.description)}" +
+            "&competition=${Uri.encode(broadcast.category)}" +
+            "&qualityLabel=${Uri.encode(broadcast.qualityLabel)}" +
+            "&channelId=${Uri.encode(broadcast.id)}"
     }
 }
 
@@ -324,6 +337,7 @@ fun SilverScreenRoot(
     val favoritesRepository = remember(firestore) { FavoritesRepository(firestore) }
     val appUpdateRepository = remember(firestore) { AppUpdateRepository(firestore) }
     val liveMatchChannelRepository = remember(firestore) { LiveMatchChannelRepository(firestore) }
+    val liveNewsBroadcastRepository = remember(firestore) { LiveNewsBroadcastRepository(firestore) }
     val newsRepository = remember { NewsRepository() }
     val untranslatedCinemaRepository = remember { UntranslatedCinemaRepository() }
     val originalBookmarksStore = remember(appContext) { OriginalBookmarksStore(appContext) }
@@ -454,6 +468,7 @@ fun SilverScreenRoot(
             favoritesRepository = favoritesRepository,
             appUpdateRepository = appUpdateRepository,
             liveMatchChannelRepository = liveMatchChannelRepository,
+            liveNewsBroadcastRepository = liveNewsBroadcastRepository,
             newsRepository = newsRepository,
             untranslatedCinemaRepository = untranslatedCinemaRepository,
             originalBookmarksStore = originalBookmarksStore,
@@ -525,6 +540,7 @@ private fun SilverScreenAppShell(
     favoritesRepository: FavoritesRepository,
     appUpdateRepository: AppUpdateRepository,
     liveMatchChannelRepository: LiveMatchChannelRepository,
+    liveNewsBroadcastRepository: LiveNewsBroadcastRepository,
     newsRepository: NewsRepository,
     untranslatedCinemaRepository: UntranslatedCinemaRepository,
     originalBookmarksStore: OriginalBookmarksStore,
@@ -614,7 +630,10 @@ private fun SilverScreenAppShell(
         key = "news_feed",
         factory = viewModelFactory {
             initializer {
-                NewsViewModel(newsRepository = newsRepository)
+                NewsViewModel(
+                    newsRepository = newsRepository,
+                    broadcastRepository = liveNewsBroadcastRepository
+                )
             }
         }
     )
@@ -678,6 +697,7 @@ private fun SilverScreenAppShell(
     val originalCinemaUiState by originalCinemaViewModel.uiState.collectAsStateWithLifecycle()
     val originalBookmarks by originalBookmarksStore.bookmarks.collectAsStateWithLifecycle()
     val footballUiState by footballViewModel.uiState.collectAsStateWithLifecycle()
+    val newsUiState by newsViewModel.uiState.collectAsStateWithLifecycle()
     val discoverSuccess = (discoverUiState as? UiState.Success)?.data
     val isCuratorAdmin = discoverSuccess?.isCuratorAdmin ?: false
 
@@ -795,6 +815,17 @@ private fun SilverScreenAppShell(
             }
         } else {
             navController.navigate(DetailRoutes.liveFootballPlayer(channel))
+        }
+    }
+
+    val handleWatchLiveBroadcast: (LiveNewsBroadcast) -> Unit = { broadcast ->
+        val activity = context as? Activity
+        if (activity != null) {
+            AdMobInterstitialManager.showAd(activity) {
+                navController.navigate(DetailRoutes.liveNewsPlayer(broadcast))
+            }
+        } else {
+            navController.navigate(DetailRoutes.liveNewsPlayer(broadcast))
         }
     }
 
@@ -964,7 +995,6 @@ private fun SilverScreenAppShell(
                         }
 
                         composable(TopDestination.NEWS.route) {
-                            val newsUiState by newsViewModel.uiState.collectAsStateWithLifecycle()
                             PulseHubScreen(
                                 selectedTab = pulseHubTab,
                                 onSelectTab = { pulseHubTab = it },
@@ -973,6 +1003,7 @@ private fun SilverScreenAppShell(
                                 onNewsSearchQueryChange = newsViewModel::onSearchQueryChange,
                                 onRefreshNews = { newsViewModel.refresh(force = true) },
                                 onToggleExpandArticle = newsViewModel::toggleArticleExpanded,
+                                onWatchLiveBroadcast = handleWatchLiveBroadcast,
                                 footballUiState = footballUiState,
                                 isCuratorAdmin = isCuratorAdmin,
                                 onSelectLeague = footballViewModel::selectLeague,
@@ -1221,6 +1252,7 @@ private fun SilverScreenAppShell(
                                 channelId = channelId,
                                 liveChannels = footballUiState.liveChannels,
                                 liveMatches = footballUiState.matches,
+                                liveNewsBroadcasts = newsUiState.liveBroadcasts,
                                 onBack = { navController.popBackStack() }
                             )
                         }

@@ -492,11 +492,11 @@ private fun LiveWatchChannelsSection(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SectionHeader(
-            title = "Live Match Channels",
+            title = "Live Match & Sports Broadcasts",
             subtitle = if (channels.isNotEmpty()) {
-                "Tap any broadcast channel to stream live in-app"
+                "Tap any broadcast channel to stream live in-app with PiP"
             } else {
-                "Curator broadcast streams appear here during live kickoff"
+                "Official free sports and matchday streams appear here"
             }
         )
 

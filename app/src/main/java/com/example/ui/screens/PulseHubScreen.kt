@@ -9,6 +9,7 @@ import androidx.compose.ui.unit.dp
 import com.example.model.FootballLeagueOption
 import com.example.model.FootballMatch
 import com.example.model.LiveMatchChannel
+import com.example.model.LiveNewsBroadcast
 import com.example.model.MatchStatusPhase
 import com.example.model.NewsArticle
 import com.example.model.NewsCategory
@@ -36,6 +37,7 @@ fun PulseHubScreen(
     onNewsSearchQueryChange: (String) -> Unit,
     onRefreshNews: () -> Unit,
     onToggleExpandArticle: (NewsArticle) -> Unit,
+    onWatchLiveBroadcast: (LiveNewsBroadcast) -> Unit = {},
     footballUiState: FootballUiState,
     isCuratorAdmin: Boolean,
     onSelectLeague: (FootballLeagueOption) -> Unit,
@@ -57,7 +59,12 @@ fun PulseHubScreen(
                     id = PulseHubTab.HEADLINES.id,
                     label = PulseHubTab.HEADLINES.label,
                     icon = FontAwesomeIcons.Solid.Newspaper,
-                    badgeText = newsUiState.totalCount.takeIf { it > 0 }?.toString(),
+                    badgeText = when {
+                        newsUiState.liveBroadcasts.isNotEmpty() -> "${newsUiState.liveBroadcasts.size} LIVE"
+                        newsUiState.totalCount > 0 -> "${newsUiState.totalCount}"
+                        else -> null
+                    },
+                    isLiveBadge = newsUiState.liveBroadcasts.isNotEmpty(),
                     testTag = "pulse_tab_news"
                 ),
                 SilverScreenModeTab(
@@ -89,6 +96,7 @@ fun PulseHubScreen(
                     onSearchQueryChange = onNewsSearchQueryChange,
                     onRefresh = onRefreshNews,
                     onToggleExpandArticle = onToggleExpandArticle,
+                    onWatchLiveBroadcast = onWatchLiveBroadcast,
                     modifier = Modifier.weight(1f)
                 )
             }
