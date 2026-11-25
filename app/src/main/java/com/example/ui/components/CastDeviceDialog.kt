@@ -33,7 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
-import compose.icons.fontawesomeicons.solid.Tv
+import compose.icons.fontawesomeicons.solid.Video
 import kotlinx.coroutines.delay
 
 data class CastDevice(val id: String, val name: String, val type: String)
@@ -77,7 +77,7 @@ fun CastDeviceDialog(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = FontAwesomeIcons.Solid.Tv,
+                        imageVector = FontAwesomeIcons.Solid.Video,
                         contentDescription = "Cast",
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(22.dp)

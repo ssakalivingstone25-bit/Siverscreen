@@ -81,6 +81,8 @@ import com.example.player.ActivePlaybackBridge
 import com.example.player.PipWindowHelper
 import com.example.ui.components.AdMobInterstitialManager
 import com.example.ui.components.AppUpdateDialog
+import com.example.ui.components.CastDeviceDialog
+import com.example.ui.components.ParentalControlSettingsDialog
 import com.example.ui.components.SignInPromptSheet
 import com.example.ui.components.SilverScreenBottomBar
 import com.example.ui.components.SilverScreenNavRail
@@ -548,6 +550,8 @@ private fun SilverScreenAppShell(
     val scope = rememberCoroutineScope()
     var discoverCatalogMode by remember { mutableStateOf(DiscoverCatalogMode.VJ_TRANSLATED) }
     var pulseHubTab by remember { mutableStateOf(PulseHubTab.HEADLINES) }
+    var showParentalDialog by remember { mutableStateOf(false) }
+    var showCastDialog by remember { mutableStateOf(false) }
 
     val discoverViewModel: DiscoverViewModel = viewModel(
         key = "discover_$shellKey",
@@ -815,6 +819,8 @@ private fun SilverScreenAppShell(
                                 promptAccountSignIn()
                             }
                         },
+                        onOpenParentalControls = { showParentalDialog = true },
+                        onOpenCast = { showCastDialog = true },
                         onSignInClick = promptAccountSignIn,
                         onSignOutClick = {
                             signOut(
@@ -834,6 +840,12 @@ private fun SilverScreenAppShell(
                 }
             }
         ) { innerPadding ->
+            if (showParentalDialog) {
+                ParentalControlSettingsDialog(onDismiss = { showParentalDialog = false })
+            }
+            if (showCastDialog) {
+                CastDeviceDialog(mediaTitle = "SilverScreen Live", onDismiss = { showCastDialog = false })
+            }
             Row(
                 modifier = Modifier
                     .fillMaxSize()

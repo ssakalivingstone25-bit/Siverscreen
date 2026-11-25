@@ -82,6 +82,7 @@ import compose.icons.fontawesomeicons.solid.Newspaper
 import compose.icons.fontawesomeicons.solid.Search
 import compose.icons.fontawesomeicons.solid.SignInAlt
 import compose.icons.fontawesomeicons.solid.SignOutAlt
+import compose.icons.fontawesomeicons.solid.Lock
 import compose.icons.fontawesomeicons.solid.Video
 
 enum class TopDestination(
@@ -137,6 +138,8 @@ fun SilverScreenTopBar(
     userPhotoUrl: String?,
     isCuratorAdmin: Boolean = false,
     onOpenStudioClick: () -> Unit = {},
+    onOpenParentalControls: () -> Unit = {},
+    onOpenCast: () -> Unit = {},
     onSignInClick: () -> Unit,
     onSignOutClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -206,6 +209,32 @@ fun SilverScreenTopBar(
                 }
             },
             actions = {
+                IconButton(
+                    onClick = onOpenCast,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("top_bar_cast_button")
+                ) {
+                    Icon(
+                        imageVector = FontAwesomeIcons.Solid.Video,
+                        contentDescription = "Cast to Smart TV",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                IconButton(
+                    onClick = onOpenParentalControls,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("top_bar_parental_button")
+                ) {
+                    Icon(
+                        imageVector = FontAwesomeIcons.Solid.Lock,
+                        contentDescription = "Parental Controls & Kids Mode",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
                 if (!isSignedIn) {
                     OutlinedButton(
                         onClick = onSignInClick,
