@@ -1,8 +1,6 @@
 package com.example.ui.components
 
 import android.annotation.SuppressLint
-import android.content.Intent
-import android.net.Uri
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -16,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -34,7 +33,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -51,7 +53,7 @@ import com.example.player.RadioAudioManager
 import com.example.ui.theme.EmeraldMatch
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
-import compose.icons.fontawesomeicons.solid.ExternalLinkAlt
+import compose.icons.fontawesomeicons.solid.Expand
 import compose.icons.fontawesomeicons.solid.Times
 import compose.icons.fontawesomeicons.solid.Video
 
@@ -62,38 +64,42 @@ fun HighlightPlayerDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    var isFullscreen by remember { mutableStateOf(false) }
 
     DisposableEffect(highlight.id) {
         RadioAudioManager.stop()
         onDispose { }
     }
 
-    val openExternal: () -> Unit = {
-        val target = highlight.videoPageUrl.ifBlank { highlight.embedUrl }
-        if (target.isNotBlank()) {
-            runCatching {
-                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(target)).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                context.startActivity(intent)
+    val resolvedEmbedUrl = remember(highlight.id, highlight.embedUrl, highlight.videoPageUrl) {
+        when {
+            highlight.embedUrl.isNotBlank() -> highlight.embedUrl
+            highlight.videoPageUrl.contains("youtube.com/watch?v=") -> {
+                val vId = highlight.videoPageUrl.substringAfter("watch?v=").substringBefore("&")
+                if (vId.isNotBlank()) "https://www.youtube.com/embed/$vId?autoplay=1&rel=0&playsinline=1" else highlight.videoPageUrl
             }
+            highlight.videoPageUrl.contains("youtu.be/") -> {
+                val vId = highlight.videoPageUrl.substringAfter("youtu.be/").substringBefore("?")
+                if (vId.isNotBlank()) "https://www.youtube.com/embed/$vId?autoplay=1&rel=0&playsinline=1" else highlight.videoPageUrl
+            }
+            else -> highlight.videoPageUrl
         }
     }
 
-    val embedHtmlWrapper = remember(highlight.id, highlight.embedHtml, highlight.embedUrl) {
+    val embedHtmlWrapper = remember(highlight.id, highlight.embedHtml, resolvedEmbedUrl) {
         when {
-            highlight.embedUrl.isNotBlank() -> """
+            resolvedEmbedUrl.isNotBlank() -> """
                 <!DOCTYPE html>
                 <html>
                   <head>
-                    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0"/>
+                    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"/>
                     <style>
                       html, body { margin:0; padding:0; background:#000; height:100%; width:100%; overflow:hidden; }
                       iframe { border:0; width:100%; height:100%; }
                     </style>
                   </head>
                   <body>
-                    <iframe src="${highlight.embedUrl}" allowfullscreen allow="autoplay; encrypted-media; picture-in-picture"></iframe>
+                    <iframe src="$resolvedEmbedUrl" allowfullscreen allow="autoplay; encrypted-media; picture-in-picture"></iframe>
                   </body>
                 </html>
             """.trimIndent()
@@ -101,7 +107,7 @@ fun HighlightPlayerDialog(
                 <!DOCTYPE html>
                 <html>
                   <head>
-                    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0"/>
+                    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"/>
                     <style>
                       html, body { margin:0; padding:0; background:#000; height:100%; width:100%; overflow:hidden; }
                       iframe, div { width:100% !important; height:100% !important; }
@@ -116,18 +122,25 @@ fun HighlightPlayerDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = !isFullscreen
+        )
     ) {
         Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            shape = RoundedCornerShape(18.dp),
+            modifier = if (isFullscreen) {
+                Modifier.fillMaxSize()
+            } else {
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+            },
+            shape = if (isFullscreen) RoundedCornerShape(0.dp) else RoundedCornerShape(18.dp),
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.55f))
+            border = if (isFullscreen) null else BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.55f))
         ) {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = if (isFullscreen) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Row(
@@ -184,10 +197,17 @@ fun HighlightPlayerDialog(
                 }
 
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(16f / 9f)
-                        .background(Color.Black)
+                    modifier = if (isFullscreen) {
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .background(Color.Black)
+                    } else {
+                        Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(16f / 9f)
+                            .background(Color.Black)
+                    }
                 ) {
                     if (embedHtmlWrapper.isNotBlank()) {
                         AndroidView(
@@ -195,8 +215,13 @@ fun HighlightPlayerDialog(
                                 WebView(ctx).apply {
                                     settings.javaScriptEnabled = true
                                     settings.domStorageEnabled = true
+                                    settings.databaseEnabled = true
                                     settings.mediaPlaybackRequiresUserGesture = false
-                                    settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                                    settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                                    settings.loadsImagesAutomatically = true
+                                    settings.useWideViewPort = true
+                                    settings.loadWithOverviewMode = true
+                                    settings.javaScriptCanOpenWindowsAutomatically = true
                                     webChromeClient = WebChromeClient()
                                     webViewClient = object : WebViewClient() {
                                         override fun shouldOverrideUrlLoading(
@@ -204,7 +229,8 @@ fun HighlightPlayerDialog(
                                             request: WebResourceRequest?
                                         ): Boolean {
                                             val u = request?.url?.toString().orEmpty()
-                                            return !u.startsWith("https://")
+                                            // Keep all highlight video playback strictly inside the in-app WebView
+                                            return false
                                         }
                                     }
                                     loadDataWithBaseURL(
@@ -224,7 +250,7 @@ fun HighlightPlayerDialog(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "Tap below to watch this official highlight",
+                                text = "Highlight stream unavailable",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = Color.White
                             )
@@ -247,7 +273,7 @@ fun HighlightPlayerDialog(
                         Text("Close")
                     }
                     Button(
-                        onClick = openExternal,
+                        onClick = { isFullscreen = !isFullscreen },
                         colors = ButtonDefaults.buttonColors(
                             containerColor = EmeraldMatch,
                             contentColor = Color.Black
@@ -255,15 +281,15 @@ fun HighlightPlayerDialog(
                         modifier = Modifier
                             .weight(1.4f)
                             .height(48.dp)
-                            .testTag("highlight_open_external")
+                            .testTag("highlight_fullscreen_toggle")
                     ) {
                         Icon(
-                            imageVector = FontAwesomeIcons.Solid.ExternalLinkAlt,
+                            imageVector = FontAwesomeIcons.Solid.Expand,
                             contentDescription = null,
                             modifier = Modifier.size(13.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Open Full Video", fontWeight = FontWeight.Bold)
+                        Text(if (isFullscreen) "Normal View" else "Fullscreen In-App", fontWeight = FontWeight.Bold)
                     }
                 }
             }
