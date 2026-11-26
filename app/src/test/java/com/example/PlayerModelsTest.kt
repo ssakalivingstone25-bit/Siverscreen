@@ -1,9 +1,11 @@
 package com.example
 
+import androidx.media3.common.MimeTypes
 import com.example.model.PlayerMode
 import com.example.model.VideoQualityPreset
 import com.example.model.VideoResizeOption
 import com.example.model.formatMediaTimestamp
+import com.example.player.SilverScreenCastManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -46,5 +48,25 @@ class PlayerModelsTest {
         assertEquals(1080, VideoQualityPreset.HIGH_1080P.maxHeight)
         assertEquals(720, VideoQualityPreset.HD_720P.maxHeight)
         assertEquals(480, VideoQualityPreset.SD_480P.maxHeight)
+    }
+
+    @Test
+    fun `infers media3 cast mime types accurately for live and vod urls`() {
+        assertEquals(
+            MimeTypes.APPLICATION_M3U8,
+            SilverScreenCastManager.inferCastMimeType("https://cdn.example.com/live/ntv.m3u8?token=abc")
+        )
+        assertEquals(
+            MimeTypes.APPLICATION_M3U8,
+            SilverScreenCastManager.inferCastMimeType("https://stream.example.com/hls/channel/index")
+        )
+        assertEquals(
+            MimeTypes.APPLICATION_MPD,
+            SilverScreenCastManager.inferCastMimeType("https://cdn.example.com/dash/manifest.mpd")
+        )
+        assertEquals(
+            MimeTypes.VIDEO_MP4,
+            SilverScreenCastManager.inferCastMimeType("https://pub-r2.dev/movies/film.mp4")
+        )
     }
 }

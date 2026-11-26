@@ -60,8 +60,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.model.LiveNewsBroadcast
 import com.example.player.PipWindowHelper
+import com.example.player.SilverScreenCastManager
+import com.example.ui.components.CastDeviceDialog
 import com.example.ui.components.SilverScreenVideoSurface
 import com.example.ui.components.SystemImmersiveFullscreenEffect
 import com.example.ui.components.findPlayerActivity
@@ -86,6 +89,7 @@ import compose.icons.fontawesomeicons.solid.SlidersH
 import compose.icons.fontawesomeicons.solid.SyncAlt
 import compose.icons.fontawesomeicons.solid.Tv
 import compose.icons.fontawesomeicons.solid.Unlock
+import compose.icons.fontawesomeicons.solid.Video
 import compose.icons.fontawesomeicons.solid.VolumeMute
 import compose.icons.fontawesomeicons.solid.VolumeUp
 import kotlinx.coroutines.delay
@@ -131,6 +135,8 @@ fun LiveNewsPlayerContainer(
     var isLocked by remember { mutableStateOf(false) }
     var controlsVisible by remember { mutableStateOf(true) }
     var interactionTick by remember { mutableIntStateOf(0) }
+    var showCastSheet by remember { mutableStateOf(false) }
+    val castState by SilverScreenCastManager.state.collectAsStateWithLifecycle()
 
     val effectiveFullscreen = isFullscreen || isLandscape
 
@@ -194,6 +200,17 @@ fun LiveNewsPlayerContainer(
             )
         }
         return
+    }
+
+    if (showCastSheet) {
+        CastDeviceDialog(
+            mediaTitle = activeTitle.ifBlank { "Live News Broadcast" },
+            mediaSubtitle = activeCategory,
+            streamUrl = activeStreamUrl,
+            isLiveStream = true,
+            startPositionMs = 0L,
+            onDismiss = { showCastSheet = false }
+        )
     }
 
     val broadcastStage: @Composable (Modifier) -> Unit = { stageMod ->
@@ -359,6 +376,22 @@ fun LiveNewsPlayerContainer(
                             }
 
                             Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(
+                                    onClick = {
+                                        showCastSheet = true
+                                        interactionTick++
+                                    },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("news_player_cast_button")
+                                ) {
+                                    Icon(
+                                        imageVector = FontAwesomeIcons.Solid.Video,
+                                        contentDescription = "Cast to TV",
+                                        tint = if (castState.connectedRouteName != null) EmeraldMatch else AmberPrimary,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
                                 if (pipSupported) {
                                     IconButton(
                                         onClick = enterMiniWindow,

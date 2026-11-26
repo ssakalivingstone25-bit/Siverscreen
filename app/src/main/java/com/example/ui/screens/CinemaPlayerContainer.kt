@@ -60,9 +60,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.model.PlayerMode
 import com.example.model.formatMediaTimestamp
 import com.example.player.PipWindowHelper
+import com.example.player.SilverScreenCastManager
+import com.example.ui.components.CastDeviceDialog
 import com.example.ui.components.SilverScreenVideoSurface
 import com.example.ui.components.SystemImmersiveFullscreenEffect
 import com.example.ui.components.findPlayerActivity
@@ -90,6 +93,7 @@ import compose.icons.fontawesomeicons.solid.TachometerAlt
 import compose.icons.fontawesomeicons.solid.Tv
 import compose.icons.fontawesomeicons.solid.Undo
 import compose.icons.fontawesomeicons.solid.Unlock
+import compose.icons.fontawesomeicons.solid.Video
 import compose.icons.fontawesomeicons.solid.VolumeMute
 import compose.icons.fontawesomeicons.solid.VolumeUp
 import kotlinx.coroutines.delay
@@ -130,6 +134,8 @@ fun CinemaPlayerContainer(
     var interactionTick by remember { mutableIntStateOf(0) }
     var isScrubbing by remember { mutableStateOf(false) }
     var scrubPositionFraction by remember { mutableFloatStateOf(0f) }
+    var showCastSheet by remember { mutableStateOf(false) }
+    val castState by SilverScreenCastManager.state.collectAsStateWithLifecycle()
 
     val effectiveFullscreen = isFullscreen || isLandscape
     val isOffline = streamUrl.startsWith("file://") || streamUrl.startsWith("content://")
@@ -189,6 +195,17 @@ fun CinemaPlayerContainer(
             )
         }
         return
+    }
+
+    if (showCastSheet) {
+        CastDeviceDialog(
+            mediaTitle = title.ifBlank { "SilverScreen Cinema" },
+            mediaSubtitle = subtitle,
+            streamUrl = streamUrl,
+            isLiveStream = false,
+            startPositionMs = controller.currentPositionMs,
+            onDismiss = { showCastSheet = false }
+        )
     }
 
     val videoViewport: @Composable (Modifier) -> Unit = { viewportMod ->
@@ -302,6 +319,22 @@ fun CinemaPlayerContainer(
                             }
 
                             Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(
+                                    onClick = {
+                                        showCastSheet = true
+                                        interactionTick++
+                                    },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("player_cast_button")
+                                ) {
+                                    Icon(
+                                        imageVector = FontAwesomeIcons.Solid.Video,
+                                        contentDescription = "Cast to TV",
+                                        tint = if (castState.connectedRouteName != null) EmeraldMatch else AmberPrimary,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
                                 if (pipSupported) {
                                     IconButton(
                                         onClick = enterMiniWindow,

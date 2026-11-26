@@ -1,10 +1,14 @@
 package com.example.ui.components
 
+import android.content.Intent
+import android.provider.Settings
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,56 +19,118 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.player.ActivePlaybackBridge
+import com.example.player.CastMediaRequest
+import com.example.player.SilverScreenCastManager
+import com.example.ui.theme.EmeraldMatch
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
+import compose.icons.fontawesomeicons.solid.BroadcastTower
+import compose.icons.fontawesomeicons.solid.ExternalLinkAlt
+import compose.icons.fontawesomeicons.solid.Pause
+import compose.icons.fontawesomeicons.solid.Play
+import compose.icons.fontawesomeicons.solid.SyncAlt
 import compose.icons.fontawesomeicons.solid.Video
+import compose.icons.fontawesomeicons.solid.Wifi
 import kotlinx.coroutines.delay
-
-data class CastDevice(val id: String, val name: String, val type: String)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CastDeviceDialog(
     mediaTitle: String,
+    mediaSubtitle: String = "",
+    streamUrl: String = "",
+    isLiveStream: Boolean = false,
+    startPositionMs: Long = 0L,
     onDismiss: () -> Unit
 ) {
-    var isScanning by remember { mutableStateOf(true) }
-    var connectedDevice by remember { mutableStateOf<CastDevice?>(null) }
+    val context = LocalContext.current
+    val castState by SilverScreenCastManager.state.collectAsStateWithLifecycle()
 
-    val devices = remember {
-        listOf(
-            CastDevice("dev_1", "Living Room TV (Chromecast)", "Google Cast"),
-            CastDevice("dev_2", "Bedroom Smart TV (Sony Bravia)", "DLNA / AirPlay"),
-            CastDevice("dev_3", "Fire TV Stick 4K", "Miracast")
+    val effectiveUrl = streamUrl.ifBlank { ActivePlaybackBridge.streamUrl }
+    val effectiveTitle = when {
+        streamUrl.isNotBlank() && mediaTitle.isNotBlank() -> mediaTitle
+        ActivePlaybackBridge.title.isNotBlank() -> ActivePlaybackBridge.title
+        else -> mediaTitle.ifBlank { "SilverScreen" }
+    }
+    val effectiveSubtitle = when {
+        mediaSubtitle.isNotBlank() -> mediaSubtitle
+        ActivePlaybackBridge.subtitle.isNotBlank() -> ActivePlaybackBridge.subtitle
+        else -> if (isLiveStream || ActivePlaybackBridge.isLive) "Live Broadcast" else "Cinema Stream"
+    }
+    val effectiveIsLive = if (streamUrl.isNotBlank()) isLiveStream else ActivePlaybackBridge.isLive
+    val effectivePositionMs = if (streamUrl.isNotBlank()) startPositionMs else ActivePlaybackBridge.currentPositionMs()
+
+    val activeRequest = effectiveUrl.takeIf { it.isNotBlank() }?.let { url ->
+        CastMediaRequest(
+            title = effectiveTitle,
+            subtitle = effectiveSubtitle,
+            streamUrl = url,
+            isLive = effectiveIsLive,
+            startPositionMs = effectivePositionMs
         )
     }
 
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        delay(1500L)
-        isScanning = false
+    DisposableEffect(context) {
+        SilverScreenCastManager.startDiscovery(context)
+        onDispose {
+            SilverScreenCastManager.stopDiscovery()
+        }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    LaunchedEffect(castState.isScanning) {
+        if (castState.isScanning) {
+            delay(4500L)
+            SilverScreenCastManager.finishInitialScanWindow()
+        }
+    }
+
+    val openSystemWirelessCast: () -> Unit = {
+        val openedCast = runCatching {
+            context.startActivity(
+                Intent(Settings.ACTION_CAST_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+            true
+        }.getOrDefault(false)
+        if (!openedCast) {
+            runCatching {
+                context.startActivity(
+                    Intent(Settings.ACTION_DISPLAY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }
+        }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("cast_device_sheet")
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp)
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -73,134 +139,303 @@ fun CastDeviceDialog(
                 Box(
                     modifier = Modifier
                         .size(44.dp)
-                        .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                        .background(
+                            if (castState.connectedRouteName != null) EmeraldMatch.copy(alpha = 0.2f)
+                            else MaterialTheme.colorScheme.primaryContainer,
+                            CircleShape
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = FontAwesomeIcons.Solid.Video,
-                        contentDescription = "Cast",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(22.dp)
+                        contentDescription = "Cast to Smart TV",
+                        tint = if (castState.connectedRouteName != null) EmeraldMatch else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Cast to Smart TV",
+                        text = if (castState.connectedRouteName != null) {
+                            "Connected to TV"
+                        } else {
+                            "Cast to Smart TV"
+                        },
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = mediaTitle,
+                        text = if (activeRequest != null) {
+                            "Ready to cast: ${activeRequest.title}"
+                        } else {
+                            "Connect a TV first, or open a movie / live TV stream"
+                        },
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                OutlinedButton(
+                    onClick = { SilverScreenCastManager.startDiscovery(context) },
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier
+                        .height(40.dp)
+                        .testTag("cast_rescan_button")
+                ) {
+                    Icon(
+                        imageVector = FontAwesomeIcons.Solid.SyncAlt,
+                        contentDescription = "Rescan Wi-Fi",
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Scan", style = MaterialTheme.typography.labelMedium)
+                }
+            }
+
+            castState.statusMessage?.takeIf { it.isNotBlank() }?.let { msg ->
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = msg,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(10.dp)
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
-
-            if (connectedDevice != null) {
+            val connectedName = castState.connectedRouteName
+            if (connectedName != null) {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.primaryContainer,
+                    border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.6f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            text = "Currently Casting To:",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = connectedDevice!!.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Button(
-                            onClick = { connectedDevice = null },
-                            modifier = Modifier.fillMaxWidth()
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text("Disconnect Cast")
+                            Icon(
+                                imageVector = FontAwesomeIcons.Solid.BroadcastTower,
+                                contentDescription = null,
+                                tint = EmeraldMatch,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = connectedName,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+
+                        castState.activeCastTitle?.let { activeTitle ->
+                            Text(
+                                text = "Now on TV: $activeTitle",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+
+                        if (activeRequest != null && activeRequest.streamUrl != castState.activeCastUrl) {
+                            Button(
+                                onClick = { SilverScreenCastManager.castMedia(activeRequest) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("cast_send_current_stream_button")
+                            ) {
+                                Icon(
+                                    imageVector = FontAwesomeIcons.Solid.Play,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Play \"${activeRequest.title}\" on TV", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (castState.activeCastUrl != null) {
+                                OutlinedButton(
+                                    onClick = { SilverScreenCastManager.toggleRemotePlayPause() },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("cast_remote_play_pause_button")
+                                ) {
+                                    Icon(
+                                        imageVector = if (castState.isRemotePlaying) FontAwesomeIcons.Solid.Pause else FontAwesomeIcons.Solid.Play,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(if (castState.isRemotePlaying) "Pause TV" else "Play TV")
+                                }
+                            }
+
+                            Button(
+                                onClick = { SilverScreenCastManager.disconnect() },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.error,
+                                    contentColor = MaterialTheme.colorScheme.onError
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("cast_disconnect_button")
+                            ) {
+                                Text("Disconnect")
+                            }
                         }
                     }
                 }
             } else {
-                if (isScanning) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(140.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Text(
-                                text = "Searching for nearby Smart TVs & Chromecast...",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                when {
+                    castState.isScanning && castState.routes.isEmpty() -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(130.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Text(
+                                    text = "Scanning Wi-Fi for real Chromecast & Google TV devices...",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
-                } else {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = "Available Devices on Wi-Fi:",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        devices.forEach { dev ->
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        connectedDevice = dev
-                                    }
-                            ) {
-                                Row(
+
+                    castState.routes.isNotEmpty() -> {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "Nearby Chromecast / Google TV Devices:",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            castState.routes.forEach { route ->
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(16.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                                        .clickable(enabled = !castState.isSessionConnecting) {
+                                            SilverScreenCastManager.connectToRoute(route.id, activeRequest)
+                                        }
+                                        .testTag("cast_route_item_${route.id}")
                                 ) {
-                                    Column {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(16.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Icon(
+                                                imageVector = FontAwesomeIcons.Solid.Wifi,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Column {
+                                                Text(
+                                                    text = route.name,
+                                                    style = MaterialTheme.typography.bodyLarge,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+                                                Text(
+                                                    text = route.description,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
                                         Text(
-                                            text = dev.name,
-                                            style = MaterialTheme.typography.bodyLarge,
+                                            text = if (route.isConnecting || castState.isSessionConnecting) "Connecting..." else "Connect",
+                                            style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = dev.type,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = MaterialTheme.colorScheme.primary
                                         )
                                     }
-                                    Text(
-                                        text = "Connect",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
                                 }
+                            }
+                        }
+                    }
+
+                    else -> {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "No Chromecast or Google TV devices found on this Wi-Fi.",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Make sure your phone and TV are connected to the same Wi-Fi network, or use Android Wireless Display below for Miracast / Smart View TVs.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                         }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            OutlinedButton(
+                onClick = openSystemWirelessCast,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("cast_wireless_display_button")
+            ) {
+                Icon(
+                    imageVector = FontAwesomeIcons.Solid.ExternalLinkAlt,
+                    contentDescription = null,
+                    modifier = Modifier.size(13.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Open Phone Wireless Display / Smart View")
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
         }
     }
 }

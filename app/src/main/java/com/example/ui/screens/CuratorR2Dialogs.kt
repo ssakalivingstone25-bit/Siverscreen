@@ -996,11 +996,13 @@ fun PublishUpdateDialog(
     var isMandatory by remember(initialInfo) {
         mutableStateOf(initialInfo?.isMandatory ?: false)
     }
+    var selectedDebugApkWarning by remember { mutableStateOf(false) }
 
     val apkPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
+            selectedDebugApkWarning = uri.toString().contains("debug", ignoreCase = true)
             onUploadApkToR2(uri) { publicUrl ->
                 updateUrl = publicUrl
             }
@@ -1094,10 +1096,18 @@ fun PublishUpdateDialog(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Pick your new signed app-release.apk directly from your device to upload it to Cloudflare R2 (releases/SilverScreen-latest.apk) and auto-fill the download link below.",
+                                text = "Always upload a release-signed APK (app-release.apk) with an incremented versionCode. Consistent release signing prevents upgrade conflicts and minimizes Play Protect scan prompts.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            if (selectedDebugApkWarning) {
+                                Text(
+                                    text = "Warning: Selected file name looks like a debug APK. Use a release-signed APK for public updates.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
 
                             if (r2State.isConnected) {
                                 Button(
@@ -1215,7 +1225,7 @@ fun PublishUpdateDialog(
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Force Mandatory Update", style = MaterialTheme.typography.titleSmall)
                             Text(
-                                "If enabled, viewers must update to continue using the app.",
+                                "Viewers must update to continue. Admins are automatically exempt and never locked out.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -1224,6 +1234,23 @@ fun PublishUpdateDialog(
                             checked = isMandatory,
                             onCheckedChange = { isMandatory = it }
                         )
+                    }
+
+                    if (initialInfo?.isMandatory == true) {
+                        OutlinedButton(
+                            onClick = {
+                                val code = versionCodeText.toLongOrNull() ?: initialInfo.latestVersionCode
+                                val url = updateUrl.ifBlank { initialInfo.updateUrl }
+                                onPublish(code, versionName.ifBlank { initialInfo.latestVersionName }, url, changelog, false)
+                            },
+                            enabled = !isPublishing && !isApkUploadActive,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("studio_disable_mandatory_update_button")
+                        ) {
+                            Text("Turn Off Force Mandatory Lock Now")
+                        }
                     }
                 }
             }

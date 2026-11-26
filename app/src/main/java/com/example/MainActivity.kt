@@ -81,6 +81,7 @@ import com.example.notifications.NewMovieMonitorStore
 import com.example.notifications.SilverScreenNotifications
 import com.example.player.ActivePlaybackBridge
 import com.example.player.PipWindowHelper
+import com.example.player.SilverScreenCastManager
 import com.example.ui.components.AdMobInterstitialManager
 import com.example.ui.components.AppUpdateDialog
 import com.example.ui.components.CastDeviceDialog
@@ -229,6 +230,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         SilverScreenNotifications.ensureChannels(applicationContext)
+        SilverScreenCastManager.initialize(applicationContext)
         NewMovieAlertScheduler.schedulePeriodicChecks(applicationContext)
         FootballMatchReminderScheduler.schedulePeriodicSync(applicationContext)
         handleNotificationIntent(intent)
@@ -344,8 +346,19 @@ fun SilverScreenRoot(
     val footballRepository = remember { FootballRepository() }
     val appUpdateInfo by appUpdateRepository.observeUpdateInfo().collectAsStateWithLifecycle(initialValue = null)
     var dismissedUpdateVersion by remember { mutableStateOf<Long?>(null) }
+    val rootScope = rememberCoroutineScope()
+    var isDisablingMandatoryLock by remember { mutableStateOf(false) }
 
     var currentUser by remember { mutableStateOf(auth.currentUser) }
+    val rootAdminFlow = remember(publishedMovieRepository, currentUser?.uid, currentUser?.email) {
+        publishedMovieRepository.observeCuratorAccess(
+            uid = currentUser?.uid.orEmpty(),
+            email = currentUser?.email
+        )
+    }
+    val isRootFirestoreAdmin by rootAdminFlow.collectAsStateWithLifecycle(initialValue = false)
+    val isAdminUser = PublishedMovieRepository.isBootstrappedOwnerEmail(currentUser?.email) || isRootFirestoreAdmin
+
     var signInPrompt by remember { mutableStateOf<SignInPromptRequest?>(null) }
     var pendingDownloadAfterAuth by remember { mutableStateOf<PublishedMovie?>(null) }
     var pendingFavoriteAfterAuth by remember { mutableStateOf<Pair<PublishedMovie, Boolean>?>(null) }
@@ -522,10 +535,43 @@ fun SilverScreenRoot(
     }
 
     val currentUpdate = appUpdateInfo
-    if (currentUpdate != null && currentUpdate.hasNewerVersion(BuildConfig.VERSION_CODE) && dismissedUpdateVersion != currentUpdate.latestVersionCode) {
+    if (signInPrompt == null &&
+        currentUpdate != null &&
+        currentUpdate.hasNewerVersion(BuildConfig.VERSION_CODE) &&
+        dismissedUpdateVersion != currentUpdate.latestVersionCode
+    ) {
         AppUpdateDialog(
             updateInfo = currentUpdate,
             currentVersionName = BuildConfig.VERSION_NAME,
+            isAdminBypass = isAdminUser,
+            isSignedIn = currentUser != null,
+            isDisablingMandatory = isDisablingMandatoryLock,
+            onRequestAdminSignIn = {
+                signInPrompt = SignInPromptRequest(
+                    headline = "Admin Sign-In",
+                    subtitle = "Sign in with your Curator/Owner Google account to manage or bypass app updates."
+                )
+            },
+            onDisableMandatoryLock = {
+                if (!isDisablingMandatoryLock) {
+                    rootScope.launch {
+                        isDisablingMandatoryLock = true
+                        appUpdateRepository.publishUpdate(
+                            latestVersionCode = currentUpdate.latestVersionCode,
+                            latestVersionName = currentUpdate.latestVersionName,
+                            updateUrl = currentUpdate.updateUrl,
+                            changelog = currentUpdate.changelog,
+                            isMandatory = false
+                        ).onSuccess {
+                            pendingBannerMessage = "Mandatory update lock turned off for all users."
+                            dismissedUpdateVersion = currentUpdate.latestVersionCode
+                        }.onFailure { err ->
+                            pendingBannerMessage = err.localizedMessage ?: "Failed to update force-lock setting."
+                        }
+                        isDisablingMandatoryLock = false
+                    }
+                }
+            },
             onDismiss = { dismissedUpdateVersion = currentUpdate.latestVersionCode }
         )
     }
@@ -875,7 +921,10 @@ private fun SilverScreenAppShell(
                 ParentalControlSettingsDialog(onDismiss = { showParentalDialog = false })
             }
             if (showCastDialog) {
-                CastDeviceDialog(mediaTitle = "SilverScreen Live", onDismiss = { showCastDialog = false })
+                CastDeviceDialog(
+                    mediaTitle = ActivePlaybackBridge.title.ifBlank { "SilverScreen Live" },
+                    onDismiss = { showCastDialog = false }
+                )
             }
             Row(
                 modifier = Modifier
@@ -915,10 +964,10 @@ private fun SilverScreenAppShell(
                                 availableAppUpdate = availableAppUpdate,
                                 onTriggerAppUpdate = { info ->
                                     val raw = info.updateUrl.trim()
-                                    val safeUrl = if (raw.startsWith("http://") || raw.startsWith("https://")) {
-                                        raw
-                                    } else {
-                                        "https://$raw"
+                                    val safeUrl = when {
+                                        raw.startsWith("https://", ignoreCase = true) -> raw
+                                        raw.startsWith("http://", ignoreCase = true) -> "https://" + raw.substring(7)
+                                        else -> "https://$raw"
                                     }
                                     runCatching {
                                         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl)).apply {

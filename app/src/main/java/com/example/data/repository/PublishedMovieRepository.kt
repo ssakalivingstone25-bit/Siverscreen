@@ -261,5 +261,8 @@ class PublishedMovieRepository(
         const val OWNER_EMAIL = "ssakalivingstone25@gmail.com"
         private val ID_REGEX = Regex("^[a-zA-Z0-9_\\-]+$")
         private const val TAG = "PublishedMovieRepo"
+
+        fun isBootstrappedOwnerEmail(email: String?): Boolean =
+            email?.trim()?.equals(OWNER_EMAIL, ignoreCase = true) == true
     }
 }

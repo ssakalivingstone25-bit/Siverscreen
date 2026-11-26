@@ -19,6 +19,10 @@ object ActivePlaybackBridge {
         private set
 
     @Volatile
+    var streamUrl: String = ""
+        private set
+
+    @Volatile
     var isPlaying: Boolean = false
         private set
 
@@ -34,6 +38,8 @@ object ActivePlaybackBridge {
     var videoBoundsRect: Rect? = null
         private set
 
+    private var positionProvider: (() -> Long)? = null
+    private var onPauseLocal: (() -> Unit)? = null
     private var onTogglePlayPause: (() -> Unit)? = null
     private var onSecondaryAction: (() -> Unit)? = null
     private var onStopPlayback: (() -> Unit)? = null
@@ -42,9 +48,12 @@ object ActivePlaybackBridge {
     fun registerPlayer(
         title: String,
         subtitle: String,
+        streamUrl: String = "",
         isPlaying: Boolean,
         isLive: Boolean,
         backgroundPlayEnabled: Boolean,
+        positionProvider: (() -> Long)? = null,
+        onPauseLocal: (() -> Unit)? = null,
         onTogglePlayPause: () -> Unit,
         onSecondaryAction: () -> Unit,
         onStopPlayback: () -> Unit
@@ -52,9 +61,12 @@ object ActivePlaybackBridge {
         this.isPlayerActive = true
         this.title = title
         this.subtitle = subtitle
+        this.streamUrl = streamUrl
         this.isPlaying = isPlaying
         this.isLive = isLive
         this.backgroundPlayEnabled = backgroundPlayEnabled
+        this.positionProvider = positionProvider
+        this.onPauseLocal = onPauseLocal
         this.onTogglePlayPause = onTogglePlayPause
         this.onSecondaryAction = onSecondaryAction
         this.onStopPlayback = onStopPlayback
@@ -64,12 +76,14 @@ object ActivePlaybackBridge {
     fun updateState(
         title: String = this.title,
         subtitle: String = this.subtitle,
+        streamUrl: String = this.streamUrl,
         isPlaying: Boolean = this.isPlaying,
         isLive: Boolean = this.isLive,
         backgroundPlayEnabled: Boolean = this.backgroundPlayEnabled
     ) {
         this.title = title
         this.subtitle = subtitle
+        this.streamUrl = streamUrl
         this.isPlaying = isPlaying
         this.isLive = isLive
         this.backgroundPlayEnabled = backgroundPlayEnabled
@@ -84,11 +98,20 @@ object ActivePlaybackBridge {
     fun unregisterPlayer() {
         isPlayerActive = false
         isPlaying = false
+        streamUrl = ""
         videoBoundsRect = null
+        positionProvider = null
+        onPauseLocal = null
         onTogglePlayPause = null
         onSecondaryAction = null
         onStopPlayback = null
         onPipParamsDirty?.invoke()
+    }
+
+    fun currentPositionMs(): Long = runCatching { positionProvider?.invoke() ?: 0L }.getOrDefault(0L)
+
+    fun pauseLocalPlayback() {
+        onPauseLocal?.invoke()
     }
 
     fun shouldAutoEnterPip(): Boolean = isPlayerActive && isPlaying

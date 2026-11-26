@@ -38,6 +38,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
+import com.example.data.repository.LiveMatchChannelRepository
 import com.example.data.repository.NewsRepository
 import com.example.model.FootballLeagueOption
 import com.example.model.FootballMatch
@@ -483,6 +488,12 @@ private fun MatchdayAlertsBannerCard(
     }
 }
 
+private enum class FootballChannelFilter(val label: String) {
+    ALL("All Channels"),
+    UGANDA("Uganda FTA"),
+    GLOBAL("Global Sports")
+}
+
 @Composable
 private fun LiveWatchChannelsSection(
     channels: List<LiveMatchChannel>,
@@ -490,11 +501,29 @@ private fun LiveWatchChannelsSection(
     onWatchChannel: (LiveMatchChannel) -> Unit,
     onManageChannels: () -> Unit
 ) {
+    val ugandaChannels = remember(channels) {
+        channels.filter { LiveMatchChannelRepository.isUgandaSportsChannel(it) }
+    }
+    val globalChannels = remember(channels) {
+        channels.filterNot { LiveMatchChannelRepository.isUgandaSportsChannel(it) }
+    }
+    var channelFilter by remember { mutableStateOf(FootballChannelFilter.ALL) }
+    val effectiveFilter = when {
+        channelFilter == FootballChannelFilter.UGANDA && ugandaChannels.isEmpty() -> FootballChannelFilter.ALL
+        channelFilter == FootballChannelFilter.GLOBAL && globalChannels.isEmpty() -> FootballChannelFilter.ALL
+        else -> channelFilter
+    }
+    val visibleChannels = when (effectiveFilter) {
+        FootballChannelFilter.ALL -> channels
+        FootballChannelFilter.UGANDA -> ugandaChannels
+        FootballChannelFilter.GLOBAL -> globalChannels
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SectionHeader(
-            title = "Live Match & Sports Broadcasts",
+            title = "Live Match & Ugandan Sports TV",
             subtitle = if (channels.isNotEmpty()) {
-                "Tap any broadcast channel to stream live in-app with PiP"
+                "${ugandaChannels.size} Ugandan FTA & ${globalChannels.size} global sports broadcasts • In-app PiP"
             } else {
                 "Official free sports and matchday streams appear here"
             }
@@ -561,11 +590,45 @@ private fun LiveWatchChannelsSection(
                 }
             }
         } else {
+            val tabs = listOf(
+                FootballChannelFilter.ALL to channels.size,
+                FootballChannelFilter.UGANDA to ugandaChannels.size,
+                FootballChannelFilter.GLOBAL to globalChannels.size
+            ).filter { it.second > 0 }
+
+            if (tabs.size > 1) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(tabs, key = { it.first.name }) { (filter, count) ->
+                        val selected = effectiveFilter == filter
+                        FilterChip(
+                            selected = selected,
+                            onClick = { channelFilter = filter },
+                            label = {
+                                Text(
+                                    text = "${filter.label} ($count)",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = if (filter == FootballChannelFilter.UGANDA) AmberPrimary else MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = if (filter == FootballChannelFilter.UGANDA) Color.Black else MaterialTheme.colorScheme.onPrimary
+                            ),
+                            modifier = Modifier.testTag("football_channel_filter_${filter.name.lowercase()}")
+                        )
+                    }
+                }
+            }
+
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                items(channels, key = { it.id }) { channel ->
+                items(visibleChannels, key = { it.id }) { channel ->
+                    val isUganda = LiveMatchChannelRepository.isUgandaSportsChannel(channel)
                     Card(
                         modifier = Modifier
                             .width(278.dp)
@@ -574,7 +637,8 @@ private fun LiveWatchChannelsSection(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                         border = BorderStroke(
                             1.2.dp,
-                            if (channel.liveNow) EmeraldMatch.copy(alpha = 0.7f)
+                            if (isUganda) AmberPrimary.copy(alpha = 0.72f)
+                            else if (channel.liveNow) EmeraldMatch.copy(alpha = 0.7f)
                             else MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
                         )
                     ) {
@@ -587,17 +651,37 @@ private fun LiveWatchChannelsSection(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = if (channel.liveNow) EmeraldMatch else MaterialTheme.colorScheme.primaryContainer
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
-                                        text = if (channel.liveNow) "LIVE" else channel.kickoffInfo,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (channel.liveNow) Color.Black else MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = if (channel.liveNow) EmeraldMatch else MaterialTheme.colorScheme.primaryContainer
+                                    ) {
+                                        Text(
+                                            text = if (channel.liveNow) "LIVE" else channel.kickoffInfo,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (channel.liveNow) Color.Black else MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        )
+                                    }
+                                    if (isUganda) {
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = AmberPrimary.copy(alpha = 0.18f),
+                                            border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.6f))
+                                        ) {
+                                            Text(
+                                                text = "UGANDA FTA",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = AmberPrimary,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                                            )
+                                        }
+                                    }
                                 }
                                 Text(
                                     text = channel.qualityLabel.ifBlank { "HD Live" },
@@ -641,7 +725,7 @@ private fun LiveWatchChannelsSection(
                                     modifier = Modifier.size(12.dp)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Watch Live Match", fontWeight = FontWeight.Bold)
+                                Text("Watch Live Channel", fontWeight = FontWeight.Bold)
                             }
                         }
                     }

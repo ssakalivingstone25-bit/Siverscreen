@@ -189,6 +189,17 @@ class LiveMatchChannelRepository(
         private val ID_REGEX = Regex("^[a-zA-Z0-9_\\-]+$")
         private const val TAG = "LiveMatchChannelRepo"
 
+        fun isUgandaSportsChannel(channel: LiveMatchChannel): Boolean {
+            if (channel.id.startsWith("ug_", ignoreCase = true)) return true
+            val text = "${channel.matchTitle} ${channel.competition} ${channel.homeTeam} ${channel.awayTeam}".lowercase()
+            return text.contains("uganda") ||
+                text.contains("ubc") ||
+                text.contains("nbs") ||
+                text.contains("ntv") ||
+                text.contains("bukedde") ||
+                text.contains("upl")
+        }
+
         val DEFAULT_SPORTS_CHANNELS = listOf(
             LiveMatchChannel(
                 id = "free_redbull_tv_sports",
@@ -200,6 +211,58 @@ class LiveMatchChannelRepository(
                 streamUrl = "https://rbmn-live.akamaized.net/hls/live/590964/BoRB-AT/master.m3u8",
                 qualityLabel = "1080p Full HD",
                 kickoffInfo = "LIVE NOW",
+                liveNow = true,
+                active = true
+            ),
+            LiveMatchChannel(
+                id = "ug_sports_nbs_tv",
+                publisherId = "system_public_uganda",
+                matchTitle = "NBS TV Uganda — Football & Sports Desk",
+                competition = "Uganda FTA • Sports & UPL",
+                homeTeam = "Uganda PL",
+                awayTeam = "Sports Live",
+                streamUrl = "https://readymedia.moderntv.cloud:8092/distribute/readymedia/NBSTV_stream_qb/5-20-hls/live.m3u8",
+                qualityLabel = "720p HD",
+                kickoffInfo = "UGANDA FTA",
+                liveNow = true,
+                active = true
+            ),
+            LiveMatchChannel(
+                id = "ug_sports_ubc_tv",
+                publisherId = "system_public_uganda",
+                matchTitle = "UBC TV Uganda — Cranes & National Sports",
+                competition = "Uganda FTA • National Sport",
+                homeTeam = "Uganda",
+                awayTeam = "Live TV",
+                streamUrl = "https://uvotv-aniview.global.ssl.fastly.net/hls/live/2119694/ubc/playlist.m3u8",
+                qualityLabel = "720p HD",
+                kickoffInfo = "UGANDA FTA",
+                liveNow = true,
+                active = true
+            ),
+            LiveMatchChannel(
+                id = "ug_sports_ntv_uganda",
+                publisherId = "system_public_uganda",
+                matchTitle = "NTV Uganda — Matchday & Premier Sports",
+                competition = "Uganda FTA • Football & News",
+                homeTeam = "Matchday",
+                awayTeam = "Studio",
+                streamUrl = "https://uvotv-aniview.global.ssl.fastly.net/hls/live/2119694/ntvuganda/playlist.m3u8",
+                qualityLabel = "720p HD",
+                kickoffInfo = "UGANDA FTA",
+                liveNow = true,
+                active = true
+            ),
+            LiveMatchChannel(
+                id = "ug_sports_bukedde_tv_1",
+                publisherId = "system_public_uganda",
+                matchTitle = "Bukedde TV 1 — Local Matchday Coverage",
+                competition = "Uganda FTA • Sports & News",
+                homeTeam = "Kampala",
+                awayTeam = "Live TV",
+                streamUrl = "https://stream.hydeinnovations.com/bukedde1flussonic/index.m3u8",
+                qualityLabel = "720p HD",
+                kickoffInfo = "UGANDA FTA",
                 liveNow = true,
                 active = true
             )

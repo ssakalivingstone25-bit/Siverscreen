@@ -62,12 +62,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.SubcomposeAsyncImage
 import com.example.R
+import com.example.player.SilverScreenCastManager
 import com.example.ui.theme.AmberHighlight
 import com.example.ui.theme.AmberPrimary
 import com.example.ui.theme.CinemaBrandFontFamily
 import com.example.ui.theme.CopperTertiary
+import com.example.ui.theme.EmeraldMatch
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Regular
 import compose.icons.fontawesomeicons.Solid
@@ -145,6 +148,7 @@ fun SilverScreenTopBar(
     modifier: Modifier = Modifier
 ) {
     var showProfileMenu by remember { mutableStateOf(false) }
+    val castState by SilverScreenCastManager.state.collectAsStateWithLifecycle()
 
     Column(modifier = modifier) {
         TopAppBar(
@@ -217,8 +221,16 @@ fun SilverScreenTopBar(
                 ) {
                     Icon(
                         imageVector = FontAwesomeIcons.Solid.Video,
-                        contentDescription = "Cast to Smart TV",
-                        tint = MaterialTheme.colorScheme.primary,
+                        contentDescription = if (castState.connectedRouteName != null) {
+                            "Casting to ${castState.connectedRouteName}"
+                        } else {
+                            "Cast to Smart TV"
+                        },
+                        tint = if (castState.connectedRouteName != null) {
+                            EmeraldMatch
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        },
                         modifier = Modifier.size(18.dp)
                     )
                 }

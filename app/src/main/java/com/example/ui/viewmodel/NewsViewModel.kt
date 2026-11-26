@@ -129,13 +129,21 @@ class NewsViewModel(
             }
         }
 
+        val prioritizedBroadcasts = when (category) {
+            NewsCategory.UGANDA -> broadcasts.filter {
+                LiveNewsBroadcastRepository.isUgandaBroadcast(it) ||
+                    it.id.contains("africanews", ignoreCase = true)
+            }.ifEmpty { broadcasts }
+            else -> broadcasts
+        }
+
         NewsUiState(
             isLoading = status.isLoading && allArticles.isEmpty(),
             isRefreshing = status.isRefreshing,
             selectedCategory = category,
             searchQuery = query,
             articles = finalArticles,
-            liveBroadcasts = broadcasts,
+            liveBroadcasts = prioritizedBroadcasts,
             expandedArticleIds = expansion.expandedIds,
             loadingFullArticleIds = expansion.loadingIds,
             fullTextByArticleId = expansion.fullTextMap,
@@ -194,6 +202,9 @@ class NewsViewModel(
             }
             if (force) {
                 _isRefreshing.value = true
+                broadcastRepository?.let { repo ->
+                    launch { repo.refreshPublicChannels() }
+                }
             }
             _errorMessage.value = null
 

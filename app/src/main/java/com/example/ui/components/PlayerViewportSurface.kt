@@ -352,9 +352,12 @@ fun rememberSilverScreenPlayerController(
         ActivePlaybackBridge.registerPlayer(
             title = title,
             subtitle = subtitle,
+            streamUrl = trimmedUrl,
             isPlaying = controller.isPlaying,
             isLive = isLiveStream,
             backgroundPlayEnabled = controller.backgroundPlayEnabled,
+            positionProvider = { controller.exoPlayer.currentPosition.coerceAtLeast(0L) },
+            onPauseLocal = { controller.exoPlayer.pause() },
             onTogglePlayPause = { controller.togglePlayPause() },
             onSecondaryAction = {
                 if (isLiveStream) controller.jumpToLiveEdge()
@@ -378,6 +381,7 @@ fun rememberSilverScreenPlayerController(
         controller,
         title,
         subtitle,
+        trimmedUrl,
         controller.isPlaying,
         controller.backgroundPlayEnabled,
         isLiveStream
@@ -385,6 +389,7 @@ fun rememberSilverScreenPlayerController(
         ActivePlaybackBridge.updateState(
             title = title,
             subtitle = subtitle,
+            streamUrl = trimmedUrl,
             isPlaying = controller.isPlaying,
             isLive = isLiveStream,
             backgroundPlayEnabled = controller.backgroundPlayEnabled
