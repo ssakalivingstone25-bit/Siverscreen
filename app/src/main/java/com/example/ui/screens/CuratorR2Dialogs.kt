@@ -43,12 +43,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -58,15 +61,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.BuildConfig
+import com.example.data.remote.ApkMetadataInspector
+import com.example.data.remote.InspectedApkInfo
 import com.example.data.remote.R2BucketObject
 import com.example.data.remote.R2Config
 import com.example.data.remote.R2UploadState
 import com.example.data.remote.R2UploadTarget
 import com.example.data.remote.formatByteCount
+import com.example.model.AppUpdateInfo
 import com.example.ui.theme.EmeraldMatch
 import com.example.ui.viewmodel.R2StudioState
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
+import compose.icons.fontawesomeicons.solid.ArrowCircleDown
+import compose.icons.fontawesomeicons.solid.BroadcastTower
 import compose.icons.fontawesomeicons.solid.CheckCircle
 import compose.icons.fontawesomeicons.solid.CloudUploadAlt
 import compose.icons.fontawesomeicons.solid.Edit
@@ -77,12 +86,9 @@ import compose.icons.fontawesomeicons.solid.EyeSlash
 import compose.icons.fontawesomeicons.solid.Film
 import compose.icons.fontawesomeicons.solid.Search
 import compose.icons.fontawesomeicons.solid.SyncAlt
-import compose.icons.fontawesomeicons.solid.ArrowCircleDown
-import compose.icons.fontawesomeicons.solid.BroadcastTower
 import compose.icons.fontawesomeicons.solid.Times
 import compose.icons.fontawesomeicons.solid.Trash
-import com.example.BuildConfig
-import com.example.model.AppUpdateInfo
+import kotlinx.coroutines.launch
 
 @Composable
 fun R2ConnectionCard(
@@ -963,27 +969,48 @@ fun PublishUpdateDialog(
     onUploadApkToR2: (Uri, onUploaded: (String) -> Unit) -> Unit,
     onCancelR2Upload: () -> Unit,
     onOpenR2Config: () -> Unit,
-    onPublish: (latestVersionCode: Long, latestVersionName: String, updateUrl: String, changelog: String, isMandatory: Boolean) -> Unit,
+    onPublish: (
+        latestVersionCode: Long,
+        latestVersionName: String,
+        updateUrl: String,
+        changelog: String,
+        isMandatory: Boolean,
+        apkSha256: String
+    ) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var installedApkSha256 by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        installedApkSha256 = ApkMetadataInspector.computeInstalledApkSha256(context.applicationContext)
+    }
+
+    val installedCode = BuildConfig.VERSION_CODE.toLong()
+    val installedName = BuildConfig.VERSION_NAME
+    val shouldPreferInstalledVersion = initialInfo == null || installedCode > initialInfo.latestVersionCode
+
     var versionCodeText by remember(initialInfo) {
-        mutableStateOf(((initialInfo?.latestVersionCode ?: BuildConfig.VERSION_CODE.toLong()) + 1L).toString())
+        mutableStateOf(
+            if (shouldPreferInstalledVersion) installedCode.toString()
+            else initialInfo?.latestVersionCode?.toString() ?: installedCode.toString()
+        )
     }
     var versionName by remember(initialInfo) {
         mutableStateOf(
-            if (initialInfo != null && initialInfo.latestVersionName.isNotBlank()) {
-                val parts = initialInfo.latestVersionName.split('.')
-                val last = parts.lastOrNull()?.toIntOrNull()
-                if (parts.size >= 2 && last != null) {
-                    (parts.dropLast(1) + (last + 1).toString()).joinToString(".")
-                } else {
-                    "1.1"
-                }
-            } else {
-                "1.1"
-            }
+            if (shouldPreferInstalledVersion) installedName
+            else initialInfo?.latestVersionName?.takeIf { it.isNotBlank() } ?: installedName
         )
     }
+    var apkSha256 by remember(initialInfo) {
+        mutableStateOf(initialInfo?.apkSha256.orEmpty())
+    }
+    LaunchedEffect(installedApkSha256, initialInfo) {
+        if (shouldPreferInstalledVersion && apkSha256.isBlank() && installedApkSha256.isNotBlank()) {
+            apkSha256 = installedApkSha256
+        }
+    }
+
     var updateUrl by remember(initialInfo) {
         mutableStateOf(
             initialInfo?.updateUrl?.takeIf { it.isNotBlank() }
@@ -996,6 +1023,8 @@ fun PublishUpdateDialog(
     var isMandatory by remember(initialInfo) {
         mutableStateOf(initialInfo?.isMandatory ?: false)
     }
+    var inspectedApk by remember { mutableStateOf<InspectedApkInfo?>(null) }
+    var isInspectingApk by remember { mutableStateOf(false) }
     var selectedDebugApkWarning by remember { mutableStateOf(false) }
 
     val apkPickerLauncher = rememberLauncherForActivityResult(
@@ -1003,6 +1032,18 @@ fun PublishUpdateDialog(
     ) { uri ->
         if (uri != null) {
             selectedDebugApkWarning = uri.toString().contains("debug", ignoreCase = true)
+            isInspectingApk = true
+            scope.launch {
+                val info = ApkMetadataInspector.inspectPickedApk(context.applicationContext, uri)
+                isInspectingApk = false
+                inspectedApk = info
+                if (info != null) {
+                    versionCodeText = info.versionCode.toString()
+                    versionName = info.versionName
+                    apkSha256 = info.sha256
+                    selectedDebugApkWarning = info.isDebuggable
+                }
+            }
             onUploadApkToR2(uri) { publicUrl ->
                 updateUrl = publicUrl
             }
@@ -1014,6 +1055,10 @@ fun PublishUpdateDialog(
         is R2UploadState.Uploading -> st.target == R2UploadTarget.APK
         else -> false
     }
+
+    val parsedVersionCode = versionCodeText.toLongOrNull() ?: installedCode
+    val isPhoneAlreadySyncedWithTarget = (apkSha256.isNotBlank() && apkSha256.equals(installedApkSha256, ignoreCase = true)) ||
+        parsedVersionCode <= installedCode
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -1055,10 +1100,9 @@ fun PublishUpdateDialog(
 
                     Button(
                         onClick = {
-                            val code = versionCodeText.toLongOrNull() ?: (BuildConfig.VERSION_CODE + 1L)
-                            onPublish(code, versionName, updateUrl, changelog, isMandatory)
+                            onPublish(parsedVersionCode, versionName, updateUrl, changelog, isMandatory, apkSha256)
                         },
-                        enabled = !isPublishing && !isApkUploadActive && updateUrl.isNotBlank(),
+                        enabled = !isPublishing && !isApkUploadActive && !isInspectingApk && updateUrl.isNotBlank(),
                         modifier = Modifier
                             .height(48.dp)
                             .testTag("publish_update_save_button")
@@ -1083,6 +1127,71 @@ fun PublishUpdateDialog(
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
+                    // Version Sync Diagnostics Card
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        border = BorderStroke(
+                            1.dp,
+                            if (isPhoneAlreadySyncedWithTarget) EmeraldMatch.copy(alpha = 0.55f)
+                            else MaterialTheme.colorScheme.outlineVariant
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "Installed Build vs Live Release",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "• This phone's app: v$installedName (Code $installedCode)",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = if (initialInfo != null) {
+                                    "• Currently live for users: v${initialInfo.latestVersionName} (Code ${initialInfo.latestVersionCode})"
+                                } else {
+                                    "• Currently live for users: No release published yet"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (parsedVersionCode > installedCode && !apkSha256.equals(installedApkSha256, ignoreCase = true)) {
+                                Text(
+                                    text = "Note: Code $parsedVersionCode is higher than this phone (Code $installedCode). If you already installed the latest APK on this phone, tap \"Match This Phone's Build\" below so you aren't asked to update again.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    versionCodeText = installedCode.toString()
+                                    versionName = installedName
+                                    if (installedApkSha256.isNotBlank()) {
+                                        apkSha256 = installedApkSha256
+                                    }
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(44.dp)
+                                    .testTag("studio_sync_installed_version_button")
+                            ) {
+                                Icon(
+                                    imageVector = FontAwesomeIcons.Solid.SyncAlt,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Match This Phone's Build (v$installedName • Code $installedCode)")
+                            }
+                        }
+                    }
+
                     Surface(
                         shape = MaterialTheme.shapes.small,
                         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
@@ -1091,22 +1200,76 @@ fun PublishUpdateDialog(
                     ) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
-                                text = "1-Tap Release APK Upload (No Copy-Paste Needed)",
+                                text = "1-Tap Release APK Upload (Auto-Reads Version)",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Always upload a release-signed APK (app-release.apk) with an incremented versionCode. Consistent release signing prevents upgrade conflicts and minimizes Play Protect scan prompts.",
+                                text = "Pick a release-signed APK (app-release.apk). SilverScreen automatically reads its real versionCode, versionName, and SHA-256 fingerprint so updated phones are recognized instantly.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            if (selectedDebugApkWarning) {
-                                Text(
-                                    text = "Warning: Selected file name looks like a debug APK. Use a release-signed APK for public updates.",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.error
-                                )
+                            if (isInspectingApk) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
+                                    Text("Reading APK version and SHA-256 fingerprint...", style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                            inspectedApk?.let { apk ->
+                                Surface(
+                                    shape = MaterialTheme.shapes.small,
+                                    color = if (apk.isDebuggable || !apk.matchesInstalledAppId) {
+                                        MaterialTheme.colorScheme.errorContainer
+                                    } else {
+                                        EmeraldMatch.copy(alpha = 0.14f)
+                                    },
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (apk.isDebuggable || !apk.matchesInstalledAppId) {
+                                            MaterialTheme.colorScheme.error.copy(alpha = 0.65f)
+                                        } else {
+                                            EmeraldMatch.copy(alpha = 0.55f)
+                                        }
+                                    ),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(
+                                            text = "Detected APK: v${apk.versionName} (Code ${apk.versionCode}) • ${formatByteCount(apk.fileSizeBytes)}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = when {
+                                                !apk.matchesInstalledAppId ->
+                                                    "Warning: Package ID (${apk.packageName}) differs from this app (${context.packageName})."
+                                                apk.isDebuggable ->
+                                                    "Warning: This is a Debug APK. Upload app-release.apk instead so users don't hit Play Protect conflicts."
+                                                else ->
+                                                    "Verified Release APK • Fingerprint synced (${apk.sha256.take(12)}…)"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (apk.isDebuggable || !apk.matchesInstalledAppId) {
+                                                MaterialTheme.colorScheme.error
+                                            } else {
+                                                EmeraldMatch
+                                            }
+                                        )
+                                    }
+                                }
+                            } ?: run {
+                                if (selectedDebugApkWarning) {
+                                    Text(
+                                        text = "Warning: Selected file name looks like a debug APK. Use a release-signed APK for public updates.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                }
                             }
 
                             if (r2State.isConnected) {
@@ -1182,7 +1345,7 @@ fun PublishUpdateDialog(
                             value = versionName,
                             onValueChange = { versionName = it },
                             label = { Text("Version Name *") },
-                            placeholder = { Text("1.1") },
+                            placeholder = { Text(installedName) },
                             singleLine = true,
                             modifier = Modifier.weight(1f)
                         )
@@ -1190,7 +1353,7 @@ fun PublishUpdateDialog(
                             value = versionCodeText,
                             onValueChange = { versionCodeText = it },
                             label = { Text("Version Code *") },
-                            placeholder = { Text("2") },
+                            placeholder = { Text(installedCode.toString()) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
                             modifier = Modifier.weight(1f)
@@ -1239,9 +1402,15 @@ fun PublishUpdateDialog(
                     if (initialInfo?.isMandatory == true) {
                         OutlinedButton(
                             onClick = {
-                                val code = versionCodeText.toLongOrNull() ?: initialInfo.latestVersionCode
                                 val url = updateUrl.ifBlank { initialInfo.updateUrl }
-                                onPublish(code, versionName.ifBlank { initialInfo.latestVersionName }, url, changelog, false)
+                                onPublish(
+                                    parsedVersionCode,
+                                    versionName.ifBlank { initialInfo.latestVersionName },
+                                    url,
+                                    changelog,
+                                    false,
+                                    apkSha256
+                                )
                             },
                             enabled = !isPublishing && !isApkUploadActive,
                             modifier = Modifier

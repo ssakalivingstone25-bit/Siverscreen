@@ -155,6 +155,7 @@ fun CuratorStudioScreen(
         updateUrl: String,
         changelog: String,
         isMandatory: Boolean,
+        apkSha256: String,
         onComplete: () -> Unit
     ) -> Unit,
     onSaveLiveChannel: (
@@ -672,8 +673,8 @@ fun CuratorStudioScreen(
             },
             onCancelR2Upload = onCancelR2Upload,
             onOpenR2Config = { showR2ConfigDialog = true },
-            onPublish = { code, name, url, log, mandatory ->
-                onPublishAppUpdate(code, name, url, log, mandatory) {
+            onPublish = { code, name, url, log, mandatory, sha256 ->
+                onPublishAppUpdate(code, name, url, log, mandatory, sha256) {
                     showUpdateBroadcastDialog = false
                 }
             },

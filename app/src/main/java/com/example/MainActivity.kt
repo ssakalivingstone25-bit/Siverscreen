@@ -60,6 +60,7 @@ import com.example.data.download.DownloadStartResult
 import com.example.data.download.MovieDownloadManager
 import com.example.data.download.MovieDownloadState
 import com.example.data.local.OriginalBookmarksStore
+import com.example.data.remote.ApkMetadataInspector
 import com.example.data.repository.AppUpdateRepository
 import com.example.data.repository.FavoritesRepository
 import com.example.data.repository.FootballRepository
@@ -345,7 +346,18 @@ fun SilverScreenRoot(
     val originalBookmarksStore = remember(appContext) { OriginalBookmarksStore(appContext) }
     val footballRepository = remember { FootballRepository() }
     val appUpdateInfo by appUpdateRepository.observeUpdateInfo().collectAsStateWithLifecycle(initialValue = null)
-    var dismissedUpdateVersion by remember { mutableStateOf<Long?>(null) }
+    val updatePrefs = remember(appContext) {
+        appContext.getSharedPreferences("silverscreen_update_prefs", Context.MODE_PRIVATE)
+    }
+    var dismissedUpdateKey by remember {
+        mutableStateOf(updatePrefs.getString("dismissed_update_key", "").orEmpty())
+    }
+    var installedApkSha256 by remember { mutableStateOf("") }
+    var hasComputedInstalledHash by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        installedApkSha256 = ApkMetadataInspector.computeInstalledApkSha256(appContext)
+        hasComputedInstalledHash = true
+    }
     val rootScope = rememberCoroutineScope()
     var isDisablingMandatoryLock by remember { mutableStateOf(false) }
 
@@ -471,7 +483,9 @@ fun SilverScreenRoot(
     }
 
     val user = currentUser
-    val availableAppUpdate = appUpdateInfo?.takeIf { it.hasNewerVersion(BuildConfig.VERSION_CODE) }
+    val availableAppUpdate = appUpdateInfo?.takeIf {
+        it.hasNewerVersion(BuildConfig.VERSION_CODE, installedApkSha256)
+    }
     key(user?.uid ?: "guest") {
         SilverScreenAppShell(
             user = user,
@@ -535,10 +549,12 @@ fun SilverScreenRoot(
     }
 
     val currentUpdate = appUpdateInfo
-    if (signInPrompt == null &&
+    val currentUpdateKey = currentUpdate?.let { "${it.latestVersionCode}_${it.apkSha256}" }.orEmpty()
+    if (hasComputedInstalledHash &&
+        signInPrompt == null &&
         currentUpdate != null &&
-        currentUpdate.hasNewerVersion(BuildConfig.VERSION_CODE) &&
-        dismissedUpdateVersion != currentUpdate.latestVersionCode
+        currentUpdate.hasNewerVersion(BuildConfig.VERSION_CODE, installedApkSha256) &&
+        dismissedUpdateKey != currentUpdateKey
     ) {
         AppUpdateDialog(
             updateInfo = currentUpdate,
@@ -561,10 +577,12 @@ fun SilverScreenRoot(
                             latestVersionName = currentUpdate.latestVersionName,
                             updateUrl = currentUpdate.updateUrl,
                             changelog = currentUpdate.changelog,
-                            isMandatory = false
+                            isMandatory = false,
+                            apkSha256 = currentUpdate.apkSha256
                         ).onSuccess {
                             pendingBannerMessage = "Mandatory update lock turned off for all users."
-                            dismissedUpdateVersion = currentUpdate.latestVersionCode
+                            dismissedUpdateKey = currentUpdateKey
+                            updatePrefs.edit().putString("dismissed_update_key", currentUpdateKey).apply()
                         }.onFailure { err ->
                             pendingBannerMessage = err.localizedMessage ?: "Failed to update force-lock setting."
                         }
@@ -572,7 +590,12 @@ fun SilverScreenRoot(
                     }
                 }
             },
-            onDismiss = { dismissedUpdateVersion = currentUpdate.latestVersionCode }
+            onDismiss = {
+                dismissedUpdateKey = currentUpdateKey
+                if (!currentUpdate.isMandatory || isAdminUser) {
+                    updatePrefs.edit().putString("dismissed_update_key", currentUpdateKey).apply()
+                }
+            }
         )
     }
 }

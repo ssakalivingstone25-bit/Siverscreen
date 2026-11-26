@@ -31,18 +31,21 @@ enum class VideoQualityPreset(
     val shortLabel: String,
     val maxWidth: Int,
     val maxHeight: Int,
-    val preferHighestBitrate: Boolean
+    val preferHighestBitrate: Boolean,
+    val maxBitrateBps: Int
 ) {
-    AUTO_HD("Auto (Adaptive HD)", "Auto", 1920, 1080, false),
-    HIGH_1080P("1080p Full HD", "1080p", 1920, 1080, true),
-    HD_720P("720p HD", "720p", 1280, 720, true),
-    SD_480P("480p SD", "480p", 854, 480, false);
+    AUTO_HD("Auto (Smooth HD)", "Auto", 1280, 720, false, 3_500_000),
+    HIGH_1080P("1080p Full HD", "1080p", 1920, 1080, false, 8_500_000),
+    HD_720P("720p HD", "720p", 1280, 720, false, 3_200_000),
+    SD_480P("480p SD", "480p", 854, 480, false, 1_500_000),
+    DATA_SAVER_360P("360p Fast", "360p", 640, 360, false, 850_000);
 
     fun next(): VideoQualityPreset = when (this) {
         AUTO_HD -> HIGH_1080P
         HIGH_1080P -> HD_720P
         HD_720P -> SD_480P
-        SD_480P -> AUTO_HD
+        SD_480P -> DATA_SAVER_360P
+        DATA_SAVER_360P -> AUTO_HD
     }
 }
 

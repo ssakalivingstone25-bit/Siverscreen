@@ -42,14 +42,16 @@ class AppUpdateRepository(
         latestVersionName: String,
         updateUrl: String,
         changelog: String,
-        isMandatory: Boolean
+        isMandatory: Boolean,
+        apkSha256: String = ""
     ): Result<Unit> {
         val payload = AppUpdateInfo.createPayload(
             latestVersionCode = latestVersionCode,
             latestVersionName = latestVersionName,
             updateUrl = updateUrl,
             changelog = changelog,
-            isMandatory = isMandatory
+            isMandatory = isMandatory,
+            apkSha256 = apkSha256
         )
         return runCatching {
             updateDoc.set(payload).await()

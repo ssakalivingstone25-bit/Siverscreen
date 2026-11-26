@@ -73,7 +73,9 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.example.model.VideoQualityPreset
@@ -178,6 +180,7 @@ class PlayerPlaybackController(
                 .setAllowVideoNonSeamlessAdaptiveness(true)
                 .setExceedVideoConstraintsIfNecessary(true)
                 .setMaxVideoSize(preset.maxWidth, preset.maxHeight)
+                .setMaxVideoBitrate(preset.maxBitrateBps)
                 .setForceHighestSupportedBitrate(preset.preferHighestBitrate)
                 .build()
         }
@@ -221,44 +224,58 @@ fun rememberSilverScreenPlayerController(
     var pendingAutoRetryTick by remember(trimmedUrl) { mutableIntStateOf(0) }
 
     val controller = remember(trimmedUrl, isLiveStream) {
+        val bandwidthMeter = DefaultBandwidthMeter.Builder(context)
+            .setInitialBitrateEstimate(if (isLiveStream) 1_400_000L else 2_200_000L)
+            .build()
+
         val httpDataSourceFactory = DefaultHttpDataSource.Factory()
             .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(15_000)
-            .setReadTimeoutMs(25_000)
-            .setUserAgent("SilverScreen-Android/1.0")
+            .setConnectTimeoutMs(10_000)
+            .setReadTimeoutMs(15_000)
+            .setTransferListener(bandwidthMeter)
+            .setUserAgent(
+                "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+            )
         val dataSourceFactory = DefaultDataSource.Factory(context, httpDataSourceFactory)
         val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
 
-        val trackSelector = DefaultTrackSelector(context).apply {
+        // Responsive ABR: drops bitrate within 4s on Ugandan relay/Wi-Fi dips instead of stalling 25s
+        val adaptiveSelectionFactory = AdaptiveTrackSelection.Factory(
+            4_000,  // minDurationForQualityIncreaseMs
+            4_000,  // maxDurationForQualityDecreaseMs
+            8_000,  // minDurationToRetainAfterDiscardMs
+            0.75f   // bandwidthFraction
+        )
+        val defaultPreset = VideoQualityPreset.AUTO_HD
+        val trackSelector = DefaultTrackSelector(context, adaptiveSelectionFactory).apply {
             parameters = buildUponParameters()
                 .setAllowVideoMixedMimeTypeAdaptiveness(true)
                 .setAllowAudioMixedMimeTypeAdaptiveness(true)
                 .setAllowVideoNonSeamlessAdaptiveness(true)
                 .setExceedVideoConstraintsIfNecessary(true)
-                .setMaxVideoSize(
-                    VideoQualityPreset.AUTO_HD.maxWidth,
-                    VideoQualityPreset.AUTO_HD.maxHeight
-                )
+                .setMaxVideoSize(defaultPreset.maxWidth, defaultPreset.maxHeight)
+                .setMaxVideoBitrate(defaultPreset.maxBitrateBps)
+                .setForceHighestSupportedBitrate(defaultPreset.preferHighestBitrate)
                 .build()
         }
 
         val loadControl = if (isLiveStream) {
             DefaultLoadControl.Builder()
                 .setBufferDurationsMs(
-                    6_000,   // minBufferMs — quick live startup
-                    24_000,  // maxBufferMs — anti-stutter live buffer
-                    1_500,   // bufferForPlaybackMs
-                    3_000    // bufferForPlaybackAfterRebufferMs
+                    4_000,   // minBufferMs — fast Ugandan live start
+                    20_000,  // maxBufferMs — smooth live headroom
+                    800,     // bufferForPlaybackMs — start in under 1s
+                    1_800    // bufferForPlaybackAfterRebufferMs
                 )
                 .setPrioritizeTimeOverSizeThresholds(true)
                 .build()
         } else {
             DefaultLoadControl.Builder()
                 .setBufferDurationsMs(
-                    12_000,  // minBufferMs
-                    45_000,  // maxBufferMs
-                    2_000,   // bufferForPlaybackMs
-                    4_000    // bufferForPlaybackAfterRebufferMs
+                    8_000,   // minBufferMs
+                    36_000,  // maxBufferMs
+                    1_000,   // bufferForPlaybackMs
+                    2_500    // bufferForPlaybackAfterRebufferMs
                 )
                 .setPrioritizeTimeOverSizeThresholds(true)
                 .build()
@@ -270,6 +287,7 @@ fun rememberSilverScreenPlayerController(
             .build()
 
         val player = ExoPlayer.Builder(context)
+            .setBandwidthMeter(bandwidthMeter)
             .setTrackSelector(trackSelector)
             .setLoadControl(loadControl)
             .setMediaSourceFactory(mediaSourceFactory)

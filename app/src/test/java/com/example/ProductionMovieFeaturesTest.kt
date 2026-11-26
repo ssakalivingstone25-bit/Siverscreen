@@ -1,8 +1,10 @@
 package com.example
 
+import com.example.data.remote.ApkMetadataInspector
 import com.example.data.remote.StreamCheckState
 import com.example.data.remote.StreamUrlValidator
 import com.example.data.repository.MovieRatingsRepository
+import com.example.model.AppUpdateInfo
 import com.example.model.FavoriteMovie
 import com.example.model.GenreCatalog
 import com.example.model.MovieRating
@@ -13,6 +15,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class ProductionMovieFeaturesTest {
 
@@ -176,5 +179,37 @@ class ProductionMovieFeaturesTest {
         assertEquals(listOf("ser_s1e1", "ser_s1e2"), seasons[0].episodes.map { it.id })
         assertEquals(2, seasons[1].seasonNumber)
         assertEquals(listOf("ser_s2e1"), seasons[1].episodes.map { it.id })
+    }
+
+    @Test
+    fun `AppUpdateInfo recognizes matching apkSha256 as already up to date`() {
+        val temp = File.createTempFile("apk_hash_test", ".apk")
+        try {
+            temp.writeText("silverscreen-signed-release-v1.1")
+            val sha = ApkMetadataInspector.computeFileSha256(temp)
+            assertEquals(64, sha.length)
+
+            val updateWithSameFingerprint = AppUpdateInfo(
+                latestVersionCode = 5L,
+                latestVersionName = "1.5",
+                updateUrl = "https://pub-r2.dev/releases/SilverScreen-latest.apk",
+                apkSha256 = sha
+            )
+            // Even if remote versionCode is higher, exact same APK hash means user is already on that release
+            assertFalse(updateWithSameFingerprint.hasNewerVersion(currentVersionCode = 2, installedApkSha256 = sha))
+
+            // Different hash and higher versionCode triggers update prompt
+            assertTrue(updateWithSameFingerprint.hasNewerVersion(currentVersionCode = 2, installedApkSha256 = "0".repeat(64)))
+
+            // Same versionCode does not prompt
+            val sameVersionUpdate = AppUpdateInfo(
+                latestVersionCode = 2L,
+                latestVersionName = "1.1",
+                updateUrl = "https://pub-r2.dev/releases/SilverScreen-latest.apk"
+            )
+            assertFalse(sameVersionUpdate.hasNewerVersion(currentVersionCode = 2, installedApkSha256 = ""))
+        } finally {
+            temp.delete()
+        }
     }
 }

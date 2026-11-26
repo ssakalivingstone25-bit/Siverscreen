@@ -228,6 +228,7 @@ class CuratorStudioViewModel(
         updateUrl: String,
         changelog: String,
         isMandatory: Boolean,
+        apkSha256: String = "",
         onComplete: () -> Unit
     ) {
         if (updateUrl.isBlank()) {
@@ -241,10 +242,11 @@ class CuratorStudioViewModel(
                 latestVersionName = latestVersionName,
                 updateUrl = updateUrl,
                 changelog = changelog,
-                isMandatory = isMandatory
+                isMandatory = isMandatory,
+                apkSha256 = apkSha256
             ).onSuccess {
                 isPublishingUpdate.value = false
-                _events.tryEmit("App update v$latestVersionName published to all users!")
+                _events.tryEmit("App update v$latestVersionName published cleanly!")
                 onComplete()
             }.onFailure { err ->
                 isPublishingUpdate.value = false

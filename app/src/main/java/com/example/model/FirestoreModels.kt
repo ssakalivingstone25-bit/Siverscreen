@@ -400,13 +400,21 @@ data class AppUpdateInfo(
     val latestVersionName: String = "1.0",
     val updateUrl: String = "",
     val changelog: String = "",
+    val apkSha256: String = "",
     @get:PropertyName("isMandatory")
     @PropertyName("isMandatory")
     val isMandatory: Boolean = false,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
-    fun hasNewerVersion(currentVersionCode: Int): Boolean {
-        return latestVersionCode > currentVersionCode && updateUrl.isNotBlank()
+    fun hasNewerVersion(currentVersionCode: Int, installedApkSha256: String = ""): Boolean {
+        if (updateUrl.isBlank()) return false
+        if (apkSha256.isNotBlank() &&
+            installedApkSha256.isNotBlank() &&
+            apkSha256.equals(installedApkSha256.trim(), ignoreCase = true)
+        ) {
+            return false
+        }
+        return latestVersionCode > currentVersionCode
     }
 
     companion object {
@@ -415,7 +423,8 @@ data class AppUpdateInfo(
             latestVersionName: String,
             updateUrl: String,
             changelog: String,
-            isMandatory: Boolean
+            isMandatory: Boolean,
+            apkSha256: String = ""
         ): Map<String, Any> {
             val rawUrl = updateUrl.trim().take(1000)
             val normalizedUrl = when {
@@ -429,6 +438,7 @@ data class AppUpdateInfo(
                 "latestVersionName" to latestVersionName.trim().take(30).ifBlank { "1.0" },
                 "updateUrl" to normalizedUrl,
                 "changelog" to changelog.trim().take(2000),
+                "apkSha256" to apkSha256.trim().lowercase().take(64),
                 "isMandatory" to isMandatory,
                 "updatedAt" to FieldValue.serverTimestamp()
             )

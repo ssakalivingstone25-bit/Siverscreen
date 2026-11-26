@@ -41,14 +41,16 @@ class PlayerModelsTest {
         assertEquals(VideoQualityPreset.HIGH_1080P, VideoQualityPreset.AUTO_HD.next())
         assertEquals(VideoQualityPreset.HD_720P, VideoQualityPreset.HIGH_1080P.next())
         assertEquals(VideoQualityPreset.SD_480P, VideoQualityPreset.HD_720P.next())
-        assertEquals(VideoQualityPreset.AUTO_HD, VideoQualityPreset.SD_480P.next())
+        assertEquals(VideoQualityPreset.DATA_SAVER_360P, VideoQualityPreset.SD_480P.next())
+        assertEquals(VideoQualityPreset.AUTO_HD, VideoQualityPreset.DATA_SAVER_360P.next())
 
-        assertTrue(VideoQualityPreset.HIGH_1080P.preferHighestBitrate)
+        assertFalse(VideoQualityPreset.HIGH_1080P.preferHighestBitrate)
         assertFalse(VideoQualityPreset.SD_480P.preferHighestBitrate)
         assertEquals(1920, VideoQualityPreset.HIGH_1080P.maxWidth)
         assertEquals(1080, VideoQualityPreset.HIGH_1080P.maxHeight)
         assertEquals(720, VideoQualityPreset.HD_720P.maxHeight)
         assertEquals(480, VideoQualityPreset.SD_480P.maxHeight)
+        assertEquals(360, VideoQualityPreset.DATA_SAVER_360P.maxHeight)
     }
 
     @Test
