@@ -38,6 +38,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,12 +67,15 @@ import com.example.model.SeriesSummary
 import com.example.model.UiState
 import com.example.ui.components.AdMobBanner
 import com.example.ui.components.ErrorStateCard
+import com.example.ui.components.FestiveEntryCelebrationDialog
+import com.example.ui.components.FestiveHolidayBanner
 import com.example.ui.components.PosterFallback
 import com.example.ui.components.PublishedMoviePosterCard
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.ShimmerBox
 import com.example.ui.components.SilverScreenModeTab
 import com.example.ui.components.SilverScreenModeTabs
+import com.example.util.FestiveSeasonHelper
 import com.example.ui.theme.AmberPrimary
 import com.example.ui.theme.CinemaBrandFontFamily
 import com.example.ui.theme.EmeraldMatch
@@ -138,6 +142,9 @@ fun DiscoverScreen(
     val origCount = originalCinemaUiState.films.size
 
     Column(modifier = modifier.fillMaxSize()) {
+        val currentFestiveSeason = remember { FestiveSeasonHelper.getCurrentSeason() }
+        FestiveEntryCelebrationDialog(season = currentFestiveSeason, onDismiss = {})
+
         SilverScreenModeTabs(
             tabs = listOf(
                 SilverScreenModeTab(
@@ -195,6 +202,12 @@ fun DiscoverScreen(
                     contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
                     verticalArrangement = Arrangement.spacedBy(22.dp)
                 ) {
+                item(key = "festive_holiday_banner") {
+                    FestiveHolidayBanner(
+                        season = FestiveSeasonHelper.getCurrentSeason()
+                    )
+                }
+
                 if (availableAppUpdate != null) {
                     item(key = "discover_app_update_banner") {
                         DiscoverAppUpdateBannerCard(

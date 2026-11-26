@@ -2,28 +2,34 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// SilverScreen — Warm Amber & Dark Slate Editorial Cinema Palette
-val SlateCanvas = Color(0xFF0B1120)
-val SlateSurface = Color(0xFF0F172A)
-val SlateElevated = Color(0xFF162033)
-val SlateContainer = Color(0xFF1E293B)
-val SlateBorder = Color(0xFF334155)
+// Obsidian & Neon GenZ Cinematic Palette
+val ObsidianCanvas = Color(0xFF05070D)
+val ObsidianSurface = Color(0xFF0B101D)
+val ObsidianElevated = Color(0xFF131B2E)
+val ObsidianContainer = Color(0xFF1C2744)
+val ObsidianBorder = Color(0xFF2A3A5E)
 
-val AmberPrimary = Color(0xFFF59E0B)
-val AmberHighlight = Color(0xFFFBBF24)
-val AmberMuted = Color(0xFFD97706)
-val AmberOnPrimary = Color(0xFF1C1917)
-val AmberContainer = Color(0xFF451A03)
-val AmberOnContainer = Color(0xFFFDE68A)
+val NeonAmber = Color(0xFFFFB703)
+val NeonCyan = Color(0xFF06D6A0)
+val NeonPink = Color(0xFFF72585)
+val ElectricBlue = Color(0xFF4CC9F0)
+val VioletGlow = Color(0xFF9D4EDD)
 
-val ChampagneSecondary = Color(0xFFFDE68A)
-val CopperTertiary = Color(0xFFFB923C)
-val EmeraldMatch = Color(0xFF34D399)
+val AmberPrimary = Color(0xFFFFB703)
+val AmberHighlight = Color(0xFFFFD166)
+val AmberMuted = Color(0xFFFB8500)
+val AmberOnPrimary = Color(0xFF0A0E1A)
+val AmberContainer = Color(0xFF332300)
+val AmberOnContainer = Color(0xFFFFE6A7)
+
+val ChampagneSecondary = Color(0xFFFFE6A7)
+val CopperTertiary = Color(0xFFFB8500)
+val EmeraldMatch = Color(0xFF06D6A0)
 
 val TextPrimary = Color(0xFFF8FAFC)
-val TextSecondary = Color(0xFFCBD5E1)
-val TextMuted = Color(0xFF94A3B8)
+val TextSecondary = Color(0xFF94A3B8)
+val TextMuted = Color(0xFF64748B)
 
-val CoralError = Color(0xFFEF4444)
-val CoralErrorContainer = Color(0xFF450A0A)
-val CoralOnError = Color(0xFFFEE2E2)
+val CoralError = Color(0xFFFF4D6D)
+val CoralErrorContainer = Color(0xFF4A0E17)
+val CoralOnError = Color(0xFFFFE5E9)
