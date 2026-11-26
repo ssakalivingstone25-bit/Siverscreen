@@ -1,6 +1,7 @@
 package com.example
 
 import com.example.data.repository.FootballHighlightsParser
+import com.example.model.FootballHighlight
 import com.example.model.HighlightFilter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -66,5 +67,81 @@ class FootballHighlightsParserTest {
         assertEquals("https://www.youtube.com/embed/abc123XYZ?autoplay=1&rel=0", item.embedUrl)
         assertEquals("https://i.ytimg.com/vi/abc123XYZ/hqdefault.jpg", item.thumbnailUrl)
         assertTrue(FootballHighlightsParser.matchesFilter(item, HighlightFilter.LA_LIGA))
+    }
+
+    @Test
+    fun `extracts YouTube video ID from various highlight formats`() {
+        val fromId = FootballHighlight(
+            id = "yt_WaN91Izyewk",
+            title = "Man City 2-2 Napoli",
+            competition = "Champions League",
+            thumbnailUrl = "",
+            videoPageUrl = "",
+            embedUrl = ""
+        )
+        assertEquals("WaN91Izyewk", FootballHighlightsParser.extractYouTubeVideoId(fromId))
+
+        val fromWatch = FootballHighlight(
+            id = "custom_1",
+            title = "Match recap",
+            competition = "EPL",
+            thumbnailUrl = "",
+            videoPageUrl = "https://www.youtube.com/watch?v=I7SOMPdk7J4",
+            embedUrl = ""
+        )
+        assertEquals("I7SOMPdk7J4", FootballHighlightsParser.extractYouTubeVideoId(fromWatch))
+
+        val fromShort = FootballHighlight(
+            id = "custom_2",
+            title = "Match recap short",
+            competition = "EPL",
+            thumbnailUrl = "",
+            videoPageUrl = "https://youtu.be/1dA214fWqzM?si=test",
+            embedUrl = ""
+        )
+        assertEquals("1dA214fWqzM", FootballHighlightsParser.extractYouTubeVideoId(fromShort))
+    }
+
+    @Test
+    fun `builds responsive in-app embed HTML with youtube-nocookie and localhost origin`() {
+        val highlight = FootballHighlight(
+            id = "yt_WaN91Izyewk",
+            title = "Man City 2-2 Napoli",
+            competition = "Champions League",
+            thumbnailUrl = "https://i.ytimg.com/vi/WaN91Izyewk/hqdefault.jpg",
+            videoPageUrl = "https://www.youtube.com/watch?v=WaN91Izyewk",
+            embedUrl = "https://www.youtube.com/embed/WaN91Izyewk?autoplay=1&rel=0",
+            sourceName = "Manchester City"
+        )
+        val html = FootballHighlightsParser.buildEmbedHtml(highlight)
+        assertTrue(html.contains("youtube-nocookie.com/embed/WaN91Izyewk"))
+        assertTrue(html.contains("origin=https://localhost"))
+        assertTrue(html.contains("playsinline=1"))
+        assertTrue(html.contains("allowfullscreen"))
+    }
+
+    @Test
+    fun `matches filter correctly for premier clubs and leagues`() {
+        val arsenal = FootballHighlight(
+            id = "yt_cWuOCZp-E8o",
+            title = "Arsenal tactical recap",
+            competition = "Premier League & UCL",
+            thumbnailUrl = "",
+            videoPageUrl = "",
+            embedUrl = "",
+            sourceName = "Arsenal FC"
+        )
+        assertTrue(FootballHighlightsParser.matchesFilter(arsenal, HighlightFilter.PREMIER_LEAGUE))
+
+        val realMadrid = FootballHighlight(
+            id = "yt_YLKoC-8qF10",
+            title = "Real Madrid post-match",
+            competition = "La Liga & UCL",
+            thumbnailUrl = "",
+            videoPageUrl = "",
+            embedUrl = "",
+            sourceName = "Real Madrid Official"
+        )
+        assertTrue(FootballHighlightsParser.matchesFilter(realMadrid, HighlightFilter.LA_LIGA))
     }
 }

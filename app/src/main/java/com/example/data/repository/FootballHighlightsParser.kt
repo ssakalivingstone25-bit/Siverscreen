@@ -178,13 +178,130 @@ object FootballHighlightsParser {
         return when (filter) {
             HighlightFilter.ALL -> true
             HighlightFilter.PREMIER_LEAGUE ->
-                hay.contains("premier league") || hay.contains("england") || hay.contains("epl")
+                hay.contains("premier league") || hay.contains("england") || hay.contains("epl") ||
+                    hay.contains("sky sports") || hay.contains("arsenal") || hay.contains("chelsea") ||
+                    hay.contains("liverpool") || hay.contains("man city") || hay.contains("manchester")
             HighlightFilter.LA_LIGA ->
-                hay.contains("la liga") || hay.contains("laliga") || hay.contains("spain")
+                hay.contains("la liga") || hay.contains("laliga") || hay.contains("spain") ||
+                    hay.contains("real madrid") || hay.contains("barcelona")
             HighlightFilter.UCL_EURO ->
-                hay.contains("champions league") || hay.contains("europa") || hay.contains("uefa") || hay.contains("ucl")
+                hay.contains("champions league") || hay.contains("europa") || hay.contains("uefa") ||
+                    hay.contains("ucl") || hay.contains("tnt sports")
             HighlightFilter.SERIE_A_BUNDESLIGA ->
                 hay.contains("serie a") || hay.contains("italy") || hay.contains("bundesliga") || hay.contains("germany")
+        }
+    }
+
+    fun extractYouTubeVideoId(highlight: FootballHighlight): String? {
+        if (highlight.id.startsWith("yt_")) {
+            val cand = highlight.id.removePrefix("yt_").trim()
+            if (cand.length in 10..15 && cand.all { it.isLetterOrDigit() || it == '-' || it == '_' }) {
+                return cand
+            }
+        }
+        val fromEmbed = extractYouTubeVideoIdFromUrl(highlight.embedUrl)
+        if (!fromEmbed.isNullOrBlank()) return fromEmbed
+
+        val fromPage = extractYouTubeVideoIdFromUrl(highlight.videoPageUrl)
+        if (!fromPage.isNullOrBlank()) return fromPage
+
+        val fromHtml = Regex("""(?:embed/|v=)([a-zA-Z0-9_-]{11})""").find(highlight.embedHtml)?.groupValues?.get(1)
+        if (!fromHtml.isNullOrBlank()) return fromHtml
+
+        return null
+    }
+
+    fun extractYouTubeVideoIdFromUrl(url: String): String? {
+        if (url.isBlank()) return null
+        val embedMatch = Regex("""embed/([a-zA-Z0-9_-]{11})""").find(url)?.groupValues?.get(1)
+        if (!embedMatch.isNullOrBlank()) return embedMatch
+
+        val watchMatch = Regex("""[?&]v=([a-zA-Z0-9_-]{11})""").find(url)?.groupValues?.get(1)
+        if (!watchMatch.isNullOrBlank()) return watchMatch
+
+        val shortMatch = Regex("""youtu\.be/([a-zA-Z0-9_-]{11})""").find(url)?.groupValues?.get(1)
+        if (!shortMatch.isNullOrBlank()) return shortMatch
+
+        return null
+    }
+
+    fun buildEmbedHtml(highlight: FootballHighlight): String {
+        val ytVideoId = extractYouTubeVideoId(highlight)
+        return if (!ytVideoId.isNullOrBlank()) {
+            """
+            <!DOCTYPE html>
+            <html>
+            <head>
+              <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"/>
+              <style>
+                * { margin:0; padding:0; box-sizing:border-box; }
+                html, body {
+                  width:100%;
+                  height:100%;
+                  background-color:#000000;
+                  overflow:hidden;
+                }
+                .video-container {
+                  position:relative;
+                  width:100%;
+                  height:100%;
+                  background:#000000;
+                }
+                iframe {
+                  position:absolute;
+                  top:0;
+                  left:0;
+                  width:100%;
+                  height:100%;
+                  border:0;
+                }
+              </style>
+            </head>
+            <body>
+              <div class="video-container">
+                <iframe
+                  src="https://www.youtube-nocookie.com/embed/$ytVideoId?autoplay=1&playsinline=1&enablejsapi=1&origin=https://localhost&rel=0&modestbranding=1&controls=1&fs=1"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                  allowfullscreen>
+                </iframe>
+              </div>
+            </body>
+            </html>
+            """.trimIndent()
+        } else if (highlight.embedUrl.isNotBlank()) {
+            """
+            <!DOCTYPE html>
+            <html>
+            <head>
+              <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"/>
+              <style>
+                * { margin:0; padding:0; box-sizing:border-box; }
+                html, body { width:100%; height:100%; background:#000000; overflow:hidden; }
+                iframe { border:0; width:100%; height:100%; }
+              </style>
+            </head>
+            <body>
+              <iframe src="${highlight.embedUrl}" allowfullscreen allow="autoplay; encrypted-media; picture-in-picture"></iframe>
+            </body>
+            </html>
+            """.trimIndent()
+        } else if (highlight.embedHtml.isNotBlank()) {
+            """
+            <!DOCTYPE html>
+            <html>
+            <head>
+              <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"/>
+              <style>
+                * { margin:0; padding:0; box-sizing:border-box; }
+                html, body { width:100%; height:100%; background:#000000; overflow:hidden; }
+                iframe, div { width:100% !important; height:100% !important; }
+              </style>
+            </head>
+            <body>${highlight.embedHtml}</body>
+            </html>
+            """.trimIndent()
+        } else {
+            ""
         }
     }
 
