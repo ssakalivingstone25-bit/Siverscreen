@@ -4,11 +4,15 @@ import android.content.Context
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.repository.FootballHighlightsParser
+import com.example.data.repository.FootballHighlightsRepository
 import com.example.data.repository.FootballRepository
 import com.example.data.repository.LiveMatchChannelRepository
+import com.example.model.FootballHighlight
 import com.example.model.FootballLeagueOption
 import com.example.model.FootballMatch
 import com.example.model.FootballStandingRow
+import com.example.model.HighlightFilter
 import com.example.model.LiveMatchChannel
 import com.example.model.MatchStatusPhase
 import com.example.notifications.FootballMatchReminderScheduler
@@ -31,6 +35,7 @@ import kotlinx.coroutines.withContext
 
 enum class FootballSubTab(val label: String) {
     MATCHES_AND_LIVE("Matches & Live"),
+    HIGHLIGHTS("Highlights"),
     STANDINGS("League Table")
 }
 
@@ -40,6 +45,10 @@ data class FootballUiState(
     val liveChannels: List<LiveMatchChannel> = emptyList(),
     val matches: List<FootballMatch> = emptyList(),
     val standings: List<FootballStandingRow> = emptyList(),
+    val highlights: List<FootballHighlight> = emptyList(),
+    val selectedHighlightFilter: HighlightFilter = HighlightFilter.ALL,
+    val isLoadingHighlights: Boolean = false,
+    val highlightsError: String? = null,
     val autoMatchAlertsEnabled: Boolean = true,
     val activeReminderMatchKeys: Set<String> = emptySet(),
     val armedOfflineReminderCount: Int = 0,
@@ -52,6 +61,7 @@ data class FootballUiState(
 class FootballViewModel(
     private val footballRepository: FootballRepository,
     private val liveChannelRepository: LiveMatchChannelRepository,
+    private val highlightsRepository: FootballHighlightsRepository = FootballHighlightsRepository(),
     appContext: Context? = null
 ) : ViewModel() {
 
@@ -62,6 +72,10 @@ class FootballViewModel(
     private val _selectedSubTab = MutableStateFlow(FootballSubTab.MATCHES_AND_LIVE)
     private val _matches = MutableStateFlow<List<FootballMatch>>(emptyList())
     private val _standings = MutableStateFlow<List<FootballStandingRow>>(emptyList())
+    private val _allHighlights = MutableStateFlow<List<FootballHighlight>>(emptyList())
+    private val _selectedHighlightFilter = MutableStateFlow(HighlightFilter.ALL)
+    private val _isLoadingHighlights = MutableStateFlow(false)
+    private val _highlightsError = MutableStateFlow<String?>(null)
     private val _autoMatchAlertsEnabled = MutableStateFlow(
         reminderStore?.isAutoLeagueAlertsEnabled() ?: true
     )
@@ -76,6 +90,7 @@ class FootballViewModel(
     val events: SharedFlow<String> = _events.asSharedFlow()
 
     private var loadJob: Job? = null
+    private var highlightsJob: Job? = null
 
     private val liveChannelsSafeFlow = liveChannelRepository.observeActiveChannels()
         .catch { error ->
@@ -109,12 +124,28 @@ class FootballViewModel(
         FootballStatusSnapshot(loading, refreshing, updatedAt, err)
     }
 
+    private val highlightsFeedFlow = combine(
+        _allHighlights,
+        _selectedHighlightFilter,
+        _isLoadingHighlights,
+        _highlightsError
+    ) { allHighlights, filter, loadingHighlights, errHighlights ->
+        val filtered = allHighlights.filter { FootballHighlightsParser.matchesFilter(it, filter) }
+        HighlightsSnapshot(
+            highlights = filtered,
+            filter = filter,
+            isLoading = loadingHighlights,
+            error = errHighlights
+        )
+    }
+
     private val feedDataFlow = combine(
         liveChannelsSafeFlow,
         _matches,
-        _standings
-    ) { channels, matches, standings ->
-        Triple(channels, matches, standings)
+        _standings,
+        highlightsFeedFlow
+    ) { channels, matches, standings, highlightsSnapshot ->
+        FootballFeedSnapshot(channels, matches, standings, highlightsSnapshot)
     }
 
     val uiState: StateFlow<FootballUiState> = combine(
@@ -124,21 +155,25 @@ class FootballViewModel(
         statusFlow
     ) { selection, feedData, reminderState, status ->
         val (league, subTab) = selection
-        val (channels, matches, standings) = feedData
         val (autoEnabled, keys, armedCount) = reminderState
+        val hSnap = feedData.highlightsSnapshot
         FootballUiState(
             selectedLeague = league,
             selectedSubTab = subTab,
-            liveChannels = channels,
-            matches = matches,
-            standings = standings,
+            liveChannels = feedData.channels,
+            matches = feedData.matches,
+            standings = feedData.standings,
+            highlights = hSnap.highlights,
+            selectedHighlightFilter = hSnap.filter,
+            isLoadingHighlights = hSnap.isLoading && hSnap.highlights.isEmpty(),
+            highlightsError = if (hSnap.highlights.isEmpty()) hSnap.error else null,
             autoMatchAlertsEnabled = autoEnabled,
             activeReminderMatchKeys = keys,
             armedOfflineReminderCount = armedCount,
-            isLoading = status.isLoading && matches.isEmpty() && channels.isEmpty(),
+            isLoading = status.isLoading && feedData.matches.isEmpty() && feedData.channels.isEmpty(),
             isRefreshing = status.isRefreshing,
             lastUpdatedMillis = status.lastUpdatedMillis,
-            errorMessage = if (matches.isEmpty() && channels.isEmpty()) status.errorMessage else null
+            errorMessage = if (feedData.matches.isEmpty() && feedData.channels.isEmpty()) status.errorMessage else null
         )
     }.stateIn(
         scope = viewModelScope,
@@ -148,6 +183,7 @@ class FootballViewModel(
 
     init {
         loadLeague(forceRefresh = false)
+        loadHighlights(forceRefresh = false)
         syncPriorityCompetitionsInBackground()
     }
 
@@ -171,10 +207,22 @@ class FootballViewModel(
 
     fun selectSubTab(subTab: FootballSubTab) {
         _selectedSubTab.value = subTab
+        if (subTab == FootballSubTab.HIGHLIGHTS && _allHighlights.value.isEmpty()) {
+            loadHighlights(forceRefresh = false)
+        }
+    }
+
+    fun selectHighlightFilter(filter: HighlightFilter) {
+        _selectedHighlightFilter.value = filter
+    }
+
+    fun refreshHighlights() {
+        loadHighlights(forceRefresh = true)
     }
 
     fun refresh() {
         loadLeague(forceRefresh = true)
+        loadHighlights(forceRefresh = true)
         syncPriorityCompetitionsInBackground()
     }
 
@@ -332,11 +380,45 @@ class FootballViewModel(
             .count { it.kickoffEpochMillis > System.currentTimeMillis() - 15 * 60_000L }
     }
 
+    private fun loadHighlights(forceRefresh: Boolean) {
+        highlightsJob?.cancel()
+        highlightsJob = viewModelScope.launch {
+            if (_allHighlights.value.isEmpty() || !forceRefresh) {
+                _isLoadingHighlights.value = true
+            }
+            _highlightsError.value = null
+            highlightsRepository.getHighlights(forceRefresh = forceRefresh)
+                .onSuccess { items ->
+                    _allHighlights.value = items
+                    _highlightsError.value = null
+                }
+                .onFailure { err ->
+                    _highlightsError.value = err.localizedMessage
+                        ?: "Match highlights temporarily unreachable."
+                }
+            _isLoadingHighlights.value = false
+        }
+    }
+
     private data class FootballStatusSnapshot(
         val isLoading: Boolean,
         val isRefreshing: Boolean,
         val lastUpdatedMillis: Long,
         val errorMessage: String?
+    )
+
+    private data class HighlightsSnapshot(
+        val highlights: List<FootballHighlight>,
+        val filter: HighlightFilter,
+        val isLoading: Boolean,
+        val error: String?
+    )
+
+    private data class FootballFeedSnapshot(
+        val channels: List<LiveMatchChannel>,
+        val matches: List<FootballMatch>,
+        val standings: List<FootballStandingRow>,
+        val highlightsSnapshot: HighlightsSnapshot
     )
 
     private companion object {

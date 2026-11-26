@@ -98,6 +98,12 @@ import compose.icons.fontawesomeicons.solid.VolumeMute
 import compose.icons.fontawesomeicons.solid.VolumeUp
 import kotlinx.coroutines.delay
 
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
+import com.example.model.PublishedMovie
+import compose.icons.fontawesomeicons.solid.Times
+import androidx.compose.material3.LinearProgressIndicator
+
 @Composable
 fun CinemaPlayerContainer(
     mode: PlayerMode,
@@ -105,6 +111,10 @@ fun CinemaPlayerContainer(
     subtitle: String,
     streamUrl: String,
     overview: String,
+    startPositionMs: Long = 0L,
+    nextEpisode: PublishedMovie? = null,
+    onSaveWatchProgress: (positionMs: Long, durationMs: Long) -> Unit = { _, _ -> },
+    onPlayNextEpisode: (PublishedMovie) -> Unit = {},
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -125,8 +135,56 @@ fun CinemaPlayerContainer(
         isLiveStream = false,
         title = title,
         subtitle = subtitle,
+        initialStartPositionMs = startPositionMs,
         onExitPlayer = exitPlayer
     )
+
+    val latestSaveProgress by rememberUpdatedState(onSaveWatchProgress)
+    val latestPlayNext by rememberUpdatedState(onPlayNextEpisode)
+    var latestPosMs by remember(streamUrl) { mutableStateOf(startPositionMs) }
+    var latestDurMs by remember(streamUrl) { mutableStateOf(0L) }
+    LaunchedEffect(controller.currentPositionMs, controller.durationMs) {
+        if (controller.currentPositionMs > 0L) latestPosMs = controller.currentPositionMs
+        if (controller.durationMs > 0L) latestDurMs = controller.durationMs
+    }
+
+    // Save watch progress every 5 seconds during active playback and cleanly on exit
+    LaunchedEffect(controller, streamUrl) {
+        while (true) {
+            delay(5_000L)
+            if (controller.currentPositionMs > 0L) {
+                latestSaveProgress(controller.currentPositionMs, controller.durationMs)
+            }
+        }
+    }
+    DisposableEffect(streamUrl) {
+        onDispose {
+            if (latestPosMs > 0L) {
+                latestSaveProgress(latestPosMs, latestDurMs)
+            }
+        }
+    }
+
+    var upNextDismissed by remember(streamUrl, nextEpisode?.id) { mutableStateOf(false) }
+    var upNextCountdownSec by remember(streamUrl, nextEpisode?.id) { mutableIntStateOf(5) }
+    val remainingToEndMs = (controller.durationMs - controller.currentPositionMs).coerceAtLeast(0L)
+    val showUpNextOverlay = nextEpisode != null &&
+        !upNextDismissed &&
+        controller.playbackError == null &&
+        (controller.isEnded || (controller.durationMs > 20_000L && remainingToEndMs in 1L..10_000L))
+
+    LaunchedEffect(showUpNextOverlay, controller.isEnded, nextEpisode?.id) {
+        val targetNext = nextEpisode ?: return@LaunchedEffect
+        if (showUpNextOverlay && controller.isEnded) {
+            upNextCountdownSec = 5
+            while (upNextCountdownSec > 0) {
+                delay(1_000L)
+                upNextCountdownSec -= 1
+            }
+            latestSaveProgress(controller.durationMs.coerceAtLeast(1L), controller.durationMs.coerceAtLeast(1L))
+            latestPlayNext(targetNext)
+        }
+    }
 
     var isFullscreen by remember { mutableStateOf(false) }
     var isLocked by remember { mutableStateOf(false) }
@@ -581,6 +639,88 @@ fun CinemaPlayerContainer(
                     }
                 }
             }
+
+            // Sleek "Up Next Episode" overlay in final 10s or when episode finishes
+            if (showUpNextOverlay && nextEpisode != null) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color.Black.copy(alpha = 0.88f),
+                    border = BorderStroke(1.2.dp, AmberPrimary.copy(alpha = 0.75f)),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(horizontal = 14.dp, vertical = 14.dp)
+                        .width(268.dp)
+                        .testTag("player_up_next_overlay")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (controller.isEnded) {
+                                    "UP NEXT IN ${upNextCountdownSec}S"
+                                } else {
+                                    "UP NEXT • S${nextEpisode.seasonNumber} E${nextEpisode.episodeNumber}"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Black,
+                                color = AmberPrimary
+                            )
+                            IconButton(
+                                onClick = { upNextDismissed = true },
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .testTag("player_up_next_cancel")
+                            ) {
+                                Icon(
+                                    imageVector = FontAwesomeIcons.Solid.Times,
+                                    contentDescription = "Cancel auto-play",
+                                    tint = Color.White.copy(alpha = 0.75f),
+                                    modifier = Modifier.size(12.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = nextEpisode.episodeTitle.ifBlank {
+                                "S${nextEpisode.seasonNumber} E${nextEpisode.episodeNumber} • ${nextEpisode.title}"
+                            },
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Button(
+                            onClick = {
+                                latestSaveProgress(controller.durationMs.coerceAtLeast(1L), controller.durationMs.coerceAtLeast(1L))
+                                latestPlayNext(nextEpisode)
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = AmberPrimary,
+                                contentColor = Color.Black
+                            ),
+                            contentPadding = PaddingValues(horizontal = 12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(40.dp)
+                                .testTag("player_up_next_play_now")
+                        ) {
+                            Icon(
+                                imageVector = FontAwesomeIcons.Solid.Play,
+                                contentDescription = null,
+                                modifier = Modifier.size(11.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Play Next Episode", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -884,6 +1024,60 @@ fun CinemaPlayerContainer(
                                 color = if (controller.backgroundPlayEnabled) EmeraldMatch else MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1
                             )
+                        }
+                    }
+                }
+            }
+
+            if (nextEpisode != null) {
+                Card(
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.55f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("cinema_player_next_episode_card")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(
+                                text = "UP NEXT • S${nextEpisode.seasonNumber} E${nextEpisode.episodeNumber}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = AmberPrimary
+                            )
+                            Text(
+                                text = nextEpisode.episodeTitle.ifBlank { nextEpisode.title },
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Button(
+                            onClick = { onPlayNextEpisode(nextEpisode) },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = AmberPrimary,
+                                contentColor = Color.Black
+                            ),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("cinema_player_next_episode_btn")
+                        ) {
+                            Icon(
+                                imageVector = FontAwesomeIcons.Solid.Play,
+                                contentDescription = null,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Next Ep", fontWeight = FontWeight.Bold)
                         }
                     }
                 }

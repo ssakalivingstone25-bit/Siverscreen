@@ -1,6 +1,7 @@
 package com.example
 
 import androidx.media3.common.MimeTypes
+import com.example.model.LowBandwidthAbrConfig
 import com.example.model.PlayerMode
 import com.example.model.VideoQualityPreset
 import com.example.model.VideoResizeOption
@@ -51,6 +52,17 @@ class PlayerModelsTest {
         assertEquals(720, VideoQualityPreset.HD_720P.maxHeight)
         assertEquals(480, VideoQualityPreset.SD_480P.maxHeight)
         assertEquals(360, VideoQualityPreset.DATA_SAVER_360P.maxHeight)
+    }
+
+    @Test
+    fun `configures aggressive low-bandwidth adaptive track selection defaults`() {
+        assertTrue(LowBandwidthAbrConfig.INITIAL_BITRATE_LIVE_BPS <= 500_000L)
+        assertTrue(LowBandwidthAbrConfig.INITIAL_BITRATE_VOD_BPS <= 750_000L)
+        assertTrue(LowBandwidthAbrConfig.MIN_DURATION_FOR_QUALITY_INCREASE_MS >= 12_000)
+        assertTrue(LowBandwidthAbrConfig.MAX_DURATION_FOR_QUALITY_DECREASE_MS <= 2_500)
+        assertTrue(LowBandwidthAbrConfig.BANDWIDTH_FRACTION <= 0.55f)
+        assertTrue(VideoQualityPreset.AUTO_HD.maxBitrateBps <= 1_600_000)
+        assertTrue(VideoQualityPreset.DATA_SAVER_360P.maxBitrateBps <= 650_000)
     }
 
     @Test

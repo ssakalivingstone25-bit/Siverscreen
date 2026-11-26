@@ -1,8 +1,10 @@
 package com.example.model
 
+import androidx.annotation.Keep
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.IgnoreExtraProperties
 
+@Keep
 @IgnoreExtraProperties
 data class MatchChatMessage(
     @DocumentId val id: String = "",

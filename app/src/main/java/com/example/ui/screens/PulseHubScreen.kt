@@ -8,24 +8,31 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.model.FootballLeagueOption
 import com.example.model.FootballMatch
+import com.example.model.HighlightFilter
 import com.example.model.LiveMatchChannel
 import com.example.model.LiveNewsBroadcast
 import com.example.model.MatchStatusPhase
 import com.example.model.NewsArticle
 import com.example.model.NewsCategory
+import com.example.model.RadioCategory
+import com.example.model.RadioStation
+import com.example.player.RadioPlaybackState
 import com.example.ui.components.SilverScreenModeTab
 import com.example.ui.components.SilverScreenModeTabs
 import com.example.ui.viewmodel.FootballSubTab
 import com.example.ui.viewmodel.FootballUiState
 import com.example.ui.viewmodel.NewsUiState
+import com.example.ui.viewmodel.RadioUiState
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
+import compose.icons.fontawesomeicons.solid.BroadcastTower
 import compose.icons.fontawesomeicons.solid.Futbol
 import compose.icons.fontawesomeicons.solid.Newspaper
 
 enum class PulseHubTab(val id: String, val label: String) {
-    HEADLINES("headlines", "Daily News"),
-    FOOTBALL("football", "Football Hub")
+    HEADLINES("headlines", "News"),
+    FOOTBALL("football", "Football"),
+    RADIO("radio", "Radio FM")
 }
 
 @Composable
@@ -42,11 +49,20 @@ fun PulseHubScreen(
     isCuratorAdmin: Boolean,
     onSelectLeague: (FootballLeagueOption) -> Unit,
     onSelectFootballSubTab: (FootballSubTab) -> Unit,
+    onSelectHighlightFilter: (HighlightFilter) -> Unit = {},
+    onRefreshHighlights: () -> Unit = {},
     onRefreshFootball: () -> Unit,
     onWatchLiveChannel: (LiveMatchChannel) -> Unit,
     onOpenManageChannels: () -> Unit,
     onToggleAutoMatchAlerts: () -> Unit = {},
     onToggleMatchReminder: (FootballMatch) -> Unit = {},
+    radioUiState: RadioUiState = RadioUiState(),
+    radioPlaybackState: RadioPlaybackState = RadioPlaybackState(),
+    onSelectRadioCategory: (RadioCategory) -> Unit = {},
+    onRadioSearchQueryChange: (String) -> Unit = {},
+    onRefreshRadio: () -> Unit = {},
+    onPlayOrToggleRadio: (RadioStation) -> Unit = {},
+    onToggleRadioMute: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val liveMatchesCount = footballUiState.matches.count { it.phase == MatchStatusPhase.LIVE } +
@@ -78,6 +94,18 @@ fun PulseHubScreen(
                     },
                     isLiveBadge = liveMatchesCount > 0,
                     testTag = "pulse_tab_football"
+                ),
+                SilverScreenModeTab(
+                    id = PulseHubTab.RADIO.id,
+                    label = PulseHubTab.RADIO.label,
+                    icon = FontAwesomeIcons.Solid.BroadcastTower,
+                    badgeText = when {
+                        radioPlaybackState.isPlaying -> "ON AIR"
+                        radioUiState.stations.isNotEmpty() -> "${radioUiState.stations.size}"
+                        else -> null
+                    },
+                    isLiveBadge = radioPlaybackState.isPlaying,
+                    testTag = "pulse_tab_radio"
                 )
             ),
             selectedTabId = selectedTab.id,
@@ -106,11 +134,25 @@ fun PulseHubScreen(
                     isCuratorAdmin = isCuratorAdmin,
                     onSelectLeague = onSelectLeague,
                     onSelectSubTab = onSelectFootballSubTab,
+                    onSelectHighlightFilter = onSelectHighlightFilter,
+                    onRefreshHighlights = onRefreshHighlights,
                     onRefresh = onRefreshFootball,
                     onWatchLiveChannel = onWatchLiveChannel,
                     onOpenManageChannels = onOpenManageChannels,
                     onToggleAutoMatchAlerts = onToggleAutoMatchAlerts,
                     onToggleMatchReminder = onToggleMatchReminder,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            PulseHubTab.RADIO -> {
+                RadioScreen(
+                    uiState = radioUiState,
+                    playbackState = radioPlaybackState,
+                    onSelectCategory = onSelectRadioCategory,
+                    onSearchQueryChange = onRadioSearchQueryChange,
+                    onRefresh = onRefreshRadio,
+                    onPlayOrToggleStation = onPlayOrToggleRadio,
+                    onToggleMute = onToggleRadioMute,
                     modifier = Modifier.weight(1f)
                 )
             }

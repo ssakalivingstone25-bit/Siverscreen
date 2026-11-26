@@ -59,13 +59,16 @@ import com.example.auth.signOut
 import com.example.data.download.DownloadStartResult
 import com.example.data.download.MovieDownloadManager
 import com.example.data.download.MovieDownloadState
+import androidx.compose.foundation.layout.Column
 import com.example.data.local.OriginalBookmarksStore
+import com.example.data.local.WatchProgressStore
 import com.example.data.remote.ApkMetadataInspector
 import com.example.data.repository.AppUpdateRepository
 import com.example.data.repository.FavoritesRepository
 import com.example.data.repository.FootballRepository
 import com.example.data.repository.LiveMatchChannelRepository
 import com.example.data.repository.LiveNewsBroadcastRepository
+import com.example.data.repository.LiveRadioRepository
 import com.example.data.repository.MovieRatingsRepository
 import com.example.data.repository.NewsRepository
 import com.example.data.repository.PublishedMovieRepository
@@ -76,12 +79,15 @@ import com.example.model.LiveNewsBroadcast
 import com.example.model.PlayerMode
 import com.example.model.PublishedMovie
 import com.example.model.UiState
+import com.example.model.WatchProgressEntry
+import com.example.model.WatchProgressRules
 import com.example.notifications.FootballMatchReminderScheduler
 import com.example.notifications.NewMovieAlertScheduler
 import com.example.notifications.NewMovieMonitorStore
 import com.example.notifications.SilverScreenNotifications
 import com.example.player.ActivePlaybackBridge
 import com.example.player.PipWindowHelper
+import com.example.player.RadioAudioManager
 import com.example.player.SilverScreenCastManager
 import com.example.ui.components.AdMobInterstitialManager
 import com.example.ui.components.AppUpdateDialog
@@ -100,6 +106,7 @@ import com.example.ui.screens.MovieDetailScreen
 import com.example.ui.screens.MoviePlayerScreen
 import com.example.ui.screens.PulseHubScreen
 import com.example.ui.screens.PulseHubTab
+import com.example.ui.screens.RadioMiniPlayerBar
 import com.example.ui.screens.SearchFilterScreen
 import com.example.ui.screens.VjHubScreen
 import com.example.ui.theme.SilverScreenTheme
@@ -110,6 +117,7 @@ import com.example.ui.viewmodel.FootballViewModel
 import com.example.ui.viewmodel.MovieDetailViewModel
 import com.example.ui.viewmodel.NewsViewModel
 import com.example.ui.viewmodel.OriginalCinemaViewModel
+import com.example.ui.viewmodel.RadioViewModel
 import com.example.ui.viewmodel.SearchFilterViewModel
 import com.example.ui.viewmodel.VjHubViewModel
 import com.google.firebase.Firebase
@@ -135,12 +143,13 @@ private object DetailRoutes {
     const val CURATOR_STUDIO = "studio"
     const val MOVIE_PLAYER =
         "movie_player?mode={mode}&title={title}&subtitle={subtitle}&streamUrl={streamUrl}" +
-            "&overview={overview}&competition={competition}&qualityLabel={qualityLabel}&channelId={channelId}"
+            "&overview={overview}&competition={competition}&qualityLabel={qualityLabel}" +
+            "&channelId={channelId}&movieId={movieId}&posterUrl={posterUrl}&startPosMs={startPosMs}"
 
     fun movieDetail(movie: PublishedMovie): String =
         "movie_detail/${movie.stableNumericId}?publishedId=${Uri.encode(movie.id)}"
 
-    fun moviePlayer(movie: PublishedMovie): String {
+    fun moviePlayer(movie: PublishedMovie, startPositionMs: Long = 0L): String {
         val isOriginal = movie.id.startsWith("orig_") ||
             movie.vjName.equals("Original Audio", ignoreCase = true)
         val mode = if (isOriginal) PlayerMode.ORIGINAL else PlayerMode.CINEMA
@@ -164,10 +173,13 @@ private object DetailRoutes {
             "&overview=${Uri.encode(movie.overview.take(800))}" +
             "&competition=${Uri.encode("")}" +
             "&qualityLabel=${Uri.encode("")}" +
-            "&channelId=${Uri.encode("")}"
+            "&channelId=${Uri.encode("")}" +
+            "&movieId=${Uri.encode(movie.id)}" +
+            "&posterUrl=${Uri.encode(movie.posterUrl)}" +
+            "&startPosMs=${startPositionMs.coerceAtLeast(0L)}"
     }
 
-    fun offlineMoviePlayer(download: MovieDownloadState): String {
+    fun offlineMoviePlayer(download: MovieDownloadState, startPositionMs: Long = 0L): String {
         return "movie_player?mode=${Uri.encode(PlayerMode.CINEMA.routeValue)}" +
             "&title=${Uri.encode(download.title)}" +
             "&subtitle=${Uri.encode("Offline Downloaded Copy")}" +
@@ -175,7 +187,10 @@ private object DetailRoutes {
             "&overview=${Uri.encode("")}" +
             "&competition=${Uri.encode("")}" +
             "&qualityLabel=${Uri.encode("")}" +
-            "&channelId=${Uri.encode("")}"
+            "&channelId=${Uri.encode("")}" +
+            "&movieId=${Uri.encode(download.movieId)}" +
+            "&posterUrl=${Uri.encode("")}" +
+            "&startPosMs=${startPositionMs.coerceAtLeast(0L)}"
     }
 
     fun liveFootballPlayer(channel: LiveMatchChannel): String {
@@ -195,7 +210,10 @@ private object DetailRoutes {
             "&overview=${Uri.encode("")}" +
             "&competition=${Uri.encode(channel.competition)}" +
             "&qualityLabel=${Uri.encode(channel.qualityLabel)}" +
-            "&channelId=${Uri.encode(channel.id)}"
+            "&channelId=${Uri.encode(channel.id)}" +
+            "&movieId=${Uri.encode("")}" +
+            "&posterUrl=${Uri.encode("")}" +
+            "&startPosMs=0"
     }
 
     fun liveNewsPlayer(broadcast: LiveNewsBroadcast): String {
@@ -206,7 +224,10 @@ private object DetailRoutes {
             "&overview=${Uri.encode(broadcast.description)}" +
             "&competition=${Uri.encode(broadcast.category)}" +
             "&qualityLabel=${Uri.encode(broadcast.qualityLabel)}" +
-            "&channelId=${Uri.encode(broadcast.id)}"
+            "&channelId=${Uri.encode(broadcast.id)}" +
+            "&movieId=${Uri.encode("")}" +
+            "&posterUrl=${Uri.encode("")}" +
+            "&startPosMs=0"
     }
 }
 
@@ -732,6 +753,18 @@ private fun SilverScreenAppShell(
         }
     )
 
+    val watchProgressStore = remember(appContext) { WatchProgressStore(appContext) }
+    val liveRadioRepository = remember { LiveRadioRepository() }
+
+    val radioViewModel: RadioViewModel = viewModel(
+        key = "uganda_radio_hub",
+        factory = viewModelFactory {
+            initializer {
+                RadioViewModel(repository = liveRadioRepository)
+            }
+        }
+    )
+
     LaunchedEffect(pendingBannerMessage) {
         if (!pendingBannerMessage.isNullOrBlank()) {
             val msg = pendingBannerMessage
@@ -765,8 +798,14 @@ private fun SilverScreenAppShell(
     val discoverUiState by discoverViewModel.uiState.collectAsStateWithLifecycle()
     val originalCinemaUiState by originalCinemaViewModel.uiState.collectAsStateWithLifecycle()
     val originalBookmarks by originalBookmarksStore.bookmarks.collectAsStateWithLifecycle()
+    val continueWatching by watchProgressStore.entries.collectAsStateWithLifecycle()
     val footballUiState by footballViewModel.uiState.collectAsStateWithLifecycle()
     val newsUiState by newsViewModel.uiState.collectAsStateWithLifecycle()
+    val radioUiState by radioViewModel.uiState.collectAsStateWithLifecycle()
+    val radioPlaybackState by RadioAudioManager.state.collectAsStateWithLifecycle()
+    val allRawLiveMovies by remember(publishedMovieRepository) {
+        publishedMovieRepository.observeLiveMovies()
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
     val discoverSuccess = (discoverUiState as? UiState.Success)?.data
     val isCuratorAdmin = discoverSuccess?.isCuratorAdmin ?: false
 
@@ -866,13 +905,14 @@ private fun SilverScreenAppShell(
     }
 
     val handleWatchMovie: (PublishedMovie) -> Unit = { movie ->
+        val savedStartPos = watchProgressStore.getSavedPositionMs(movie.id, movie.streamUrl)
         val activity = context as? Activity
         if (activity != null) {
             AdMobInterstitialManager.showAd(activity) {
-                navController.navigate(DetailRoutes.moviePlayer(movie))
+                navController.navigate(DetailRoutes.moviePlayer(movie, startPositionMs = savedStartPos))
             }
         } else {
-            navController.navigate(DetailRoutes.moviePlayer(movie))
+            navController.navigate(DetailRoutes.moviePlayer(movie, startPositionMs = savedStartPos))
         }
     }
 
@@ -932,11 +972,26 @@ private fun SilverScreenAppShell(
                 }
             },
             bottomBar = {
-                if (!isFullBleedScreen && !useNavRail) {
-                    SilverScreenBottomBar(
-                        currentRoute = currentRoute,
-                        onNavigate = navigateToTopDestination
-                    )
+                if (!isFullBleedScreen) {
+                    Column {
+                        if (radioPlaybackState.activeStation != null) {
+                            RadioMiniPlayerBar(
+                                playbackState = radioPlaybackState,
+                                onOpenRadioTab = {
+                                    pulseHubTab = PulseHubTab.RADIO
+                                    navigateToTopDestination(TopDestination.NEWS)
+                                },
+                                onTogglePlayPause = { RadioAudioManager.togglePlayPause() },
+                                onStop = { RadioAudioManager.stop() }
+                            )
+                        }
+                        if (!useNavRail) {
+                            SilverScreenBottomBar(
+                                currentRoute = currentRoute,
+                                onNavigate = navigateToTopDestination
+                            )
+                        }
+                    }
                 }
             }
         ) { innerPadding ->
@@ -984,6 +1039,22 @@ private fun SilverScreenAppShell(
                                 uiState = discoverUiState,
                                 originalCinemaUiState = originalCinemaUiState,
                                 downloads = downloads,
+                                continueWatching = continueWatching,
+                                onResumeWatching = { entry ->
+                                    val resolvedMovie = allRawLiveMovies.firstOrNull { movie ->
+                                        (entry.movieId.isNotBlank() && movie.id == entry.movieId) ||
+                                            movie.streamUrl == entry.streamUrl
+                                    } ?: entry.toPublishedMovie()
+                                    navController.navigate(
+                                        DetailRoutes.moviePlayer(
+                                            movie = resolvedMovie,
+                                            startPositionMs = entry.positionMs
+                                        )
+                                    )
+                                },
+                                onRemoveContinueWatching = { entry ->
+                                    watchProgressStore.removeProgress(entry.key)
+                                },
                                 availableAppUpdate = availableAppUpdate,
                                 onTriggerAppUpdate = { info ->
                                     val raw = info.updateUrl.trim()
@@ -1009,7 +1080,12 @@ private fun SilverScreenAppShell(
                                 onWatchMovie = handleWatchMovie,
                                 onDownloadMovie = promptDownloadSignIn,
                                 onPlayDownloadedMovie = { dl ->
-                                    navController.navigate(DetailRoutes.offlineMoviePlayer(dl))
+                                    navController.navigate(
+                                        DetailRoutes.offlineMoviePlayer(
+                                            download = dl,
+                                            startPositionMs = watchProgressStore.getSavedPositionMs(dl.movieId, dl.localUri.orEmpty())
+                                        )
+                                    )
                                 },
                                 onToggleFavorite = { movie, isCurrentlyFav ->
                                     promptFavoriteSignIn(movie, isCurrentlyFav) {
@@ -1034,6 +1110,10 @@ private fun SilverScreenAppShell(
                                 },
                                 onOpenFootballHub = {
                                     pulseHubTab = PulseHubTab.FOOTBALL
+                                    navigateToTopDestination(TopDestination.NEWS)
+                                },
+                                onOpenRadioHub = {
+                                    pulseHubTab = PulseHubTab.RADIO
                                     navigateToTopDestination(TopDestination.NEWS)
                                 },
                                 onSelectOriginalCategory = originalCinemaViewModel::selectCategory,
@@ -1080,6 +1160,8 @@ private fun SilverScreenAppShell(
                                 isCuratorAdmin = isCuratorAdmin,
                                 onSelectLeague = footballViewModel::selectLeague,
                                 onSelectFootballSubTab = footballViewModel::selectSubTab,
+                                onSelectHighlightFilter = footballViewModel::selectHighlightFilter,
+                                onRefreshHighlights = footballViewModel::refreshHighlights,
                                 onRefreshFootball = footballViewModel::refresh,
                                 onWatchLiveChannel = handleWatchLiveChannel,
                                 onToggleAutoMatchAlerts = footballViewModel::toggleAutoMatchAlerts,
@@ -1090,7 +1172,14 @@ private fun SilverScreenAppShell(
                                     } else {
                                         promptAccountSignIn()
                                     }
-                                }
+                                },
+                                radioUiState = radioUiState,
+                                radioPlaybackState = radioPlaybackState,
+                                onSelectRadioCategory = radioViewModel::selectCategory,
+                                onRadioSearchQueryChange = radioViewModel::onSearchQueryChange,
+                                onRefreshRadio = { radioViewModel.refresh(forceRefresh = true) },
+                                onPlayOrToggleRadio = { station -> RadioAudioManager.playOrToggle(appContext, station) },
+                                onToggleRadioMute = { RadioAudioManager.toggleMute() }
                             )
                         }
 
@@ -1300,6 +1389,18 @@ private fun SilverScreenAppShell(
                                 navArgument("channelId") {
                                     type = NavType.StringType
                                     defaultValue = ""
+                                },
+                                navArgument("movieId") {
+                                    type = NavType.StringType
+                                    defaultValue = ""
+                                },
+                                navArgument("posterUrl") {
+                                    type = NavType.StringType
+                                    defaultValue = ""
+                                },
+                                navArgument("startPosMs") {
+                                    type = NavType.LongType
+                                    defaultValue = 0L
                                 }
                             )
                         ) { entry ->
@@ -1313,6 +1414,33 @@ private fun SilverScreenAppShell(
                             val competition = Uri.decode(entry.arguments?.getString("competition").orEmpty())
                             val qualityLabel = Uri.decode(entry.arguments?.getString("qualityLabel").orEmpty())
                             val channelId = Uri.decode(entry.arguments?.getString("channelId").orEmpty())
+                            val movieId = Uri.decode(entry.arguments?.getString("movieId").orEmpty())
+                            val posterUrl = Uri.decode(entry.arguments?.getString("posterUrl").orEmpty())
+                            val routeStartPosMs = entry.arguments?.getLong("startPosMs") ?: 0L
+
+                            val effectiveStartPosMs = remember(movieId, streamUrl, routeStartPosMs) {
+                                if (routeStartPosMs > 0L) routeStartPosMs
+                                else watchProgressStore.getSavedPositionMs(movieId, streamUrl)
+                            }
+                            val currentMovie = remember(allRawLiveMovies, movieId, streamUrl) {
+                                allRawLiveMovies.firstOrNull { movie ->
+                                    (movieId.isNotBlank() && movie.id == movieId) ||
+                                        (streamUrl.isNotBlank() && movie.streamUrl == streamUrl)
+                                }
+                            }
+                            val nextEpisode = remember(allRawLiveMovies, movieId, streamUrl, title, mode) {
+                                if (mode == PlayerMode.CINEMA || mode == PlayerMode.ORIGINAL) {
+                                    WatchProgressRules.resolveNextEpisode(
+                                        allLiveMovies = allRawLiveMovies,
+                                        currentMovieId = movieId,
+                                        currentStreamUrl = streamUrl,
+                                        currentTitle = title
+                                    )
+                                } else {
+                                    null
+                                }
+                            }
+
                             MoviePlayerScreen(
                                 mode = mode,
                                 title = title,
@@ -1322,6 +1450,38 @@ private fun SilverScreenAppShell(
                                 competition = competition,
                                 qualityLabel = qualityLabel,
                                 channelId = channelId,
+                                startPositionMs = effectiveStartPosMs,
+                                nextEpisode = nextEpisode,
+                                onSaveWatchProgress = { posMs, durMs ->
+                                    if (mode == PlayerMode.CINEMA || mode == PlayerMode.ORIGINAL) {
+                                        watchProgressStore.saveProgress(
+                                            WatchProgressEntry(
+                                                key = WatchProgressRules.stableKey(movieId, streamUrl),
+                                                movieId = movieId,
+                                                title = title,
+                                                subtitle = subtitle,
+                                                posterUrl = currentMovie?.posterUrl?.ifBlank { posterUrl } ?: posterUrl,
+                                                streamUrl = streamUrl,
+                                                overview = overview,
+                                                vjName = currentMovie?.vjName.orEmpty(),
+                                                isOriginal = mode == PlayerMode.ORIGINAL,
+                                                isSeries = currentMovie?.isSeries == true,
+                                                seasonNumber = currentMovie?.seasonNumber ?: 1,
+                                                episodeNumber = currentMovie?.episodeNumber ?: 1,
+                                                episodeTitle = currentMovie?.episodeTitle.orEmpty(),
+                                                positionMs = posMs,
+                                                durationMs = durMs,
+                                                updatedAtMs = System.currentTimeMillis()
+                                            )
+                                        )
+                                    }
+                                },
+                                onPlayNextEpisode = { nextEp ->
+                                    val nextStartPos = watchProgressStore.getSavedPositionMs(nextEp.id, nextEp.streamUrl)
+                                    navController.navigate(DetailRoutes.moviePlayer(nextEp, startPositionMs = nextStartPos)) {
+                                        popUpTo(DetailRoutes.MOVIE_PLAYER) { inclusive = true }
+                                    }
+                                },
                                 liveChannels = footballUiState.liveChannels,
                                 liveMatches = footballUiState.matches,
                                 liveNewsBroadcasts = newsUiState.liveBroadcasts,

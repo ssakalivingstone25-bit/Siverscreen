@@ -6,6 +6,7 @@ import com.example.model.FootballMatch
 import com.example.model.LiveMatchChannel
 import com.example.model.LiveNewsBroadcast
 import com.example.model.PlayerMode
+import com.example.model.PublishedMovie
 
 @Composable
 fun MoviePlayerScreen(
@@ -17,6 +18,10 @@ fun MoviePlayerScreen(
     competition: String = "",
     qualityLabel: String = "HD Live",
     channelId: String = "",
+    startPositionMs: Long = 0L,
+    nextEpisode: PublishedMovie? = null,
+    onSaveWatchProgress: (positionMs: Long, durationMs: Long) -> Unit = { _, _ -> },
+    onPlayNextEpisode: (PublishedMovie) -> Unit = {},
     liveChannels: List<LiveMatchChannel> = emptyList(),
     liveMatches: List<FootballMatch> = emptyList(),
     liveNewsBroadcasts: List<LiveNewsBroadcast> = emptyList(),
@@ -57,6 +62,10 @@ fun MoviePlayerScreen(
                 subtitle = subtitle,
                 streamUrl = streamUrl,
                 overview = overview,
+                startPositionMs = startPositionMs,
+                nextEpisode = nextEpisode,
+                onSaveWatchProgress = onSaveWatchProgress,
+                onPlayNextEpisode = onPlayNextEpisode,
                 onBack = onBack,
                 modifier = modifier
             )

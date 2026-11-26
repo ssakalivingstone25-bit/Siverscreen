@@ -58,14 +58,18 @@ import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
 import com.example.data.repository.LiveMatchChannelRepository
 import com.example.data.repository.NewsRepository
+import androidx.compose.foundation.clickable
+import com.example.model.FootballHighlight
 import com.example.model.FootballLeagueOption
 import com.example.model.FootballMatch
 import com.example.model.FootballStandingRow
+import com.example.model.HighlightFilter
 import com.example.model.LiveMatchChannel
 import com.example.model.MatchStatusPhase
 import com.example.notifications.FootballMatchReminderStore
 import com.example.ui.components.AdMobBanner
 import com.example.ui.components.ErrorStateCard
+import com.example.ui.components.HighlightPlayerDialog
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.ShimmerBox
 import com.example.ui.components.SilverScreenModeTab
@@ -88,6 +92,7 @@ import compose.icons.fontawesomeicons.solid.Plus
 import compose.icons.fontawesomeicons.solid.SyncAlt
 import compose.icons.fontawesomeicons.solid.Trophy
 import compose.icons.fontawesomeicons.solid.Tv
+import compose.icons.fontawesomeicons.solid.Video
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -96,6 +101,8 @@ fun FootballHubSection(
     isCuratorAdmin: Boolean,
     onSelectLeague: (FootballLeagueOption) -> Unit,
     onSelectSubTab: (FootballSubTab) -> Unit,
+    onSelectHighlightFilter: (HighlightFilter) -> Unit = {},
+    onRefreshHighlights: () -> Unit = {},
     onRefresh: () -> Unit,
     onWatchLiveChannel: (LiveMatchChannel) -> Unit,
     onOpenManageChannels: () -> Unit,
@@ -106,6 +113,14 @@ fun FootballHubSection(
 ) {
     val liveMatchCount = uiState.matches.count { it.phase == MatchStatusPhase.LIVE } +
         uiState.liveChannels.count { it.liveNow }
+    var activeHighlight by remember { mutableStateOf<FootballHighlight?>(null) }
+
+    activeHighlight?.let { highlight ->
+        HighlightPlayerDialog(
+            highlight = highlight,
+            onDismiss = { activeHighlight = null }
+        )
+    }
 
     PullToRefreshBox(
         isRefreshing = uiState.isRefreshing,
@@ -172,103 +187,185 @@ fun FootballHubSection(
                 }
             }
 
-            if (uiState.selectedLeague.supportsStandings) {
-                item(key = "football_sub_tabs") {
-                    SilverScreenModeTabs(
-                        tabs = listOf(
-                            SilverScreenModeTab(
-                                id = FootballSubTab.MATCHES_AND_LIVE.name,
-                                label = FootballSubTab.MATCHES_AND_LIVE.label,
-                                icon = FontAwesomeIcons.Solid.Futbol,
-                                badgeText = uiState.matches.size.takeIf { it > 0 }?.toString(),
-                                testTag = "football_tab_matches"
-                            ),
+            item(key = "football_sub_tabs") {
+                val tabs = buildList {
+                    add(
+                        SilverScreenModeTab(
+                            id = FootballSubTab.MATCHES_AND_LIVE.name,
+                            label = FootballSubTab.MATCHES_AND_LIVE.label,
+                            icon = FontAwesomeIcons.Solid.Futbol,
+                            badgeText = uiState.matches.size.takeIf { it > 0 }?.toString(),
+                            testTag = "football_tab_matches"
+                        )
+                    )
+                    add(
+                        SilverScreenModeTab(
+                            id = FootballSubTab.HIGHLIGHTS.name,
+                            label = FootballSubTab.HIGHLIGHTS.label,
+                            icon = FontAwesomeIcons.Solid.Video,
+                            badgeText = uiState.highlights.size.takeIf { it > 0 }?.toString(),
+                            testTag = "football_tab_highlights"
+                        )
+                    )
+                    if (uiState.selectedLeague.supportsStandings) {
+                        add(
                             SilverScreenModeTab(
                                 id = FootballSubTab.STANDINGS.name,
                                 label = FootballSubTab.STANDINGS.label,
                                 icon = FontAwesomeIcons.Solid.Trophy,
                                 testTag = "football_tab_standings"
                             )
-                        ),
-                        selectedTabId = uiState.selectedSubTab.name,
-                        onSelectTab = { id ->
-                            val target = FootballSubTab.entries.firstOrNull { it.name == id }
-                                ?: FootballSubTab.MATCHES_AND_LIVE
-                            onSelectSubTab(target)
-                        },
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    )
+                        )
+                    }
                 }
+                SilverScreenModeTabs(
+                    tabs = tabs,
+                    selectedTabId = uiState.selectedSubTab.name,
+                    onSelectTab = { id ->
+                        val target = FootballSubTab.entries.firstOrNull { it.name == id }
+                            ?: FootballSubTab.MATCHES_AND_LIVE
+                        onSelectSubTab(target)
+                    },
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
             }
 
-            when {
-                uiState.isLoading -> {
-                    items(4) {
-                        ShimmerBox(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(106.dp)
-                                .padding(horizontal = 16.dp)
-                                .clip(MaterialTheme.shapes.medium)
-                        )
-                    }
+            if (uiState.selectedSubTab == FootballSubTab.HIGHLIGHTS) {
+                item(key = "football_highlights_header") {
+                    SectionHeader(
+                        title = "Free Match Highlights",
+                        subtitle = "Official public recaps & goal clips • Zero data waste"
+                    )
                 }
-                uiState.errorMessage != null && uiState.matches.isEmpty() -> {
-                    item(key = "football_error") {
-                        ErrorStateCard(
-                            message = uiState.errorMessage,
-                            onRetry = onRefresh,
-                            modifier = Modifier.padding(horizontal = 16.dp)
-                        )
-                    }
-                }
-                uiState.selectedSubTab == FootballSubTab.STANDINGS && uiState.selectedLeague.supportsStandings -> {
-                    item(key = "football_standings_header") {
-                        SectionHeader(
-                            title = "${uiState.selectedLeague.label} Table",
-                            subtitle = "Live club standings & goal difference"
-                        )
-                    }
-                    if (uiState.standings.isEmpty()) {
-                        item(key = "football_standings_empty") {
-                            EmptyFootballCard(
-                                title = "Standings unavailable",
-                                subtitle = "Pull to refresh or switch leagues for updated tables."
+                item(key = "football_highlight_filters") {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(HighlightFilter.entries, key = { it.id }) { filter ->
+                            val selected = uiState.selectedHighlightFilter == filter
+                            FilterChip(
+                                selected = selected,
+                                onClick = { onSelectHighlightFilter(filter) },
+                                label = { Text(filter.label) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = EmeraldMatch,
+                                    selectedLabelColor = Color.Black
+                                ),
+                                modifier = Modifier.testTag("highlight_filter_${filter.id}")
                             )
                         }
-                    } else {
-                        item(key = "football_standings_table") {
-                            StandingsTableCard(
-                                rows = uiState.standings,
+                    }
+                }
+                when {
+                    uiState.isLoadingHighlights -> {
+                        items(3) {
+                            ShimmerBox(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(210.dp)
+                                    .padding(horizontal = 16.dp)
+                                    .clip(MaterialTheme.shapes.large)
+                            )
+                        }
+                    }
+                    uiState.highlightsError != null && uiState.highlights.isEmpty() -> {
+                        item(key = "football_highlights_error") {
+                            ErrorStateCard(
+                                message = uiState.highlightsError,
+                                onRetry = onRefreshHighlights,
+                                modifier = Modifier.padding(horizontal = 16.dp)
+                            )
+                        }
+                    }
+                    uiState.highlights.isEmpty() -> {
+                        item(key = "football_highlights_empty") {
+                            EmptyFootballCard(
+                                title = "No highlights in this filter yet",
+                                subtitle = "Switch filter above or pull to refresh for latest match recaps."
+                            )
+                        }
+                    }
+                    else -> {
+                        items(uiState.highlights, key = { it.id }) { highlight ->
+                            FootballHighlightCard(
+                                highlight = highlight,
+                                onWatchHighlight = { activeHighlight = highlight },
                                 modifier = Modifier.padding(horizontal = 16.dp)
                             )
                         }
                     }
                 }
-                uiState.matches.isEmpty() -> {
-                    item(key = "football_matches_empty") {
-                        EmptyFootballCard(
-                            title = "No fixtures scheduled right now",
-                            subtitle = "Switch leagues above (e.g. Top Matches, Champions League, Uganda PL) or pull to refresh."
-                        )
+            } else {
+                when {
+                    uiState.isLoading -> {
+                        items(4) {
+                            ShimmerBox(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(106.dp)
+                                    .padding(horizontal = 16.dp)
+                                    .clip(MaterialTheme.shapes.medium)
+                            )
+                        }
                     }
-                }
-                else -> {
-                    item(key = "football_matches_header") {
-                        SectionHeader(
-                            title = "${uiState.selectedLeague.label} Matchday",
-                            subtitle = "Live scores, halftime updates & kickoff times"
-                        )
+                    uiState.errorMessage != null && uiState.matches.isEmpty() -> {
+                        item(key = "football_error") {
+                            ErrorStateCard(
+                                message = uiState.errorMessage,
+                                onRetry = onRefresh,
+                                modifier = Modifier.padding(horizontal = 16.dp)
+                            )
+                        }
                     }
-                    items(uiState.matches, key = { "${it.leagueCode}_${it.id}" }) { match ->
-                        val matchKey = FootballMatchReminderStore.stableMatchKey(match)
-                        val isReminderArmed = matchKey in uiState.activeReminderMatchKeys
-                        FootballMatchCard(
-                            match = match,
-                            isReminderArmed = isReminderArmed,
-                            onToggleReminder = { onToggleMatchReminder(match) },
-                            modifier = Modifier.padding(horizontal = 16.dp)
-                        )
+                    uiState.selectedSubTab == FootballSubTab.STANDINGS && uiState.selectedLeague.supportsStandings -> {
+                        item(key = "football_standings_header") {
+                            SectionHeader(
+                                title = "${uiState.selectedLeague.label} Table",
+                                subtitle = "Live club standings & goal difference"
+                            )
+                        }
+                        if (uiState.standings.isEmpty()) {
+                            item(key = "football_standings_empty") {
+                                EmptyFootballCard(
+                                    title = "Standings unavailable",
+                                    subtitle = "Pull to refresh or switch leagues for updated tables."
+                                )
+                            }
+                        } else {
+                            item(key = "football_standings_table") {
+                                StandingsTableCard(
+                                    rows = uiState.standings,
+                                    modifier = Modifier.padding(horizontal = 16.dp)
+                                )
+                            }
+                        }
+                    }
+                    uiState.matches.isEmpty() -> {
+                        item(key = "football_matches_empty") {
+                            EmptyFootballCard(
+                                title = "No fixtures scheduled right now",
+                                subtitle = "Switch leagues above (e.g. Top Matches, Champions League, Uganda PL) or pull to refresh."
+                            )
+                        }
+                    }
+                    else -> {
+                        item(key = "football_matches_header") {
+                            SectionHeader(
+                                title = "${uiState.selectedLeague.label} Matchday",
+                                subtitle = "Live scores, halftime updates & kickoff times"
+                            )
+                        }
+                        items(uiState.matches, key = { "${it.leagueCode}_${it.id}" }) { match ->
+                            val matchKey = FootballMatchReminderStore.stableMatchKey(match)
+                            val isReminderArmed = matchKey in uiState.activeReminderMatchKeys
+                            FootballMatchCard(
+                                match = match,
+                                isReminderArmed = isReminderArmed,
+                                onToggleReminder = { onToggleMatchReminder(match) },
+                                modifier = Modifier.padding(horizontal = 16.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -1090,6 +1187,125 @@ private fun EmptyFootballCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
+        }
+    }
+}
+
+@Composable
+private fun FootballHighlightCard(
+    highlight: FootballHighlight,
+    onWatchHighlight: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable { onWatchHighlight() }
+            .testTag("football_highlight_card_${highlight.id}"),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.45f))
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(178.dp)
+                    .background(Color.Black)
+            ) {
+                if (highlight.thumbnailUrl.isNotBlank()) {
+                    SubcomposeAsyncImage(
+                        model = highlight.thumbnailUrl,
+                        contentDescription = highlight.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f))
+                            )
+                        )
+                )
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = EmeraldMatch,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(10.dp)
+                ) {
+                    Text(
+                        text = highlight.competition,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.Black,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+                Surface(
+                    shape = CircleShape,
+                    color = Color.Black.copy(alpha = 0.78f),
+                    border = BorderStroke(1.5.dp, EmeraldMatch),
+                    modifier = Modifier
+                        .size(52.dp)
+                        .align(Alignment.Center)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = FontAwesomeIcons.Solid.Play,
+                            contentDescription = "Play match highlight",
+                            tint = EmeraldMatch,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = highlight.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                val timeMeta = if (highlight.publishedAtMillis > 0L) {
+                    "${highlight.sourceName} • ${NewsRepository.formatRelativeTime(highlight.publishedAtMillis)}"
+                } else {
+                    highlight.sourceName
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = timeMeta,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "Watch Recap →",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = EmeraldMatch
+                    )
+                }
+            }
         }
     }
 }

@@ -75,6 +75,9 @@ import com.example.ui.components.SilverScreenModeTabs
 import com.example.ui.theme.AmberPrimary
 import com.example.ui.theme.CinemaBrandFontFamily
 import com.example.ui.theme.EmeraldMatch
+import androidx.compose.material3.LinearProgressIndicator
+import com.example.model.WatchProgressEntry
+import compose.icons.fontawesomeicons.solid.Times
 import com.example.ui.viewmodel.DiscoverUiModel
 import com.example.ui.viewmodel.OriginalCinemaUiState
 import compose.icons.FontAwesomeIcons
@@ -108,6 +111,9 @@ fun DiscoverScreen(
     uiState: UiState<DiscoverUiModel>,
     originalCinemaUiState: OriginalCinemaUiState,
     downloads: Map<String, MovieDownloadState>,
+    continueWatching: List<WatchProgressEntry> = emptyList(),
+    onResumeWatching: (WatchProgressEntry) -> Unit = {},
+    onRemoveContinueWatching: (WatchProgressEntry) -> Unit = {},
     availableAppUpdate: AppUpdateInfo? = null,
     onTriggerAppUpdate: (AppUpdateInfo) -> Unit = {},
     onOpenMovieDetail: (PublishedMovie) -> Unit,
@@ -120,6 +126,7 @@ fun DiscoverScreen(
     onOpenVjNarrator: (String) -> Unit,
     onOpenNews: () -> Unit = {},
     onOpenFootballHub: () -> Unit = {},
+    onOpenRadioHub: () -> Unit = {},
     onSelectOriginalCategory: (OriginalCinemaCategory) -> Unit = {},
     onOriginalSearchQueryChange: (String) -> Unit = {},
     onRefreshOriginalCinema: () -> Unit = {},
@@ -276,6 +283,17 @@ fun DiscoverScreen(
                                 }
                             }
                         }
+                    }
+                }
+
+                // 1b. Continue Watching Row (local saved playback positions)
+                if (continueWatching.isNotEmpty()) {
+                    item(key = "continue_watching_shelf") {
+                        ContinueWatchingShelf(
+                            entries = continueWatching,
+                            onResume = onResumeWatching,
+                            onRemove = onRemoveContinueWatching
+                        )
                     }
                 }
 
@@ -482,6 +500,13 @@ fun DiscoverScreen(
                 item(key = "discover_news_shortcut") {
                     DailyNewsPromoCard(
                         onOpenNews = onOpenNews,
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+                }
+
+                item(key = "discover_radio_shortcut") {
+                    UgandaRadioPromoCard(
+                        onOpenRadio = onOpenRadioHub,
                         modifier = Modifier.padding(horizontal = 16.dp)
                     )
                 }
@@ -815,6 +840,211 @@ private fun DailyNewsPromoCard(
                 modifier = Modifier.height(48.dp)
             ) {
                 Text("Read", color = MaterialTheme.colorScheme.primary)
+            }
+        }
+    }
+}
+
+@Composable
+private fun UgandaRadioPromoCard(
+    onOpenRadio: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.45f)),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("discover_uganda_radio_card")
+            .clickable { onOpenRadio() }
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = AmberPrimary.copy(alpha = 0.16f),
+                modifier = Modifier.size(44.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = FontAwesomeIcons.Solid.BroadcastTower,
+                        contentDescription = null,
+                        tint = AmberPrimary,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Uganda Live FM Radio",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "Low-data Kampala music, football talk & BBC World",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Button(
+                onClick = onOpenRadio,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = AmberPrimary,
+                    contentColor = Color.Black
+                ),
+                contentPadding = PaddingValues(horizontal = 14.dp),
+                modifier = Modifier.height(48.dp)
+            ) {
+                Text("Listen", fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ContinueWatchingShelf(
+    entries: List<WatchProgressEntry>,
+    onResume: (WatchProgressEntry) -> Unit,
+    onRemove: (WatchProgressEntry) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SectionHeader(
+            title = "Continue Watching",
+            subtitle = "Pick up right where you paused"
+        )
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            items(entries, key = { it.key }) { entry ->
+                Card(
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.5f)),
+                    modifier = Modifier
+                        .width(244.dp)
+                        .clickable { onResume(entry) }
+                        .testTag("continue_watching_card_${entry.key}")
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(118.dp)
+                                .background(Color.Black)
+                        ) {
+                            if (entry.posterUrl.isNotBlank()) {
+                                SubcomposeAsyncImage(
+                                    model = entry.posterUrl,
+                                    contentDescription = entry.title,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                PosterFallback(title = entry.title, modifier = Modifier.fillMaxSize())
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(
+                                        Brush.verticalGradient(
+                                            colors = listOf(Color.Black.copy(alpha = 0.2f), Color.Black.copy(alpha = 0.78f))
+                                        )
+                                    )
+                            )
+                            IconButton(
+                                onClick = { onRemove(entry) },
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("continue_watching_remove_${entry.key}")
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = Color.Black.copy(alpha = 0.72f)
+                                ) {
+                                    Icon(
+                                        imageVector = FontAwesomeIcons.Solid.Times,
+                                        contentDescription = "Remove from Continue Watching",
+                                        tint = Color.White,
+                                        modifier = Modifier
+                                            .padding(6.dp)
+                                            .size(11.dp)
+                                    )
+                                }
+                            }
+                            Surface(
+                                shape = CircleShape,
+                                color = AmberPrimary,
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .align(Alignment.Center)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = FontAwesomeIcons.Solid.Play,
+                                        contentDescription = "Resume ${entry.title}",
+                                        tint = Color.Black,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = Color.Black.copy(alpha = 0.76f),
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(8.dp)
+                            ) {
+                                Text(
+                                    text = entry.remainingLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = AmberPrimary,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+
+                        LinearProgressIndicator(
+                            progress = { entry.progressFraction },
+                            color = AmberPrimary,
+                            trackColor = MaterialTheme.colorScheme.outlineVariant,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(3.dp)
+                        )
+
+                        Column(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = entry.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = entry.subtitle.ifBlank {
+                                    if (entry.isSeries) "S${entry.seasonNumber} E${entry.episodeNumber}" else "Tap to resume"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
             }
         }
     }

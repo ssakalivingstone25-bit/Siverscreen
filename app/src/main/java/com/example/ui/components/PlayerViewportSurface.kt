@@ -78,10 +78,12 @@ import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import com.example.model.LowBandwidthAbrConfig
 import com.example.model.VideoQualityPreset
 import com.example.model.VideoResizeOption
 import com.example.player.ActivePlaybackBridge
 import com.example.player.PlaybackBackgroundService
+import com.example.player.RadioAudioManager
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.ExclamationTriangle
@@ -112,6 +114,7 @@ class PlayerPlaybackController(
     var backgroundPlayEnabled by mutableStateOf(true)
     var isLiveWindow by mutableStateOf(isLiveStream)
     var isAtLiveEdge by mutableStateOf(true)
+    var isEnded by mutableStateOf(false)
 
     internal var autoRetryCount = 0
 
@@ -179,6 +182,7 @@ class PlayerPlaybackController(
                 .setAllowAudioMixedMimeTypeAdaptiveness(true)
                 .setAllowVideoNonSeamlessAdaptiveness(true)
                 .setExceedVideoConstraintsIfNecessary(true)
+                .setForceLowestBitrate(preset == VideoQualityPreset.DATA_SAVER_360P)
                 .setMaxVideoSize(preset.maxWidth, preset.maxHeight)
                 .setMaxVideoBitrate(preset.maxBitrateBps)
                 .setForceHighestSupportedBitrate(preset.preferHighestBitrate)
@@ -214,6 +218,7 @@ fun rememberSilverScreenPlayerController(
     isLiveStream: Boolean,
     title: String = "",
     subtitle: String = "",
+    initialStartPositionMs: Long = 0L,
     onExitPlayer: () -> Unit = {}
 ): PlayerPlaybackController {
     val context = LocalContext.current
@@ -222,10 +227,16 @@ fun rememberSilverScreenPlayerController(
     val lifecycleOwner = LocalLifecycleOwner.current
     val trimmedUrl = remember(streamUrl) { streamUrl.trim() }
     var pendingAutoRetryTick by remember(trimmedUrl) { mutableIntStateOf(0) }
+    var appliedInitialSeek by remember(trimmedUrl, initialStartPositionMs) { mutableStateOf(false) }
 
     val controller = remember(trimmedUrl, isLiveStream) {
+        RadioAudioManager.stop()
         val bandwidthMeter = DefaultBandwidthMeter.Builder(context)
-            .setInitialBitrateEstimate(if (isLiveStream) 1_400_000L else 2_200_000L)
+            .setInitialBitrateEstimate(
+                if (isLiveStream) LowBandwidthAbrConfig.INITIAL_BITRATE_LIVE_BPS
+                else LowBandwidthAbrConfig.INITIAL_BITRATE_VOD_BPS
+            )
+            .setResetOnNetworkTypeChange(true)
             .build()
 
         val httpDataSourceFactory = DefaultHttpDataSource.Factory()
@@ -239,12 +250,13 @@ fun rememberSilverScreenPlayerController(
         val dataSourceFactory = DefaultDataSource.Factory(context, httpDataSourceFactory)
         val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
 
-        // Responsive ABR: drops bitrate within 4s on Ugandan relay/Wi-Fi dips instead of stalling 25s
+        // Aggressive low-bandwidth ABR: starts lightweight, steps down within 2s on dips,
+        // requires 15s sustained buffer before upgrading, and reserves 50% bandwidth headroom.
         val adaptiveSelectionFactory = AdaptiveTrackSelection.Factory(
-            4_000,  // minDurationForQualityIncreaseMs
-            4_000,  // maxDurationForQualityDecreaseMs
-            8_000,  // minDurationToRetainAfterDiscardMs
-            0.75f   // bandwidthFraction
+            LowBandwidthAbrConfig.MIN_DURATION_FOR_QUALITY_INCREASE_MS,
+            LowBandwidthAbrConfig.MAX_DURATION_FOR_QUALITY_DECREASE_MS,
+            LowBandwidthAbrConfig.MIN_DURATION_TO_RETAIN_AFTER_DISCARD_MS,
+            LowBandwidthAbrConfig.BANDWIDTH_FRACTION
         )
         val defaultPreset = VideoQualityPreset.AUTO_HD
         val trackSelector = DefaultTrackSelector(context, adaptiveSelectionFactory).apply {
@@ -253,6 +265,7 @@ fun rememberSilverScreenPlayerController(
                 .setAllowAudioMixedMimeTypeAdaptiveness(true)
                 .setAllowVideoNonSeamlessAdaptiveness(true)
                 .setExceedVideoConstraintsIfNecessary(true)
+                .setForceLowestBitrate(false)
                 .setMaxVideoSize(defaultPreset.maxWidth, defaultPreset.maxHeight)
                 .setMaxVideoBitrate(defaultPreset.maxBitrateBps)
                 .setForceHighestSupportedBitrate(defaultPreset.preferHighestBitrate)
@@ -262,19 +275,19 @@ fun rememberSilverScreenPlayerController(
         val loadControl = if (isLiveStream) {
             DefaultLoadControl.Builder()
                 .setBufferDurationsMs(
-                    4_000,   // minBufferMs — fast Ugandan live start
-                    20_000,  // maxBufferMs — smooth live headroom
-                    800,     // bufferForPlaybackMs — start in under 1s
-                    1_800    // bufferForPlaybackAfterRebufferMs
+                    5_000,   // minBufferMs — steady Ugandan live buffer
+                    22_000,  // maxBufferMs — smooth live headroom
+                    900,     // bufferForPlaybackMs — fast start
+                    2_000    // bufferForPlaybackAfterRebufferMs
                 )
                 .setPrioritizeTimeOverSizeThresholds(true)
                 .build()
         } else {
             DefaultLoadControl.Builder()
                 .setBufferDurationsMs(
-                    8_000,   // minBufferMs
+                    10_000,  // minBufferMs
                     36_000,  // maxBufferMs
-                    1_000,   // bufferForPlaybackMs
+                    1_200,   // bufferForPlaybackMs
                     2_500    // bufferForPlaybackAfterRebufferMs
                 )
                 .setPrioritizeTimeOverSizeThresholds(true)
@@ -297,6 +310,9 @@ fun rememberSilverScreenPlayerController(
             .apply {
                 if (trimmedUrl.isNotBlank()) {
                     setMediaItem(MediaItem.fromUri(trimmedUrl))
+                    if (!isLiveStream && initialStartPositionMs > 2_000L) {
+                        seekTo(initialStartPositionMs)
+                    }
                     playWhenReady = true
                     prepare()
                 }
@@ -324,11 +340,22 @@ fun rememberSilverScreenPlayerController(
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 controller.isBuffering = playbackState == Player.STATE_BUFFERING
+                controller.isEnded = playbackState == Player.STATE_ENDED
                 if (playbackState == Player.STATE_READY) {
                     controller.autoRetryCount = 0
                     controller.playbackError = null
-                    controller.durationMs = controller.exoPlayer.duration.coerceAtLeast(0L)
+                    val totalDur = controller.exoPlayer.duration.coerceAtLeast(0L)
+                    controller.durationMs = totalDur
                     controller.isLiveWindow = controller.exoPlayer.isCurrentMediaItemLive || isLiveStream
+                    if (!appliedInitialSeek && !isLiveStream && initialStartPositionMs > 2_000L) {
+                        appliedInitialSeek = true
+                        if (totalDur <= 0L || initialStartPositionMs < totalDur - 4_000L) {
+                            if (controller.exoPlayer.currentPosition < 1_500L) {
+                                controller.exoPlayer.seekTo(initialStartPositionMs)
+                                controller.currentPositionMs = initialStartPositionMs
+                            }
+                        }
+                    }
                 }
             }
 
