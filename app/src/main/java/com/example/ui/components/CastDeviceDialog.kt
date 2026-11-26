@@ -47,10 +47,13 @@ import com.example.ui.theme.EmeraldMatch
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.BroadcastTower
+import compose.icons.fontawesomeicons.solid.ExclamationTriangle
 import compose.icons.fontawesomeicons.solid.ExternalLinkAlt
 import compose.icons.fontawesomeicons.solid.Pause
 import compose.icons.fontawesomeicons.solid.Play
+import compose.icons.fontawesomeicons.solid.Redo
 import compose.icons.fontawesomeicons.solid.SyncAlt
+import compose.icons.fontawesomeicons.solid.Undo
 import compose.icons.fontawesomeicons.solid.Video
 import compose.icons.fontawesomeicons.solid.Wifi
 import kotlinx.coroutines.delay
@@ -194,6 +197,46 @@ fun CastDeviceDialog(
                 }
             }
 
+            castState.errorMessage?.takeIf { it.isNotBlank() }?.let { err ->
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.65f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("cast_error_banner")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = FontAwesomeIcons.Solid.ExclamationTriangle,
+                            contentDescription = "Cast error",
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = err,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                SilverScreenCastManager.clearError()
+                                SilverScreenCastManager.startDiscovery(context)
+                            },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.height(36.dp)
+                        ) {
+                            Text("Retry", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
+
             castState.statusMessage?.takeIf { it.isNotBlank() }?.let { msg ->
                 Surface(
                     shape = RoundedCornerShape(10.dp),
@@ -271,6 +314,21 @@ fun CastDeviceDialog(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             if (castState.activeCastUrl != null) {
+                                if (!castState.activeCastIsLive) {
+                                    OutlinedButton(
+                                        onClick = { SilverScreenCastManager.seekRemoteBy(-15_000L) },
+                                        contentPadding = PaddingValues(horizontal = 10.dp),
+                                        modifier = Modifier
+                                            .height(48.dp)
+                                            .testTag("cast_remote_rewind_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = FontAwesomeIcons.Solid.Undo,
+                                            contentDescription = "Rewind TV 15 seconds",
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                    }
+                                }
                                 OutlinedButton(
                                     onClick = { SilverScreenCastManager.toggleRemotePlayPause() },
                                     modifier = Modifier
@@ -284,7 +342,28 @@ fun CastDeviceDialog(
                                         modifier = Modifier.size(12.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text(if (castState.isRemotePlaying) "Pause TV" else "Play TV")
+                                    Text(
+                                        when {
+                                            castState.isRemoteBuffering -> "Buffering..."
+                                            castState.isRemotePlaying -> "Pause TV"
+                                            else -> "Play TV"
+                                        }
+                                    )
+                                }
+                                if (!castState.activeCastIsLive) {
+                                    OutlinedButton(
+                                        onClick = { SilverScreenCastManager.seekRemoteBy(15_000L) },
+                                        contentPadding = PaddingValues(horizontal = 10.dp),
+                                        modifier = Modifier
+                                            .height(48.dp)
+                                            .testTag("cast_remote_forward_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = FontAwesomeIcons.Solid.Redo,
+                                            contentDescription = "Forward TV 15 seconds",
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                    }
                                 }
                             }
 

@@ -6,6 +6,7 @@ import com.example.model.VideoQualityPreset
 import com.example.model.VideoResizeOption
 import com.example.model.formatMediaTimestamp
 import com.example.player.SilverScreenCastManager
+import com.google.android.gms.cast.CastStatusCodes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -67,6 +68,24 @@ class PlayerModelsTest {
         assertEquals(
             MimeTypes.VIDEO_MP4,
             SilverScreenCastManager.inferCastMimeType("https://pub-r2.dev/movies/film.mp4")
+        )
+    }
+
+    @Test
+    fun `validates castable http urls and formats cast error codes`() {
+        assertTrue(SilverScreenCastManager.isCastableStreamUrl("https://cdn.example.com/live.m3u8"))
+        assertTrue(SilverScreenCastManager.isCastableStreamUrl("http://192.168.1.10:8080/movie.mp4"))
+        assertFalse(SilverScreenCastManager.isCastableStreamUrl("file:///storage/emulated/0/movie.mp4"))
+        assertFalse(SilverScreenCastManager.isCastableStreamUrl("content://media/external/video/12"))
+        assertFalse(SilverScreenCastManager.isCastableStreamUrl("   "))
+
+        assertTrue(
+            SilverScreenCastManager.formatCastStatusError(CastStatusCodes.NETWORK_ERROR)
+                .contains("network", ignoreCase = true)
+        )
+        assertTrue(
+            SilverScreenCastManager.formatCastStatusError(CastStatusCodes.TIMEOUT)
+                .contains("timed out", ignoreCase = true)
         )
     }
 }
