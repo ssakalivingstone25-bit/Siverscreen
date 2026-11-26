@@ -427,6 +427,7 @@ private fun DetailedFilterModalSheet(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -576,6 +577,7 @@ private fun DetailedFilterModalSheet(
                         style = MaterialTheme.typography.titleSmall
                     )
                     FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {

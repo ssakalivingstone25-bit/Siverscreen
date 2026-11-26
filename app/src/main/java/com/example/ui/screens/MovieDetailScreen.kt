@@ -523,6 +523,7 @@ fun MovieDetailScreen(
                     ) {
                         if (data.genres.isNotEmpty()) {
                             FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {

@@ -92,12 +92,14 @@ import com.example.player.SilverScreenCastManager
 import com.example.ui.components.AdMobInterstitialManager
 import com.example.ui.components.AppUpdateDialog
 import com.example.ui.components.CastDeviceDialog
+import com.example.ui.components.FestiveSplashAnimationOverlay
 import com.example.ui.components.ParentalControlSettingsDialog
 import com.example.ui.components.SignInPromptSheet
 import com.example.ui.components.SilverScreenBottomBar
 import com.example.ui.components.SilverScreenNavRail
 import com.example.ui.components.SilverScreenTopBar
 import com.example.ui.components.TopDestination
+import com.example.util.FestiveSeasonHelper
 import com.example.ui.screens.CuratorStudioScreen
 import com.example.ui.screens.DiscoverCatalogMode
 import com.example.ui.screens.DiscoverScreen
@@ -507,33 +509,45 @@ fun SilverScreenRoot(
     val availableAppUpdate = appUpdateInfo?.takeIf {
         it.hasNewerVersion(BuildConfig.VERSION_CODE, installedApkSha256)
     }
-    key(user?.uid ?: "guest") {
-        SilverScreenAppShell(
-            user = user,
-            credentialManager = credentialManager,
-            publishedMovieRepository = publishedMovieRepository,
-            movieRatingsRepository = movieRatingsRepository,
-            favoritesRepository = favoritesRepository,
-            appUpdateRepository = appUpdateRepository,
-            liveMatchChannelRepository = liveMatchChannelRepository,
-            liveNewsBroadcastRepository = liveNewsBroadcastRepository,
-            newsRepository = newsRepository,
-            untranslatedCinemaRepository = untranslatedCinemaRepository,
-            originalBookmarksStore = originalBookmarksStore,
-            footballRepository = footballRepository,
-            availableAppUpdate = availableAppUpdate,
-            downloads = downloads,
-            pendingBannerMessage = pendingBannerMessage,
-            pendingDeepLinkRoute = pendingDeepLinkRoute,
-            onConsumeDeepLinkRoute = onConsumeDeepLinkRoute,
-            onConsumeBannerMessage = { pendingBannerMessage = null },
-            onRequestSignIn = { request -> signInPrompt = request },
-            onStartDownload = startMovieDownload,
-            onRemoveDownload = { movieId ->
-                downloadManager.removeDownload(movieId)
-                pendingBannerMessage = "Removed downloaded file."
-            }
-        )
+    val currentFestiveSeason = remember { FestiveSeasonHelper.getCurrentSeason() }
+    var showSplashAnimation by remember { mutableStateOf(currentFestiveSeason.isFestive) }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        key(user?.uid ?: "guest") {
+            SilverScreenAppShell(
+                user = user,
+                credentialManager = credentialManager,
+                publishedMovieRepository = publishedMovieRepository,
+                movieRatingsRepository = movieRatingsRepository,
+                favoritesRepository = favoritesRepository,
+                appUpdateRepository = appUpdateRepository,
+                liveMatchChannelRepository = liveMatchChannelRepository,
+                liveNewsBroadcastRepository = liveNewsBroadcastRepository,
+                newsRepository = newsRepository,
+                untranslatedCinemaRepository = untranslatedCinemaRepository,
+                originalBookmarksStore = originalBookmarksStore,
+                footballRepository = footballRepository,
+                availableAppUpdate = availableAppUpdate,
+                downloads = downloads,
+                pendingBannerMessage = pendingBannerMessage,
+                pendingDeepLinkRoute = pendingDeepLinkRoute,
+                onConsumeDeepLinkRoute = onConsumeDeepLinkRoute,
+                onConsumeBannerMessage = { pendingBannerMessage = null },
+                onRequestSignIn = { request -> signInPrompt = request },
+                onStartDownload = startMovieDownload,
+                onRemoveDownload = { movieId ->
+                    downloadManager.removeDownload(movieId)
+                    pendingBannerMessage = "Removed downloaded file."
+                }
+            )
+        }
+
+        if (showSplashAnimation) {
+            FestiveSplashAnimationOverlay(
+                season = currentFestiveSeason,
+                onAnimationFinished = { showSplashAnimation = false }
+            )
+        }
     }
 
     val activePrompt = signInPrompt
