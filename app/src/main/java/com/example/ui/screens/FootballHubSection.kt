@@ -281,7 +281,7 @@ fun FootballHubSection(
                         }
                     }
                     else -> {
-                        items(uiState.highlights, key = { it.id }) { highlight ->
+                        items(uiState.highlights.distinctBy { it.id }, key = { it.id }) { highlight ->
                             FootballHighlightCard(
                                 highlight = highlight,
                                 onWatchHighlight = {
@@ -356,7 +356,7 @@ fun FootballHubSection(
                                 subtitle = "Live scores, halftime updates & kickoff times"
                             )
                         }
-                        items(uiState.matches, key = { "${it.leagueCode}_${it.id}" }) { match ->
+                        items(uiState.matches.distinctBy { "${it.leagueCode}_${it.id}" }, key = { "${it.leagueCode}_${it.id}" }) { match ->
                             val matchKey = FootballMatchReminderStore.stableMatchKey(match)
                             val isReminderArmed = matchKey in uiState.activeReminderMatchKeys
                             FootballMatchCard(
@@ -665,7 +665,7 @@ private fun LiveWatchChannelsSection(
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                items(visibleChannels, key = { it.id }) { channel ->
+                items(visibleChannels.distinctBy { it.id }, key = { it.id }) { channel ->
                     val isUganda = LiveMatchChannelRepository.isUgandaSportsChannel(channel)
                     Card(
                         modifier = Modifier

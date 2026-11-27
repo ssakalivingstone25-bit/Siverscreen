@@ -58,13 +58,21 @@ class NewsViewModel(
     private val _events = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val events: SharedFlow<String> = _events.asSharedFlow()
 
-    init {
-        refresh(force = false)
+    private var hasInitialized = false
+    private var broadcastObservationStarted = false
+
+    fun ensureLoaded() {
+        if (!hasInitialized) {
+            hasInitialized = true
+            refresh(force = false)
+        }
         observeLiveBroadcasts()
     }
 
     private fun observeLiveBroadcasts() {
+        if (broadcastObservationStarted) return
         val repo = broadcastRepository ?: return
+        broadcastObservationStarted = true
         viewModelScope.launch {
             repo.observeActiveBroadcasts()
                 .catch { err ->

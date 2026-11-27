@@ -66,7 +66,11 @@ class RadioViewModel(
         )
     )
 
-    init {
+    private var hasSyncedDirectory = false
+
+    fun ensureLoaded() {
+        if (hasSyncedDirectory) return
+        hasSyncedDirectory = true
         refresh(forceRefresh = false)
     }
 
@@ -79,6 +83,8 @@ class RadioViewModel(
     }
 
     fun refresh(forceRefresh: Boolean = true) {
+        if (_isRefreshing.value) return
+        hasSyncedDirectory = true
         viewModelScope.launch {
             _isRefreshing.value = true
             runCatching {

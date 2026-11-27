@@ -142,7 +142,7 @@ fun MatchChatBottomSheet(
                     .fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(messages, key = { it.id }) { msg ->
+                items(messages.distinctBy { it.id }, key = { it.id }) { msg ->
                     val timeStr = remember(msg.timestampMillis) {
                         SimpleDateFormat("HH:mm", Locale.US).format(Date(msg.timestampMillis))
                     }

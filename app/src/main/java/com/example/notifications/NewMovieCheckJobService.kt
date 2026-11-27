@@ -6,6 +6,7 @@ import android.app.job.JobScheduler
 import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
+import android.os.Build
 import android.util.Log
 import com.example.R
 import com.example.data.repository.PublishedMovieRepository
@@ -18,6 +19,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
 
 class NewMovieCheckJobService : JobService() {
 
@@ -25,29 +27,37 @@ class NewMovieCheckJobService : JobService() {
 
     override fun onStartJob(params: JobParameters?): Boolean {
         val appContext = applicationContext
+        if (!SilverScreenNotifications.hasNotificationPermission(appContext)) {
+            jobFinished(params, false)
+            return false
+        }
         serviceScope.launch {
             var needsReschedule = false
             try {
-                val dbId = appContext.getString(R.string.firestore_database_id)
-                val firestore = FirebaseFirestore.getInstance(dbId)
-                val snapshot = firestore
-                    .collection(PublishedMovieRepository.COLLECTION_PUBLISHED_MOVIES)
-                    .whereEqualTo("isPublished", true)
-                    .get()
-                    .await()
+                val liveMovies = withTimeoutOrNull(15_000L) {
+                    val dbId = appContext.getString(R.string.firestore_database_id)
+                    val firestore = FirebaseFirestore.getInstance(dbId)
+                    val snapshot = firestore
+                        .collection(PublishedMovieRepository.COLLECTION_PUBLISHED_MOVIES)
+                        .whereEqualTo("isPublished", true)
+                        .get()
+                        .await()
 
-                val liveMovies = snapshot.documents.mapNotNull { doc ->
-                    runCatching {
-                        doc.toObject(
-                            PublishedMovie::class.java,
-                            DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                        )
-                    }.getOrNull()
+                    snapshot.documents.mapNotNull { doc ->
+                        runCatching {
+                            doc.toObject(
+                                PublishedMovie::class.java,
+                                DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                            )
+                        }.getOrNull()
+                    }
                 }
 
-                val newMovies = NewMovieMonitorStore(appContext).syncAndDetectNewMovies(liveMovies)
-                newMovies.forEach { movie ->
-                    SilverScreenNotifications.showNewMoviePublishedNotification(appContext, movie)
+                if (liveMovies != null) {
+                    val newMovies = NewMovieMonitorStore(appContext).syncAndDetectNewMovies(liveMovies)
+                    newMovies.forEach { movie ->
+                        SilverScreenNotifications.showNewMoviePublishedNotification(appContext, movie)
+                    }
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "Background new movie check deferred", e)
@@ -60,7 +70,7 @@ class NewMovieCheckJobService : JobService() {
     }
 
     override fun onStopJob(params: JobParameters?): Boolean {
-        return true
+        return false
     }
 
     override fun onDestroy() {
@@ -75,23 +85,28 @@ class NewMovieCheckJobService : JobService() {
 
 object NewMovieAlertScheduler {
     private const val JOB_ID = 6102
-    private const val INTERVAL_MS = 15 * 60 * 1000L
+    private const val INTERVAL_MS = 2L * 60L * 60L * 1000L
 
     fun schedulePeriodicChecks(context: Context) {
         val appContext = context.applicationContext
         val scheduler = appContext.getSystemService(Context.JOB_SCHEDULER_SERVICE) as? JobScheduler ?: return
         val existing = scheduler.getPendingJob(JOB_ID)
-        if (existing != null) return
+        if (existing != null && existing.intervalMillis >= INTERVAL_MS) return
+        if (existing != null) {
+            runCatching { scheduler.cancel(JOB_ID) }
+        }
 
         val component = ComponentName(appContext, NewMovieCheckJobService::class.java)
-        val jobInfo = JobInfo.Builder(JOB_ID, component)
+        val builder = JobInfo.Builder(JOB_ID, component)
             .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
             .setPeriodic(INTERVAL_MS)
             .setPersisted(true)
-            .build()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            builder.setRequiresBatteryNotLow(true)
+        }
 
         runCatching {
-            scheduler.schedule(jobInfo)
+            scheduler.schedule(builder.build())
         }
     }
 }

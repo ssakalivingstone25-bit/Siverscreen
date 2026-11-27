@@ -519,8 +519,8 @@ class LiveRadioRepository(
     }
 
     companion object {
-        private const val SYNC_TTL_MS = 10 * 60_000L
-        private const val PROBE_TTL_MS = 5 * 60_000L
+        private const val SYNC_TTL_MS = 30 * 60_000L
+        private const val PROBE_TTL_MS = 15 * 60_000L
 
         private val RADIO_BROWSER_MIRRORS = listOf(
             "https://de1.api.radio-browser.info",

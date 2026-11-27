@@ -434,18 +434,6 @@ fun SilverScreenRoot(
         }
     }
 
-    LaunchedEffect(publishedMovieRepository) {
-        val monitorStore = NewMovieMonitorStore(appContext)
-        runCatching {
-            publishedMovieRepository.observeLiveMovies().collect { liveMovies ->
-                val newReleases = monitorStore.syncAndDetectNewMovies(liveMovies)
-                newReleases.forEach { movie ->
-                    SilverScreenNotifications.showNewMoviePublishedNotification(appContext, movie)
-                }
-            }
-        }
-    }
-
 
     // Poll Android DownloadManager while any movie download is active
     LaunchedEffect(downloads) {
@@ -818,18 +806,24 @@ private fun SilverScreenAppShell(
     }
 
     val discoverUiState by discoverViewModel.uiState.collectAsStateWithLifecycle()
-    val originalCinemaUiState by originalCinemaViewModel.uiState.collectAsStateWithLifecycle()
     val originalBookmarks by originalBookmarksStore.bookmarks.collectAsStateWithLifecycle()
     val continueWatching by watchProgressStore.entries.collectAsStateWithLifecycle()
-    val footballUiState by footballViewModel.uiState.collectAsStateWithLifecycle()
-    val newsUiState by newsViewModel.uiState.collectAsStateWithLifecycle()
-    val radioUiState by radioViewModel.uiState.collectAsStateWithLifecycle()
     val radioPlaybackState by RadioAudioManager.state.collectAsStateWithLifecycle()
-    val allRawLiveMovies by remember(publishedMovieRepository) {
-        publishedMovieRepository.observeLiveMovies()
-    }.collectAsStateWithLifecycle(initialValue = emptyList())
     val discoverSuccess = (discoverUiState as? UiState.Success)?.data
+    val allRawLiveMovies = discoverSuccess?.allLiveMovies.orEmpty()
     val isCuratorAdmin = discoverSuccess?.isCuratorAdmin ?: false
+
+    LaunchedEffect(allRawLiveMovies) {
+        if (allRawLiveMovies.isNotEmpty()) {
+            val monitorStore = NewMovieMonitorStore(appContext)
+            runCatching {
+                val newReleases = monitorStore.syncAndDetectNewMovies(allRawLiveMovies)
+                newReleases.forEach { movie ->
+                    SilverScreenNotifications.showNewMoviePublishedNotification(appContext, movie)
+                }
+            }
+        }
+    }
 
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
@@ -929,35 +923,53 @@ private fun SilverScreenAppShell(
 
     val handleWatchMovie: (PublishedMovie) -> Unit = { movie ->
         val savedStartPos = watchProgressStore.getSavedPositionMs(movie.id, movie.streamUrl)
+        val navigateAction = {
+            runCatching {
+                navController.navigate(DetailRoutes.moviePlayer(movie, startPositionMs = savedStartPos)) {
+                    launchSingleTop = true
+                }
+            }
+            Unit
+        }
         val activity = context as? Activity
         if (activity != null) {
-            AdMobInterstitialManager.showAd(activity) {
-                navController.navigate(DetailRoutes.moviePlayer(movie, startPositionMs = savedStartPos))
-            }
+            AdMobInterstitialManager.showAd(activity, navigateAction)
         } else {
-            navController.navigate(DetailRoutes.moviePlayer(movie, startPositionMs = savedStartPos))
+            navigateAction()
         }
     }
 
     val handleWatchLiveChannel: (LiveMatchChannel) -> Unit = { channel ->
+        val navigateAction = {
+            runCatching {
+                navController.navigate(DetailRoutes.liveFootballPlayer(channel)) {
+                    launchSingleTop = true
+                }
+            }
+            Unit
+        }
         val activity = context as? Activity
         if (activity != null) {
-            AdMobInterstitialManager.showAd(activity) {
-                navController.navigate(DetailRoutes.liveFootballPlayer(channel))
-            }
+            AdMobInterstitialManager.showAd(activity, navigateAction)
         } else {
-            navController.navigate(DetailRoutes.liveFootballPlayer(channel))
+            navigateAction()
         }
     }
 
     val handleWatchLiveBroadcast: (LiveNewsBroadcast) -> Unit = { broadcast ->
+        val navigateAction = {
+            runCatching {
+                navController.navigate(DetailRoutes.liveNewsPlayer(broadcast)) {
+                    launchSingleTop = true
+                }
+            }
+            Unit
+        }
         val activity = context as? Activity
         if (activity != null) {
-            AdMobInterstitialManager.showAd(activity) {
-                navController.navigate(DetailRoutes.liveNewsPlayer(broadcast))
-            }
+            AdMobInterstitialManager.showAd(activity, navigateAction)
         } else {
-            navController.navigate(DetailRoutes.liveNewsPlayer(broadcast))
+            navigateAction()
         }
     }
 
@@ -1056,6 +1068,12 @@ private fun SilverScreenAppShell(
                             }
                     ) {
                         composable(TopDestination.DISCOVER.route) {
+                            val originalCinemaUiState by originalCinemaViewModel.uiState.collectAsStateWithLifecycle()
+                            LaunchedEffect(discoverCatalogMode) {
+                                if (discoverCatalogMode == DiscoverCatalogMode.ORIGINAL_CINEMA) {
+                                    originalCinemaViewModel.ensureLoaded()
+                                }
+                            }
                             DiscoverScreen(
                                 catalogMode = discoverCatalogMode,
                                 onSelectCatalogMode = { discoverCatalogMode = it },
@@ -1073,7 +1091,9 @@ private fun SilverScreenAppShell(
                                             movie = resolvedMovie,
                                             startPositionMs = entry.positionMs
                                         )
-                                    )
+                                    ) {
+                                        launchSingleTop = true
+                                    }
                                 },
                                 onRemoveContinueWatching = { entry ->
                                     watchProgressStore.removeProgress(entry.key)
@@ -1098,7 +1118,9 @@ private fun SilverScreenAppShell(
                                     }
                                 },
                                 onOpenMovieDetail = { movie ->
-                                    navController.navigate(DetailRoutes.movieDetail(movie))
+                                    navController.navigate(DetailRoutes.movieDetail(movie)) {
+                                        launchSingleTop = true
+                                    }
                                 },
                                 onWatchMovie = handleWatchMovie,
                                 onDownloadMovie = promptDownloadSignIn,
@@ -1108,7 +1130,9 @@ private fun SilverScreenAppShell(
                                             download = dl,
                                             startPositionMs = watchProgressStore.getSavedPositionMs(dl.movieId, dl.localUri.orEmpty())
                                         )
-                                    )
+                                    ) {
+                                        launchSingleTop = true
+                                    }
                                 },
                                 onToggleFavorite = { movie, isCurrentlyFav ->
                                     promptFavoriteSignIn(movie, isCurrentlyFav) {
@@ -1117,7 +1141,9 @@ private fun SilverScreenAppShell(
                                 },
                                 onOpenCuratorStudio = {
                                     if (isSignedIn) {
-                                        navController.navigate(DetailRoutes.CURATOR_STUDIO)
+                                        navController.navigate(DetailRoutes.CURATOR_STUDIO) {
+                                            launchSingleTop = true
+                                        }
                                     } else {
                                         promptAccountSignIn()
                                     }
@@ -1143,7 +1169,7 @@ private fun SilverScreenAppShell(
                                 onOriginalSearchQueryChange = originalCinemaViewModel::onSearchQueryChange,
                                 onRefreshOriginalCinema = originalCinemaViewModel::refresh,
                                 onToggleOriginalBookmark = originalCinemaViewModel::toggleBookmark,
-                                onRetry = {}
+                                onRetry = discoverViewModel::retry
                             )
                         }
 
@@ -1158,18 +1184,32 @@ private fun SilverScreenAppShell(
                                 onApplyFilters = searchViewModel::applyFilters,
                                 onClearFilters = searchViewModel::clearFilters,
                                 onMovieClick = { movie ->
-                                    navController.navigate(DetailRoutes.movieDetail(movie))
+                                    navController.navigate(DetailRoutes.movieDetail(movie)) {
+                                        launchSingleTop = true
+                                    }
                                 },
                                 onToggleFavorite = { movie, isCurrentlyFav ->
                                     promptFavoriteSignIn(movie, isCurrentlyFav) {
                                         searchViewModel.toggleFavorite(movie, isCurrentlyFav)
                                     }
                                 },
-                                onRetry = {}
+                                onRetry = searchViewModel::retry
                             )
                         }
 
                         composable(TopDestination.NEWS.route) {
+                            val newsUiState by newsViewModel.uiState.collectAsStateWithLifecycle()
+                            val footballUiState by footballViewModel.uiState.collectAsStateWithLifecycle()
+                            val radioUiState by radioViewModel.uiState.collectAsStateWithLifecycle()
+
+                            LaunchedEffect(pulseHubTab) {
+                                when (pulseHubTab) {
+                                    PulseHubTab.HEADLINES -> newsViewModel.ensureLoaded()
+                                    PulseHubTab.FOOTBALL -> footballViewModel.ensureLoaded()
+                                    PulseHubTab.RADIO -> radioViewModel.ensureLoaded()
+                                }
+                            }
+
                             PulseHubScreen(
                                 selectedTab = pulseHubTab,
                                 onSelectTab = { pulseHubTab = it },
@@ -1196,7 +1236,9 @@ private fun SilverScreenAppShell(
                                 },
                                 onOpenManageChannels = {
                                     if (isSignedIn) {
-                                        navController.navigate(DetailRoutes.CURATOR_STUDIO)
+                                        navController.navigate(DetailRoutes.CURATOR_STUDIO) {
+                                            launchSingleTop = true
+                                        }
                                     } else {
                                         promptAccountSignIn()
                                     }
@@ -1218,19 +1260,23 @@ private fun SilverScreenAppShell(
                                 downloads = downloads,
                                 onSelectVj = vjHubViewModel::selectVj,
                                 onOpenMovieDetail = { movie ->
-                                    navController.navigate(DetailRoutes.movieDetail(movie))
+                                    navController.navigate(DetailRoutes.movieDetail(movie)) {
+                                        launchSingleTop = true
+                                    }
                                 },
                                 onWatchMovie = handleWatchMovie,
                                 onDownloadMovie = promptDownloadSignIn,
                                 onPlayDownloadedMovie = { dl ->
-                                    navController.navigate(DetailRoutes.offlineMoviePlayer(dl))
+                                    navController.navigate(DetailRoutes.offlineMoviePlayer(dl)) {
+                                        launchSingleTop = true
+                                    }
                                 },
                                 onToggleFavorite = { movie, isCurrentlyFav ->
                                     promptFavoriteSignIn(movie, isCurrentlyFav) {
                                         vjHubViewModel.toggleFavorite(movie, isCurrentlyFav)
                                     }
                                 },
-                                onRetry = {}
+                                onRetry = vjHubViewModel::retry
                             )
                         }
 
@@ -1469,6 +1515,13 @@ private fun SilverScreenAppShell(
                                 }
                             }
 
+                            val footballUiState by footballViewModel.uiState.collectAsStateWithLifecycle()
+                            val newsUiState by newsViewModel.uiState.collectAsStateWithLifecycle()
+                            LaunchedEffect(mode) {
+                                if (mode == PlayerMode.LIVE_FOOTBALL) footballViewModel.ensureLoaded()
+                                if (mode == PlayerMode.LIVE_NEWS) newsViewModel.ensureLoaded()
+                            }
+
                             MoviePlayerScreen(
                                 mode = mode,
                                 title = title,
@@ -1526,6 +1579,10 @@ private fun SilverScreenAppShell(
                                 }
                             )
                         ) { entry ->
+                            val footballUiState by footballViewModel.uiState.collectAsStateWithLifecycle()
+                            LaunchedEffect(Unit) {
+                                footballViewModel.ensureHighlightsLoaded()
+                            }
                             val highlightId = Uri.decode(entry.arguments?.getString("highlightId").orEmpty())
                             val targetHighlight = remember(highlightId, footballUiState.highlights) {
                                 footballUiState.highlights.firstOrNull { it.id == highlightId }

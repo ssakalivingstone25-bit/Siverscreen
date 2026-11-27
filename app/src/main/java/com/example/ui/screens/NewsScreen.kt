@@ -297,7 +297,7 @@ fun NewsScreen(
                             )
                         }
 
-                        items(remainingArticles, key = { it.id }) { article ->
+                        items(remainingArticles.distinctBy { it.id }, key = { it.id }) { article ->
                             val isExpanded = article.id in uiState.expandedArticleIds
                             val isLoadingFull = article.id in uiState.loadingFullArticleIds
                             val resolvedFullText = uiState.fullTextByArticleId[article.id]
@@ -986,7 +986,7 @@ private fun LiveNewsBroadcastsSection(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            items(visibleBroadcasts, key = { it.id }) { broadcast ->
+            items(visibleBroadcasts.distinctBy { it.id }, key = { it.id }) { broadcast ->
                 val isUgandaStation = LiveNewsBroadcastRepository.isUgandaBroadcast(broadcast)
                 Card(
                     modifier = Modifier

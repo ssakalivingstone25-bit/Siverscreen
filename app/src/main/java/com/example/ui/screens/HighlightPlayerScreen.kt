@@ -385,7 +385,7 @@ fun HighlightPlayerScreen(
                         )
                     }
 
-                    items(upNextList, key = { it.id }) { item ->
+                    items(upNextList.distinctBy { it.id }, key = { it.id }) { item ->
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()

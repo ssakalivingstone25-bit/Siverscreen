@@ -17,6 +17,7 @@ import com.example.model.SortOption
 import com.example.model.UiState
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -26,6 +27,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -37,6 +39,7 @@ data class SearchUiModel(
     val seriesSummariesByMovieId: Map<String, SeriesSummary> = emptyMap()
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class SearchFilterViewModel(
     private val publishedMovieRepository: PublishedMovieRepository,
     private val movieRatingsRepository: MovieRatingsRepository,
@@ -47,10 +50,11 @@ class SearchFilterViewModel(
     private val _filterState = MutableStateFlow(SearchFilterState())
     val filterState: StateFlow<SearchFilterState> = _filterState.asStateFlow()
 
+    private val retryTick = MutableStateFlow(0)
     private val _events = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val events: SharedFlow<String> = _events.asSharedFlow()
 
-    private val publishedMoviesFlow = publishedMovieRepository.observeLiveMovies()
+    private fun safePublishedMoviesFlow() = publishedMovieRepository.observeLiveMovies()
         .catch { error ->
             val firestoreError = generateSequence(error) { it.cause }
                 .filterIsInstance<FirebaseFirestoreException>()
@@ -60,7 +64,7 @@ class SearchFilterViewModel(
             emit(emptyList())
         }
 
-    private val ratingsFlow = movieRatingsRepository.observeAllRatings()
+    private fun safeRatingsFlow() = movieRatingsRepository.observeAllRatings()
         .catch { error ->
             val firestoreError = generateSequence(error) { it.cause }
                 .filterIsInstance<FirebaseFirestoreException>()
@@ -69,7 +73,7 @@ class SearchFilterViewModel(
             emit(emptyList())
         }
 
-    private val favoritesFlow = favoritesRepository.observeFavorites(currentUserId)
+    private fun safeFavoritesFlow() = favoritesRepository.observeFavorites(currentUserId)
         .catch { error ->
             val firestoreError = generateSequence(error) { it.cause }
                 .filterIsInstance<FirebaseFirestoreException>()
@@ -78,64 +82,70 @@ class SearchFilterViewModel(
             emit(emptyList())
         }
 
-    val uiState: StateFlow<UiState<SearchUiModel>> = combine(
-        publishedMoviesFlow,
-        ratingsFlow,
-        favoritesFlow,
-        _filterState
-    ) { liveMovies, rawRatings, favorites, filter ->
-        val ratingStats = MovieRatingsRepository.aggregateRatings(rawRatings, currentUserId)
-        val favIds = favorites.map { it.movieId.ifBlank { it.id } }.toSet()
-        val grouped = SeriesGrouping.collapseForCatalog(liveMovies)
-        val catalogItems = grouped.catalogItems
-        val activeGenreIds = catalogItems.flatMap { it.genreIds }.map { it.toInt() }.toSet()
-        val availableGenres = GenreCatalog.allGenres.filter { it.id in activeGenreIds }
+    val uiState: StateFlow<UiState<SearchUiModel>> = retryTick.flatMapLatest {
+        combine(
+            safePublishedMoviesFlow(),
+            safeRatingsFlow(),
+            safeFavoritesFlow(),
+            _filterState
+        ) { liveMovies, rawRatings, favorites, filter ->
+            val ratingStats = MovieRatingsRepository.aggregateRatings(rawRatings, currentUserId)
+            val favIds = favorites.map { it.movieId.ifBlank { it.id } }.toSet()
+            val grouped = SeriesGrouping.collapseForCatalog(liveMovies)
+            val catalogItems = grouped.catalogItems
+            val activeGenreIds = catalogItems.flatMap { it.genreIds }.map { it.toInt() }.toSet()
+            val availableGenres = GenreCatalog.allGenres.filter { it.id in activeGenreIds }
 
-        val queryLower = filter.query.trim().lowercase()
-        val filtered = catalogItems.filter { movie ->
-            val queryOk = queryLower.isBlank() ||
-                movie.title.lowercase().contains(queryLower) ||
-                movie.overview.lowercase().contains(queryLower) ||
-                movie.vjName.lowercase().contains(queryLower)
+            val queryLower = filter.query.trim().lowercase()
+            val filtered = catalogItems.filter { movie ->
+                val queryOk = queryLower.isBlank() ||
+                    movie.title.lowercase().contains(queryLower) ||
+                    movie.overview.lowercase().contains(queryLower) ||
+                    movie.vjName.lowercase().contains(queryLower)
 
-            val genreOk = filter.selectedGenreIds.isEmpty() ||
-                filter.selectedGenreIds.any { it.toLong() in movie.genreIds }
+                val genreOk = filter.selectedGenreIds.isEmpty() ||
+                    filter.selectedGenreIds.any { it.toLong() in movie.genreIds }
 
-            val avgRating = ratingStats[movie.id]?.averageRating ?: 0.0
-            val ratingOk = filter.minRating <= 0f || avgRating >= filter.minRating
+                val avgRating = ratingStats[movie.id]?.averageRating ?: 0.0
+                val ratingOk = filter.minRating <= 0f || avgRating >= filter.minRating
 
-            val yearInt = movie.releaseYear.take(4).toIntOrNull()
-            val yearOk = yearInt == null || (yearInt in filter.minYear..filter.maxYear)
+                val yearInt = movie.releaseYear.take(4).toIntOrNull()
+                val yearOk = yearInt == null || (yearInt in filter.minYear..filter.maxYear)
 
-            val vjOk = !filter.onlyVjPicks || movie.vjName.isNotBlank()
+                val vjOk = !filter.onlyVjPicks || movie.vjName.isNotBlank()
 
-            queryOk && genreOk && ratingOk && yearOk && vjOk
-        }
+                queryOk && genreOk && ratingOk && yearOk && vjOk
+            }
 
-        val sorted = when (filter.sortOption) {
-            SortOption.POPULARITY -> filtered.sortedByDescending { it.updatedAt?.seconds ?: 0L }
-            SortOption.TOP_RATED -> filtered.sortedWith(
-                compareByDescending<PublishedMovie> { ratingStats[it.id]?.averageRating ?: 0.0 }
-                    .thenByDescending { ratingStats[it.id]?.ratingCount ?: 0 }
+            val sorted = when (filter.sortOption) {
+                SortOption.POPULARITY -> filtered.sortedByDescending { it.updatedAt?.seconds ?: 0L }
+                SortOption.TOP_RATED -> filtered.sortedWith(
+                    compareByDescending<PublishedMovie> { ratingStats[it.id]?.averageRating ?: 0.0 }
+                        .thenByDescending { ratingStats[it.id]?.ratingCount ?: 0 }
+                )
+                SortOption.NEWEST -> filtered.sortedByDescending { it.releaseYear }
+                SortOption.TITLE_AZ -> filtered.sortedBy { it.title.lowercase() }
+            }
+
+            UiState.Success(
+                SearchUiModel(
+                    results = sorted,
+                    genres = availableGenres,
+                    ratingStatsByMovieId = ratingStats,
+                    favoriteMovieIds = favIds,
+                    seriesSummariesByMovieId = grouped.seriesSummariesByMovieId
+                )
             )
-            SortOption.NEWEST -> filtered.sortedByDescending { it.releaseYear }
-            SortOption.TITLE_AZ -> filtered.sortedBy { it.title.lowercase() }
         }
-
-        UiState.Success(
-            SearchUiModel(
-                results = sorted,
-                genres = availableGenres,
-                ratingStatsByMovieId = ratingStats,
-                favoriteMovieIds = favIds,
-                seriesSummariesByMovieId = grouped.seriesSummariesByMovieId
-            )
-        )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000L),
         initialValue = UiState.Loading
     )
+
+    fun retry() {
+        retryTick.value += 1
+    }
 
     fun onQueryChange(newQuery: String) {
         _filterState.value = _filterState.value.copy(query = newQuery)

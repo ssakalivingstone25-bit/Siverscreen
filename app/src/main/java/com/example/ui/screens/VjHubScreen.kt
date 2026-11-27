@@ -183,7 +183,7 @@ fun VjHubScreen(
                             contentPadding = PaddingValues(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            items(data.groups, key = { it.vjName }) { group ->
+                            items(data.groups.distinctBy { it.vjName }, key = { it.vjName }) { group ->
                                 val active = group.vjName.equals(selectedGroup.vjName, ignoreCase = true)
                                 VjChipCard(
                                     vjName = group.vjName,
@@ -196,7 +196,7 @@ fun VjHubScreen(
                     }
                 }
 
-                items(selectedGroup.movies, key = { "${selectedGroup.vjName}_${it.id}" }) { movie ->
+                items(selectedGroup.movies.distinctBy { it.id }, key = { "${selectedGroup.vjName}_${it.id}" }) { movie ->
                     val isFav = movie.id in data.favoriteMovieIds
                     val dlState = downloads[movie.id]
                     val ratingStats = data.ratingStatsByMovieId[movie.id]

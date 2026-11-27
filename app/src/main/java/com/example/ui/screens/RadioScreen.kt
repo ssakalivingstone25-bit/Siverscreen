@@ -215,7 +215,7 @@ fun RadioScreen(
                     }
                 }
             } else {
-                items(uiState.stations, key = { it.id }) { station ->
+                items(uiState.stations.distinctBy { it.id }, key = { it.id }) { station ->
                     val isActive = playbackState.activeStation?.id == station.id
                     RadioStationCard(
                         station = station,

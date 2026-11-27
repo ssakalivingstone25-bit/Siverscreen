@@ -51,8 +51,20 @@ object RadioAudioManager {
             return
         }
 
+        val cleanUrl = station.streamUrl.trim()
+        if (cleanUrl.isBlank()) {
+            _state.value = RadioPlaybackState(
+                activeStation = station,
+                isPlaying = false,
+                isBuffering = false,
+                isMuted = current.isMuted,
+                errorMessage = "Station stream URL is unavailable."
+            )
+            return
+        }
+
         failedUrlsForActiveStation.clear()
-        val player = ensurePlayer(ctx)
+        val player = runCatching { ensurePlayer(ctx) }.getOrNull() ?: return
         _state.value = RadioPlaybackState(
             activeStation = station,
             isPlaying = false,
@@ -63,44 +75,56 @@ object RadioAudioManager {
 
         registerRadioBridge(station, isPlayingNow = false)
 
-        player.setMediaItem(MediaItem.fromUri(station.streamUrl))
-        player.prepare()
-        player.playWhenReady = true
+        runCatching {
+            player.setMediaItem(MediaItem.fromUri(cleanUrl))
+            player.prepare()
+            player.playWhenReady = true
+        }.onFailure {
+            _state.value = _state.value.copy(
+                isPlaying = false,
+                isBuffering = false,
+                errorMessage = "Unable to start radio playback right now."
+            )
+        }
     }
 
     fun togglePlayPause() {
         val player = exoPlayer ?: return
         val station = _state.value.activeStation ?: return
-        if (player.isPlaying) {
-            player.pause()
-            appContext?.let { PlaybackBackgroundService.stop(it) }
-        } else {
-            if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) {
-                player.setMediaItem(MediaItem.fromUri(station.streamUrl))
-                player.prepare()
+        runCatching {
+            if (player.isPlaying) {
+                player.pause()
+                appContext?.let { PlaybackBackgroundService.stop(it) }
+            } else {
+                if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) {
+                    player.setMediaItem(MediaItem.fromUri(station.streamUrl))
+                    player.prepare()
+                }
+                player.play()
             }
-            player.play()
         }
     }
 
     fun toggleMute() {
         val nextMuted = !_state.value.isMuted
-        exoPlayer?.volume = if (nextMuted) 0f else 1f
+        runCatching { exoPlayer?.volume = if (nextMuted) 0f else 1f }
         _state.value = _state.value.copy(isMuted = nextMuted)
     }
 
     fun stop() {
         val ctx = appContext
-        exoPlayer?.runCatching {
+        val currentPlayer = exoPlayer
+        exoPlayer = null
+        currentPlayer?.runCatching {
+            removeListener(playerListener)
             stop()
             clearMediaItems()
             release()
         }
-        exoPlayer = null
         if (_state.value.activeStation != null) {
             ActivePlaybackBridge.unregisterPlayer()
-            ctx?.let { PlaybackBackgroundService.stop(it) }
         }
+        ctx?.let { PlaybackBackgroundService.stop(it) }
         _state.value = RadioPlaybackState()
     }
 
@@ -164,6 +188,7 @@ object RadioAudioManager {
 
     private val playerListener = object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
+            if (exoPlayer == null) return
             val buffering = playbackState == Player.STATE_BUFFERING
             _state.value = _state.value.copy(
                 isBuffering = buffering,
@@ -172,6 +197,7 @@ object RadioAudioManager {
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (exoPlayer == null) return
             val station = _state.value.activeStation ?: return
             _state.value = _state.value.copy(
                 isPlaying = isPlaying,
@@ -218,9 +244,11 @@ object RadioAudioManager {
                         isBuffering = true,
                         errorMessage = null
                     )
-                    player.setMediaItem(MediaItem.fromUri(backupUrl))
-                    player.prepare()
-                    player.playWhenReady = true
+                    runCatching {
+                        player.setMediaItem(MediaItem.fromUri(backupUrl))
+                        player.prepare()
+                        player.playWhenReady = true
+                    }
                     return
                 }
             }
@@ -242,7 +270,7 @@ object RadioAudioManager {
             isLive = true,
             backgroundPlayEnabled = true,
             positionProvider = { 0L },
-            onPauseLocal = { exoPlayer?.pause() },
+            onPauseLocal = { runCatching { exoPlayer?.pause() } },
             onTogglePlayPause = { togglePlayPause() },
             onSecondaryAction = { toggleMute() },
             onStopPlayback = { stop() }

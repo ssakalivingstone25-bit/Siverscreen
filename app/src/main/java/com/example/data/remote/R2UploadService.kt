@@ -50,20 +50,21 @@ class R2UploadService : Service() {
                 val uri = runCatching { Uri.parse(uriString) }.getOrNull()
                 val target = R2UploadTarget.entries.firstOrNull { it.name == targetName }
 
-                if (uri == null || target == null) {
-                    stopSelf()
-                    return START_NOT_STICKY
-                }
-
                 startForegroundUploadNotification(
                     fileName = "Preparing file…",
-                    target = target,
+                    target = target ?: R2UploadTarget.VIDEO,
                     uploadedBytes = 0L,
                     totalBytes = 0L,
                     partNumber = 0,
                     totalParts = 0,
                     isPreparing = true
                 )
+
+                if (uri == null || target == null) {
+                    stopForegroundCompat()
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
 
                 uploadJob?.cancel()
                 uploadJob = serviceScope.launch {
@@ -73,6 +74,7 @@ class R2UploadService : Service() {
             }
 
             else -> {
+                stopForegroundCompat()
                 stopSelf()
                 return START_NOT_STICKY
             }

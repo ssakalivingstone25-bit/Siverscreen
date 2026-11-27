@@ -215,6 +215,7 @@ fun HighlightWebViewViewport(
                     RadioAudioManager.stop()
                     onDispose {
                         isViewportDisposed = true
+                        mainHandler.removeCallbacksAndMessages(null)
                         runCatching { customViewCallback?.onCustomViewHidden() }
                         customFullscreenView = null
                         customViewCallback = null
@@ -223,177 +224,193 @@ fun HighlightWebViewViewport(
 
                 AndroidView(
                     factory = { ctx ->
-                        WebView(ctx).apply {
-                            layoutParams = ViewGroup.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                                ViewGroup.LayoutParams.MATCH_PARENT
-                            )
-                            // CRITICAL: Keep default LAYER_TYPE_NONE so Chromium video hole-punching
-                            // composites hardware video frames instead of painting black over audio.
-                            setLayerType(View.LAYER_TYPE_NONE, null)
-                            setBackgroundColor(AndroidColor.TRANSPARENT)
+                        runCatching {
+                            WebView(ctx).apply {
+                                layoutParams = ViewGroup.LayoutParams(
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                    ViewGroup.LayoutParams.MATCH_PARENT
+                                )
+                                // CRITICAL: Keep default LAYER_TYPE_NONE so Chromium video hole-punching
+                                // composites hardware video frames instead of painting black over audio.
+                                setLayerType(View.LAYER_TYPE_NONE, null)
+                                setBackgroundColor(AndroidColor.TRANSPARENT)
 
-                            runCatching {
-                                val cookieManager = CookieManager.getInstance()
-                                cookieManager.setAcceptCookie(true)
-                                cookieManager.setAcceptThirdPartyCookies(this, true)
-                            }
+                                runCatching {
+                                    val cookieManager = CookieManager.getInstance()
+                                    cookieManager.setAcceptCookie(true)
+                                    cookieManager.setAcceptThirdPartyCookies(this, true)
+                                }
 
-                            settings.apply {
-                                javaScriptEnabled = true
-                                domStorageEnabled = true
-                                databaseEnabled = true
-                                mediaPlaybackRequiresUserGesture = false
-                                mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-                                loadsImagesAutomatically = true
-                                useWideViewPort = true
-                                loadWithOverviewMode = true
-                                javaScriptCanOpenWindowsAutomatically = false
-                                builtInZoomControls = false
-                                displayZoomControls = false
-                                userAgentString =
-                                    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
-                            }
+                                settings.apply {
+                                    javaScriptEnabled = true
+                                    domStorageEnabled = true
+                                    databaseEnabled = true
+                                    mediaPlaybackRequiresUserGesture = false
+                                    mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                                    loadsImagesAutomatically = true
+                                    useWideViewPort = true
+                                    loadWithOverviewMode = true
+                                    javaScriptCanOpenWindowsAutomatically = false
+                                    builtInZoomControls = false
+                                    displayZoomControls = false
+                                    userAgentString =
+                                        "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+                                }
 
-                            val bridge = HighlightPlayerJsBridge(
-                                mainHandler = mainHandler,
-                                onReady = {
-                                    if (isViewportDisposed) return@HighlightPlayerJsBridge
-                                    isPlayerReady = true
-                                    isLoadingVideo = false
-                                },
-                                onIframeLoad = {
-                                    if (isViewportDisposed) return@HighlightPlayerJsBridge
-                                    isPageFinished = true
-                                    loadingStatusText = "Starting video..."
-                                },
-                                onStateChange = { ytState ->
-                                    if (isViewportDisposed) return@HighlightPlayerJsBridge
-                                    when (ytState) {
-                                        1, 2, 0, 5 -> {
-                                            // PLAYING (1), PAUSED (2), ENDED (0), CUED (5)
-                                            isLoadingVideo = false
-                                            hasLoadError = false
+                                val bridge = HighlightPlayerJsBridge(
+                                    mainHandler = mainHandler,
+                                    onReady = {
+                                        if (isViewportDisposed) return@HighlightPlayerJsBridge
+                                        isPlayerReady = true
+                                        isLoadingVideo = false
+                                    },
+                                    onIframeLoad = {
+                                        if (isViewportDisposed) return@HighlightPlayerJsBridge
+                                        isPageFinished = true
+                                        loadingStatusText = "Starting video..."
+                                    },
+                                    onStateChange = { ytState ->
+                                        if (isViewportDisposed) return@HighlightPlayerJsBridge
+                                        when (ytState) {
+                                            1, 2, 0, 5 -> {
+                                                // PLAYING (1), PAUSED (2), ENDED (0), CUED (5)
+                                                isLoadingVideo = false
+                                                hasLoadError = false
+                                            }
+                                            3 -> {
+                                                // BUFFERING (3)
+                                                isLoadingVideo = true
+                                                loadingStatusText = "Buffering highlight..."
+                                            }
+                                            -1 -> {
+                                                // UNSTARTED
+                                                loadingStatusText = "Loading stream..."
+                                            }
                                         }
-                                        3 -> {
-                                            // BUFFERING (3)
-                                            isLoadingVideo = true
-                                            loadingStatusText = "Buffering highlight..."
-                                        }
-                                        -1 -> {
-                                            // UNSTARTED
-                                            loadingStatusText = "Loading stream..."
-                                        }
-                                    }
-                                },
-                                onError = { code ->
-                                    if (isViewportDisposed) return@HighlightPlayerJsBridge
-                                    isLoadingVideo = false
-                                    hasLoadError = true
-                                    errorMessage = when (code) {
-                                        2, 5 -> "Video stream format could not initialize."
-                                        100 -> "This match clip is no longer available."
-                                        101, 150 -> "Clip playback restricted by broadcaster."
-                                        else -> "Unable to load match highlight (error $code)."
-                                    }
-                                }
-                            )
-                            addJavascriptInterface(bridge, "SilverScreenBridge")
-
-                            val transparentPoster = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
-                            webChromeClient = object : WebChromeClient() {
-                                override fun getDefaultVideoPoster(): Bitmap = transparentPoster
-
-                                override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                                    loadingProgress = newProgress
-                                    if (newProgress < 100 && !isPlayerReady) {
-                                        loadingStatusText = "Loading video ($newProgress%)..."
-                                    }
-                                }
-
-                                override fun onShowCustomView(
-                                    view: View?,
-                                    callback: CustomViewCallback?
-                                ) {
-                                    if (view == null) {
-                                        callback?.onCustomViewHidden()
-                                        return
-                                    }
-                                    customViewCallback?.onCustomViewHidden()
-                                    customFullscreenView = view
-                                    customViewCallback = callback
-                                }
-
-                                override fun onHideCustomView() {
-                                    customFullscreenView = null
-                                    customViewCallback = null
-                                }
-                            }
-
-                            webViewClient = object : WebViewClient() {
-                                override fun onPageStarted(
-                                    view: WebView?,
-                                    url: String?,
-                                    favicon: Bitmap?
-                                ) {
-                                    isLoadingVideo = true
-                                    hasLoadError = false
-                                    loadingStatusText = "Connecting stream..."
-                                }
-
-                                override fun onPageFinished(view: WebView?, url: String?) {
-                                    isPageFinished = true
-                                }
-
-                                override fun onReceivedError(
-                                    view: WebView?,
-                                    request: WebResourceRequest?,
-                                    error: WebResourceError?
-                                ) {
-                                    if (request?.isForMainFrame == true) {
+                                    },
+                                    onError = { code ->
+                                        if (isViewportDisposed) return@HighlightPlayerJsBridge
                                         isLoadingVideo = false
                                         hasLoadError = true
-                                        errorMessage = error?.description?.toString()
-                                            ?.ifBlank { "Network error loading highlight." }
-                                            ?: "Network error loading highlight."
+                                        errorMessage = when (code) {
+                                            2, 5 -> "Video stream format could not initialize."
+                                            100 -> "This match clip is no longer available."
+                                            101, 150 -> "Clip playback restricted by broadcaster."
+                                            else -> "Unable to load match highlight (error $code)."
+                                        }
                                     }
-                                }
+                                )
+                                addJavascriptInterface(bridge, "SilverScreenBridge")
 
-                                override fun shouldOverrideUrlLoading(
-                                    view: WebView?,
-                                    request: WebResourceRequest?
-                                ): Boolean {
-                                    val targetUrl = request?.url?.toString().orEmpty()
-                                    if (targetUrl.startsWith("https://www.youtube-nocookie.com") ||
-                                        targetUrl.startsWith("https://www.youtube.com/embed") ||
-                                        targetUrl.contains("googlevideo.com")
+                                val transparentPoster = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+                                webChromeClient = object : WebChromeClient() {
+                                    override fun getDefaultVideoPoster(): Bitmap = transparentPoster
+
+                                    override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                                        if (isViewportDisposed) return
+                                        loadingProgress = newProgress
+                                        if (newProgress < 100 && !isPlayerReady) {
+                                            loadingStatusText = "Loading video ($newProgress%)..."
+                                        }
+                                    }
+
+                                    override fun onShowCustomView(
+                                        view: View?,
+                                        callback: CustomViewCallback?
                                     ) {
-                                        return false
+                                        if (isViewportDisposed || view == null) {
+                                            callback?.onCustomViewHidden()
+                                            return
+                                        }
+                                        customViewCallback?.onCustomViewHidden()
+                                        customFullscreenView = view
+                                        customViewCallback = callback
                                     }
-                                    // Keep all playback strictly inside the app
-                                    return true
-                                }
-                            }
 
-                            loadDataWithBaseURL(
-                                "https://localhost",
-                                embedHtml,
-                                "text/html",
-                                "UTF-8",
-                                null
-                            )
-                            onResume()
+                                    override fun onHideCustomView() {
+                                        customFullscreenView = null
+                                        customViewCallback = null
+                                    }
+                                }
+
+                                webViewClient = object : WebViewClient() {
+                                    override fun onPageStarted(
+                                        view: WebView?,
+                                        url: String?,
+                                        favicon: Bitmap?
+                                    ) {
+                                        if (isViewportDisposed) return
+                                        isLoadingVideo = true
+                                        hasLoadError = false
+                                        loadingStatusText = "Connecting stream..."
+                                    }
+
+                                    override fun onPageFinished(view: WebView?, url: String?) {
+                                        if (!isViewportDisposed) {
+                                            isPageFinished = true
+                                        }
+                                    }
+
+                                    override fun onReceivedError(
+                                        view: WebView?,
+                                        request: WebResourceRequest?,
+                                        error: WebResourceError?
+                                    ) {
+                                        if (!isViewportDisposed && request?.isForMainFrame == true) {
+                                            isLoadingVideo = false
+                                            hasLoadError = true
+                                            errorMessage = error?.description?.toString()
+                                                ?.ifBlank { "Network error loading highlight." }
+                                                ?: "Network error loading highlight."
+                                        }
+                                    }
+
+                                    override fun shouldOverrideUrlLoading(
+                                        view: WebView?,
+                                        request: WebResourceRequest?
+                                    ): Boolean {
+                                        val targetUrl = request?.url?.toString().orEmpty()
+                                        if (targetUrl.startsWith("https://www.youtube-nocookie.com") ||
+                                            targetUrl.startsWith("https://www.youtube.com/embed") ||
+                                            targetUrl.contains("googlevideo.com")
+                                        ) {
+                                            return false
+                                        }
+                                        // Keep all playback strictly inside the app
+                                        return true
+                                    }
+                                }
+
+                                loadDataWithBaseURL(
+                                    "https://localhost",
+                                    embedHtml,
+                                    "text/html",
+                                    "UTF-8",
+                                    null
+                                )
+                                onResume()
+                            }
+                        }.getOrElse {
+                            isLoadingVideo = false
+                            hasLoadError = true
+                            errorMessage = "Video web player is temporarily unavailable on this device. Tap Retry."
+                            View(ctx)
                         }
                     },
-                    onRelease = { webView ->
-                        runCatching {
-                            webView.stopLoading()
-                            webView.removeJavascriptInterface("SilverScreenBridge")
-                            webView.loadUrl("about:blank")
-                            webView.onPause()
-                            (webView.parent as? ViewGroup)?.removeView(webView)
-                            webView.removeAllViews()
-                            webView.destroy()
+                    onRelease = { view ->
+                        if (view is WebView) {
+                            runCatching {
+                                view.stopLoading()
+                                view.removeJavascriptInterface("SilverScreenBridge")
+                                view.webChromeClient = WebChromeClient()
+                                view.webViewClient = WebViewClient()
+                                view.clearHistory()
+                                view.loadUrl("about:blank")
+                                view.onPause()
+                                (view.parent as? ViewGroup)?.removeView(view)
+                                view.removeAllViews()
+                                view.destroy()
+                            }
                         }
                     },
                     modifier = Modifier.fillMaxSize()

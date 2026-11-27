@@ -333,7 +333,7 @@ fun DiscoverScreen(
                                         )
                                     )
                                 }
-                                items(data.availableGenres, key = { it.id }) { genre ->
+                                items(data.availableGenres.distinctBy { it.id }, key = { it.id }) { genre ->
                                     FilterChip(
                                         selected = data.selectedQuickGenreId == genre.id,
                                         onClick = {
@@ -380,7 +380,7 @@ fun DiscoverScreen(
                                 contentPadding = PaddingValues(horizontal = 16.dp),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                items(data.publishedMovies, key = { it.id }) { movie ->
+                                items(data.publishedMovies.distinctBy { it.id }, key = { it.id }) { movie ->
                                     val dlState = downloads[movie.id]
                                     val isFav = movie.id in data.favoriteMovieIds
                                     PublishedMovieWatchCard(
@@ -433,7 +433,7 @@ fun DiscoverScreen(
                                     contentPadding = PaddingValues(horizontal = 16.dp),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    items(data.vjNarrators, key = { it }) { vjName ->
+                                    items(data.vjNarrators.distinctBy { it.lowercase() }, key = { it }) { vjName ->
                                         val count = data.publishedMovies.count {
                                             it.vjName.equals(vjName, ignoreCase = true)
                                         }
@@ -486,7 +486,7 @@ fun DiscoverScreen(
                     }
 
                     // Dynamic Genre Shelves from uploaded catalog
-                    data.genreShelves.forEach { shelf ->
+                    data.genreShelves.distinctBy { it.genre.id }.forEach { shelf ->
                         item(key = "genre_shelf_${shelf.genre.id}") {
                             PublishedPosterShelf(
                                 title = shelf.genre.name,
@@ -850,7 +850,7 @@ private fun ContinueWatchingShelf(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            items(entries, key = { it.key }) { entry ->
+            items(entries.distinctBy { it.key }, key = { it.key }) { entry ->
                 Card(
                     shape = MaterialTheme.shapes.large,
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
@@ -1692,7 +1692,7 @@ private fun PublishedPosterShelf(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            items(movies, key = { it.id }) { movie ->
+            items(movies.distinctBy { it.id }, key = { it.id }) { movie ->
                 PublishedMoviePosterCard(
                     movie = movie,
                     seriesSummary = seriesSummariesByMovieId[movie.id],

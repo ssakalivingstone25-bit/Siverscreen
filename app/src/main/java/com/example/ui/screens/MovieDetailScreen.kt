@@ -805,7 +805,7 @@ fun MovieDetailScreen(
                                 contentPadding = PaddingValues(horizontal = 16.dp),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                items(data.relatedMovies, key = { it.id }) { related ->
+                                items(data.relatedMovies.distinctBy { it.id }, key = { it.id }) { related ->
                                     PublishedMoviePosterCard(
                                         movie = related,
                                         ratingStats = data.ratingStatsByMovieId[related.id],

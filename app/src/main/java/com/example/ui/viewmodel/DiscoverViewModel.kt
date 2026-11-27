@@ -15,6 +15,7 @@ import com.example.model.SeriesSummary
 import com.example.model.UiState
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -43,9 +45,11 @@ data class DiscoverUiModel(
     val ratingStatsByMovieId: Map<String, MovieRatingStats>,
     val favoriteMovieIds: Set<String>,
     val isCuratorAdmin: Boolean,
-    val seriesSummariesByMovieId: Map<String, SeriesSummary> = emptyMap()
+    val seriesSummariesByMovieId: Map<String, SeriesSummary> = emptyMap(),
+    val allLiveMovies: List<PublishedMovie> = emptyList()
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class DiscoverViewModel(
     private val publishedMovieRepository: PublishedMovieRepository,
     private val movieRatingsRepository: MovieRatingsRepository,
@@ -55,10 +59,11 @@ class DiscoverViewModel(
 ) : ViewModel() {
 
     private val selectedQuickGenreId = MutableStateFlow<Int?>(null)
+    private val retryTick = MutableStateFlow(0)
     private val _events = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val events: SharedFlow<String> = _events.asSharedFlow()
 
-    private val publishedMoviesFlow = publishedMovieRepository.observeLiveMovies()
+    private fun safePublishedMoviesFlow() = publishedMovieRepository.observeLiveMovies()
         .catch { error ->
             val firestoreError = generateSequence(error) { it.cause }
                 .filterIsInstance<FirebaseFirestoreException>()
@@ -68,7 +73,7 @@ class DiscoverViewModel(
             emit(emptyList())
         }
 
-    private val ratingsSafeFlow = movieRatingsRepository.observeAllRatings()
+    private fun safeRatingsFlow() = movieRatingsRepository.observeAllRatings()
         .catch { error ->
             val firestoreError = generateSequence(error) { it.cause }
                 .filterIsInstance<FirebaseFirestoreException>()
@@ -77,7 +82,7 @@ class DiscoverViewModel(
             emit(emptyList())
         }
 
-    private val favoritesSafeFlow = favoritesRepository.observeFavorites(currentUserId)
+    private fun safeFavoritesFlow() = favoritesRepository.observeFavorites(currentUserId)
         .catch { error ->
             val firestoreError = generateSequence(error) { it.cause }
                 .filterIsInstance<FirebaseFirestoreException>()
@@ -86,7 +91,7 @@ class DiscoverViewModel(
             emit(emptyList())
         }
 
-    private val curatorAccessSafeFlow = publishedMovieRepository
+    private fun safeCuratorAccessFlow() = publishedMovieRepository
         .observeCuratorAccess(currentUserId, currentUserEmail)
         .catch { error ->
             val firestoreError = generateSequence(error) { it.cause }
@@ -96,71 +101,78 @@ class DiscoverViewModel(
             emit(false)
         }
 
-    val uiState: StateFlow<UiState<DiscoverUiModel>> = combine(
-        publishedMoviesFlow,
-        ratingsSafeFlow,
-        favoritesSafeFlow,
-        curatorAccessSafeFlow,
-        selectedQuickGenreId
-    ) { liveMovies, rawRatings, favorites, isCurator, quickGenreId ->
-        val ratingStats = MovieRatingsRepository.aggregateRatings(rawRatings, currentUserId)
-        val favIds = favorites.map { it.movieId.ifBlank { it.id } }.toSet()
+    val uiState: StateFlow<UiState<DiscoverUiModel>> = retryTick.flatMapLatest {
+        combine(
+            safePublishedMoviesFlow(),
+            safeRatingsFlow(),
+            safeFavoritesFlow(),
+            safeCuratorAccessFlow(),
+            selectedQuickGenreId
+        ) { liveMovies, rawRatings, favorites, isCurator, quickGenreId ->
+            val ratingStats = MovieRatingsRepository.aggregateRatings(rawRatings, currentUserId)
+            val favIds = favorites.map { it.movieId.ifBlank { it.id } }.toSet()
 
-        val grouped = SeriesGrouping.collapseForCatalog(liveMovies)
-        val catalogItems = grouped.catalogItems
+            val grouped = SeriesGrouping.collapseForCatalog(liveMovies)
+            val catalogItems = grouped.catalogItems
 
-        val activeGenreIds = catalogItems
-            .flatMap { it.genreIds }
-            .map { it.toInt() }
-            .toSet()
-        val availableGenres = GenreCatalog.allGenres.filter { it.id in activeGenreIds }
+            val activeGenreIds = catalogItems
+                .flatMap { it.genreIds }
+                .map { it.toInt() }
+                .toSet()
+            val availableGenres = GenreCatalog.allGenres.filter { it.id in activeGenreIds }
 
-        val validQuickGenre = quickGenreId?.takeIf { it in activeGenreIds }
-        val filteredMovies = if (validQuickGenre != null) {
-            catalogItems.filter { movie -> validQuickGenre.toLong() in movie.genreIds }
-        } else {
-            emptyList()
-        }
+            val validQuickGenre = quickGenreId?.takeIf { it in activeGenreIds }
+            val filteredMovies = if (validQuickGenre != null) {
+                catalogItems.filter { movie -> validQuickGenre.toLong() in movie.genreIds }
+            } else {
+                emptyList()
+            }
 
-        val topRated = catalogItems
-            .filter { (ratingStats[it.id]?.ratingCount ?: 0) > 0 }
-            .sortedWith(
-                compareByDescending<PublishedMovie> { ratingStats[it.id]?.averageRating ?: 0.0 }
-                    .thenByDescending { ratingStats[it.id]?.ratingCount ?: 0 }
+            val topRated = catalogItems
+                .filter { (ratingStats[it.id]?.ratingCount ?: 0) > 0 }
+                .sortedWith(
+                    compareByDescending<PublishedMovie> { ratingStats[it.id]?.averageRating ?: 0.0 }
+                        .thenByDescending { ratingStats[it.id]?.ratingCount ?: 0 }
+                )
+                .take(12)
+
+            val genreShelves = availableGenres.mapNotNull { genre ->
+                val items = catalogItems.filter { genre.id.toLong() in it.genreIds }
+                if (items.isEmpty()) null else GenreShelf(genre = genre, movies = items)
+            }
+
+            val vjNarrators = catalogItems
+                .map { it.vjName.trim() }
+                .filter { it.isNotBlank() }
+                .distinct()
+
+            UiState.Success(
+                DiscoverUiModel(
+                    publishedMovies = catalogItems,
+                    featuredMovies = catalogItems.take(5),
+                    topRatedMovies = topRated,
+                    availableGenres = availableGenres,
+                    selectedQuickGenreId = validQuickGenre,
+                    filteredMovies = filteredMovies,
+                    genreShelves = genreShelves,
+                    vjNarrators = vjNarrators,
+                    ratingStatsByMovieId = ratingStats,
+                    favoriteMovieIds = favIds,
+                    isCuratorAdmin = isCurator,
+                    seriesSummariesByMovieId = grouped.seriesSummariesByMovieId,
+                    allLiveMovies = liveMovies
+                )
             )
-            .take(12)
-
-        val genreShelves = availableGenres.mapNotNull { genre ->
-            val items = catalogItems.filter { genre.id.toLong() in it.genreIds }
-            if (items.isEmpty()) null else GenreShelf(genre = genre, movies = items)
         }
-
-        val vjNarrators = catalogItems
-            .map { it.vjName.trim() }
-            .filter { it.isNotBlank() }
-            .distinct()
-
-        UiState.Success(
-            DiscoverUiModel(
-                publishedMovies = catalogItems,
-                featuredMovies = catalogItems.take(5),
-                topRatedMovies = topRated,
-                availableGenres = availableGenres,
-                selectedQuickGenreId = validQuickGenre,
-                filteredMovies = filteredMovies,
-                genreShelves = genreShelves,
-                vjNarrators = vjNarrators,
-                ratingStatsByMovieId = ratingStats,
-                favoriteMovieIds = favIds,
-                isCuratorAdmin = isCurator,
-                seriesSummariesByMovieId = grouped.seriesSummariesByMovieId
-            )
-        )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000L),
         initialValue = UiState.Loading
     )
+
+    fun retry() {
+        retryTick.value += 1
+    }
 
     fun selectQuickGenre(genreId: Int?) {
         selectedQuickGenreId.value = genreId

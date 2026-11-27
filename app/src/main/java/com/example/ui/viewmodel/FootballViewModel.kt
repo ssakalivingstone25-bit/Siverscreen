@@ -91,6 +91,8 @@ class FootballViewModel(
 
     private var loadJob: Job? = null
     private var highlightsJob: Job? = null
+    private var hasInitialized = false
+    private var hasLoadedHighlights = false
 
     private val liveChannelsSafeFlow = liveChannelRepository.observeActiveChannels()
         .catch { error ->
@@ -181,14 +183,22 @@ class FootballViewModel(
         initialValue = FootballUiState()
     )
 
-    init {
+    fun ensureLoaded() {
+        if (hasInitialized) return
+        hasInitialized = true
         loadLeague(forceRefresh = false)
-        loadHighlights(forceRefresh = false)
         syncPriorityCompetitionsInBackground()
+    }
+
+    fun ensureHighlightsLoaded() {
+        if (hasLoadedHighlights && _allHighlights.value.isNotEmpty()) return
+        hasLoadedHighlights = true
+        loadHighlights(forceRefresh = false)
     }
 
     fun selectLeague(league: FootballLeagueOption) {
         if (_selectedLeague.value == league && _matches.value.isNotEmpty()) return
+        hasInitialized = true
         _selectedLeague.value = league
         if (!league.supportsStandings && _selectedSubTab.value == FootballSubTab.STANDINGS) {
             _selectedSubTab.value = FootballSubTab.MATCHES_AND_LIVE
@@ -200,6 +210,7 @@ class FootballViewModel(
         val target = FootballLeagueOption.entries.firstOrNull {
             it.apiCode.equals(leagueCode, ignoreCase = true)
         } ?: return
+        hasInitialized = true
         _selectedLeague.value = target
         _selectedSubTab.value = FootballSubTab.MATCHES_AND_LIVE
         loadLeague(forceRefresh = true)
@@ -207,8 +218,8 @@ class FootballViewModel(
 
     fun selectSubTab(subTab: FootballSubTab) {
         _selectedSubTab.value = subTab
-        if (subTab == FootballSubTab.HIGHLIGHTS && _allHighlights.value.isEmpty()) {
-            loadHighlights(forceRefresh = false)
+        if (subTab == FootballSubTab.HIGHLIGHTS) {
+            ensureHighlightsLoaded()
         }
     }
 
@@ -217,13 +228,18 @@ class FootballViewModel(
     }
 
     fun refreshHighlights() {
+        hasLoadedHighlights = true
         loadHighlights(forceRefresh = true)
     }
 
     fun refresh() {
+        hasInitialized = true
         liveChannelRepository.refreshChannels()
         loadLeague(forceRefresh = true)
-        loadHighlights(forceRefresh = true)
+        if (_selectedSubTab.value == FootballSubTab.HIGHLIGHTS || _allHighlights.value.isNotEmpty()) {
+            hasLoadedHighlights = true
+            loadHighlights(forceRefresh = true)
+        }
         syncPriorityCompetitionsInBackground()
     }
 

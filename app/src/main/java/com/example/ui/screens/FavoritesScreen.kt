@@ -183,7 +183,7 @@ fun FavoritesScreen(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(originalBookmarks, key = { "orig_bm_${it.id}" }) { film ->
+                    items(originalBookmarks.distinctBy { it.id }, key = { "orig_bm_${it.id}" }) { film ->
                         val dlState = downloads["orig_${film.id}"]
                         OriginalBookmarkRowCard(
                             film = film,
@@ -278,7 +278,7 @@ fun FavoritesScreen(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(downloadList, key = { "dl_${it.movieId}" }) { dl ->
+                    items(downloadList.distinctBy { it.movieId }, key = { "dl_${it.movieId}" }) { dl ->
                         DownloadRowCard(
                             download = dl,
                             onPlay = { onPlayDownloadedMovie(dl) },
@@ -436,7 +436,7 @@ fun FavoritesScreen(
                         contentPadding = PaddingValues(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        items(favorites, key = { it.id }) { movie ->
+                        items(favorites.distinctBy { it.id }, key = { it.id }) { movie ->
                             val dlState = downloads[movie.id]
                             FavoriteMovieRowCard(
                                 movie = movie,

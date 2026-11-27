@@ -186,7 +186,7 @@ class LiveNewsBroadcastRepository(
     companion object {
         private const val TAG = "LiveNewsBroadcastRepo"
         const val COLLECTION_BROADCASTS = "liveNewsBroadcasts"
-        private const val SYNC_CACHE_TTL_MS = 10 * 60 * 1000L
+        private const val SYNC_CACHE_TTL_MS = 30 * 60 * 1000L
 
         private val UGANDA_PLAYLIST_ENDPOINTS = listOf(
             "https://iptv-org.github.io/iptv/countries/ug.m3u",

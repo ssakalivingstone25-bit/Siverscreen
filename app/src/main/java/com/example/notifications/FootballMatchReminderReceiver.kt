@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Offline-capable alarm receiver that loads the saved fixture and pre-cached club crest PNGs
@@ -92,22 +93,31 @@ class FootballMatchSyncJobService : JobService() {
 
     override fun onStartJob(params: JobParameters?): Boolean {
         val appContext = applicationContext
+        val store = FootballMatchReminderStore(appContext)
+        val alertsWanted = store.isAutoLeagueAlertsEnabled() || store.getFollowedMatchIds().isNotEmpty()
+        if (!SilverScreenNotifications.hasNotificationPermission(appContext) || !alertsWanted) {
+            jobFinished(params, false)
+            return false
+        }
+
         serviceScope.launch {
             var needsReschedule = false
             try {
-                val repository = FootballRepository()
-                val uclMatches = repository
-                    .getLeagueData(FootballLeagueOption.CHAMPIONS_LEAGUE, forceRefresh = true)
-                    .getOrNull()
-                    ?.matches
-                    .orEmpty()
-                val eplMatches = repository
-                    .getLeagueData(FootballLeagueOption.PREMIER_LEAGUE, forceRefresh = true)
-                    .getOrNull()
-                    ?.matches
-                    .orEmpty()
+                val combined = withTimeoutOrNull(20_000L) {
+                    val repository = FootballRepository()
+                    val uclMatches = repository
+                        .getLeagueData(FootballLeagueOption.CHAMPIONS_LEAGUE, forceRefresh = false)
+                        .getOrNull()
+                        ?.matches
+                        .orEmpty()
+                    val eplMatches = repository
+                        .getLeagueData(FootballLeagueOption.PREMIER_LEAGUE, forceRefresh = false)
+                        .getOrNull()
+                        ?.matches
+                        .orEmpty()
+                    uclMatches + eplMatches
+                }.orEmpty()
 
-                val combined = (uclMatches + eplMatches)
                 if (combined.isNotEmpty()) {
                     FootballMatchReminderScheduler.processSyncedMatches(
                         context = appContext,
@@ -127,7 +137,7 @@ class FootballMatchSyncJobService : JobService() {
         return true
     }
 
-    override fun onStopJob(params: JobParameters?): Boolean = true
+    override fun onStopJob(params: JobParameters?): Boolean = false
 
     override fun onDestroy() {
         super.onDestroy()

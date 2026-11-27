@@ -200,7 +200,7 @@ fun SearchFilterScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(genres, key = { it.id }) { genre ->
+                items(genres.distinctBy { it.id }, key = { it.id }) { genre ->
                     val selected = genre.id in filterState.selectedGenreIds
                     FilterChip(
                         selected = selected,
@@ -348,7 +348,7 @@ fun SearchFilterScreen(
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
-                        items(results, key = { it.id }) { movie ->
+                        items(results.distinctBy { it.id }, key = { it.id }) { movie ->
                             val isFav = movie.id in uiState.data.favoriteMovieIds
                             PublishedMoviePosterCard(
                                 movie = movie,

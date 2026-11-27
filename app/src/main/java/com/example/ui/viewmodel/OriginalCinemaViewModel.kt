@@ -44,6 +44,7 @@ class OriginalCinemaViewModel(
     val events: SharedFlow<String> = _events.asSharedFlow()
 
     private var fetchJob: Job? = null
+    private var hasInitialized = false
 
     private val filterSnapshotFlow = combine(
         _selectedCategory,
@@ -80,7 +81,9 @@ class OriginalCinemaViewModel(
         initialValue = OriginalCinemaUiState()
     )
 
-    init {
+    fun ensureLoaded() {
+        if (hasInitialized && _films.value.isNotEmpty()) return
+        hasInitialized = true
         loadCatalog(forceRefresh = false)
     }
 
@@ -88,6 +91,7 @@ class OriginalCinemaViewModel(
         if (_selectedCategory.value == category && _films.value.isNotEmpty() && _searchQuery.value.isBlank()) {
             return
         }
+        hasInitialized = true
         _selectedCategory.value = category
         _searchQuery.value = ""
         loadCatalog(forceRefresh = false)

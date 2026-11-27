@@ -846,7 +846,7 @@ fun LiveNewsPlayerContainer(
                         )
                     }
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(liveBroadcasts, key = { it.id }) { broadcast ->
+                        items(liveBroadcasts.distinctBy { it.id }, key = { it.id }) { broadcast ->
                             val selected = broadcast.id == activeBroadcastId || broadcast.streamUrl == activeStreamUrl
                             Card(
                                 modifier = Modifier

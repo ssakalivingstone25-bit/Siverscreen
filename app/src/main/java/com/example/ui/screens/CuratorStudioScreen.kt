@@ -523,7 +523,7 @@ fun CuratorStudioScreen(
                     }
                 }
             } else {
-                items(uiState.studioMovies, key = { it.id }) { movie ->
+                items(uiState.studioMovies.distinctBy { it.id }, key = { it.id }) { movie ->
                     StudioMovieItemCard(
                         movie = movie,
                         onTestPlay = { onTestPlay(movie) },

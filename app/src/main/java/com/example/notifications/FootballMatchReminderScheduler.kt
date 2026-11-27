@@ -12,22 +12,28 @@ import com.example.model.FootballMatch
 object FootballMatchReminderScheduler {
 
     private const val SYNC_JOB_ID = 6103
-    private const val SYNC_INTERVAL_MS = 15L * 60L * 1000L
+    private const val SYNC_INTERVAL_MS = 60L * 60L * 1000L
 
     fun schedulePeriodicSync(context: Context) {
         val appContext = context.applicationContext
         val scheduler = appContext.getSystemService(Context.JOB_SCHEDULER_SERVICE) as? JobScheduler ?: return
-        if (scheduler.getPendingJob(SYNC_JOB_ID) != null) return
+        val existing = scheduler.getPendingJob(SYNC_JOB_ID)
+        if (existing != null && existing.intervalMillis >= SYNC_INTERVAL_MS) return
+        if (existing != null) {
+            runCatching { scheduler.cancel(SYNC_JOB_ID) }
+        }
 
         val component = ComponentName(appContext, FootballMatchSyncJobService::class.java)
-        val jobInfo = JobInfo.Builder(SYNC_JOB_ID, component)
+        val builder = JobInfo.Builder(SYNC_JOB_ID, component)
             .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
             .setPeriodic(SYNC_INTERVAL_MS)
             .setPersisted(true)
-            .build()
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            builder.setRequiresBatteryNotLow(true)
+        }
 
         runCatching {
-            scheduler.schedule(jobInfo)
+            scheduler.schedule(builder.build())
         }
     }
 

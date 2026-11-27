@@ -118,44 +118,65 @@ class PlayerPlaybackController(
 
     internal var autoRetryCount = 0
 
+    @Volatile
+    internal var isReleased = false
+
+    fun markReleased() {
+        isReleased = true
+    }
+
     fun togglePlayPause() {
-        if (exoPlayer.isPlaying) {
-            exoPlayer.pause()
-        } else {
-            if (exoPlayer.playbackState == Player.STATE_ENDED) {
-                exoPlayer.seekTo(0L)
+        if (isReleased) return
+        runCatching {
+            if (exoPlayer.isPlaying) {
+                exoPlayer.pause()
+            } else {
+                if (exoPlayer.playbackState == Player.STATE_ENDED) {
+                    exoPlayer.seekTo(0L)
+                }
+                exoPlayer.play()
             }
-            exoPlayer.play()
         }
     }
 
     fun seekBy(deltaMs: Long) {
-        val dur = exoPlayer.duration.takeIf { it > 0L } ?: Long.MAX_VALUE
-        val target = (exoPlayer.currentPosition + deltaMs).coerceIn(0L, dur)
-        exoPlayer.seekTo(target)
-        currentPositionMs = target
+        if (isReleased) return
+        runCatching {
+            val dur = exoPlayer.duration.takeIf { it > 0L } ?: Long.MAX_VALUE
+            val target = (exoPlayer.currentPosition + deltaMs).coerceIn(0L, dur)
+            exoPlayer.seekTo(target)
+            currentPositionMs = target
+        }
     }
 
     fun seekTo(positionMs: Long) {
-        val dur = exoPlayer.duration.takeIf { it > 0L } ?: Long.MAX_VALUE
-        val target = positionMs.coerceIn(0L, dur)
-        exoPlayer.seekTo(target)
-        currentPositionMs = target
+        if (isReleased) return
+        runCatching {
+            val dur = exoPlayer.duration.takeIf { it > 0L } ?: Long.MAX_VALUE
+            val target = positionMs.coerceIn(0L, dur)
+            exoPlayer.seekTo(target)
+            currentPositionMs = target
+        }
     }
 
     fun jumpToLiveEdge() {
-        exoPlayer.seekToDefaultPosition()
-        exoPlayer.playWhenReady = true
-        isAtLiveEdge = true
+        if (isReleased) return
+        runCatching {
+            exoPlayer.seekToDefaultPosition()
+            exoPlayer.playWhenReady = true
+            isAtLiveEdge = true
+        }
     }
 
     fun toggleMute() {
+        if (isReleased) return
         val next = !isMuted
         isMuted = next
-        exoPlayer.volume = if (next) 0f else 1f
+        runCatching { exoPlayer.volume = if (next) 0f else 1f }
     }
 
     fun cyclePlaybackSpeed() {
+        if (isReleased) return
         val next = when (playbackSpeed) {
             1.0f -> 1.25f
             1.25f -> 1.5f
@@ -163,7 +184,7 @@ class PlayerPlaybackController(
             else -> 1.0f
         }
         playbackSpeed = next
-        exoPlayer.setPlaybackSpeed(next)
+        runCatching { exoPlayer.setPlaybackSpeed(next) }
     }
 
     fun cycleResizeMode() {
@@ -175,6 +196,7 @@ class PlayerPlaybackController(
     }
 
     fun selectQualityPreset(preset: VideoQualityPreset) {
+        if (isReleased) return
         qualityPreset = preset
         runCatching {
             trackSelector.parameters = trackSelector.buildUponParameters()
@@ -195,6 +217,7 @@ class PlayerPlaybackController(
     }
 
     fun retry(resetAutoRetries: Boolean = true) {
+        if (isReleased) return
         if (streamUrl.isBlank()) {
             playbackError = "No stream URL was provided."
             isBuffering = false
@@ -205,9 +228,14 @@ class PlayerPlaybackController(
         }
         playbackError = null
         isBuffering = true
-        exoPlayer.setMediaItem(MediaItem.fromUri(streamUrl))
-        exoPlayer.prepare()
-        exoPlayer.playWhenReady = true
+        runCatching {
+            exoPlayer.setMediaItem(MediaItem.fromUri(streamUrl))
+            exoPlayer.prepare()
+            exoPlayer.playWhenReady = true
+        }.onFailure {
+            isBuffering = false
+            playbackError = "Unable to restart playback right now."
+        }
     }
 }
 
@@ -330,7 +358,7 @@ fun rememberSilverScreenPlayerController(
     LaunchedEffect(pendingAutoRetryTick, controller) {
         if (pendingAutoRetryTick > 0) {
             delay(1_600L)
-            if (controller.playbackError == null && controller.streamUrl.isNotBlank()) {
+            if (!controller.isReleased && controller.playbackError == null && controller.streamUrl.isNotBlank()) {
                 controller.retry(resetAutoRetries = false)
             }
         }
@@ -339,20 +367,23 @@ fun rememberSilverScreenPlayerController(
     DisposableEffect(controller) {
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
+                if (controller.isReleased) return
                 controller.isBuffering = playbackState == Player.STATE_BUFFERING
                 controller.isEnded = playbackState == Player.STATE_ENDED
                 if (playbackState == Player.STATE_READY) {
                     controller.autoRetryCount = 0
                     controller.playbackError = null
-                    val totalDur = controller.exoPlayer.duration.coerceAtLeast(0L)
-                    controller.durationMs = totalDur
-                    controller.isLiveWindow = controller.exoPlayer.isCurrentMediaItemLive || isLiveStream
-                    if (!appliedInitialSeek && !isLiveStream && initialStartPositionMs > 2_000L) {
-                        appliedInitialSeek = true
-                        if (totalDur <= 0L || initialStartPositionMs < totalDur - 4_000L) {
-                            if (controller.exoPlayer.currentPosition < 1_500L) {
-                                controller.exoPlayer.seekTo(initialStartPositionMs)
-                                controller.currentPositionMs = initialStartPositionMs
+                    runCatching {
+                        val totalDur = controller.exoPlayer.duration.coerceAtLeast(0L)
+                        controller.durationMs = totalDur
+                        controller.isLiveWindow = controller.exoPlayer.isCurrentMediaItemLive || isLiveStream
+                        if (!appliedInitialSeek && !isLiveStream && initialStartPositionMs > 2_000L) {
+                            appliedInitialSeek = true
+                            if (totalDur <= 0L || initialStartPositionMs < totalDur - 4_000L) {
+                                if (controller.exoPlayer.currentPosition < 1_500L) {
+                                    controller.exoPlayer.seekTo(initialStartPositionMs)
+                                    controller.currentPositionMs = initialStartPositionMs
+                                }
                             }
                         }
                     }
@@ -360,10 +391,13 @@ fun rememberSilverScreenPlayerController(
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
-                controller.isPlaying = isPlaying
+                if (!controller.isReleased) {
+                    controller.isPlaying = isPlaying
+                }
             }
 
             override fun onVideoSizeChanged(videoSize: VideoSize) {
+                if (controller.isReleased) return
                 val h = videoSize.height
                 controller.detectedResolutionLabel = when {
                     h >= 2160 -> "4K"
@@ -376,6 +410,7 @@ fun rememberSilverScreenPlayerController(
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                if (controller.isReleased) return
                 if (controller.streamUrl.isNotBlank() && controller.autoRetryCount < 2) {
                     controller.autoRetryCount += 1
                     controller.isBuffering = true
@@ -401,24 +436,36 @@ fun rememberSilverScreenPlayerController(
             isPlaying = controller.isPlaying,
             isLive = isLiveStream,
             backgroundPlayEnabled = controller.backgroundPlayEnabled,
-            positionProvider = { controller.exoPlayer.currentPosition.coerceAtLeast(0L) },
-            onPauseLocal = { controller.exoPlayer.pause() },
+            positionProvider = {
+                if (controller.isReleased) 0L
+                else runCatching { controller.exoPlayer.currentPosition.coerceAtLeast(0L) }.getOrDefault(0L)
+            },
+            onPauseLocal = {
+                if (!controller.isReleased) {
+                    runCatching { controller.exoPlayer.pause() }
+                }
+            },
             onTogglePlayPause = { controller.togglePlayPause() },
             onSecondaryAction = {
-                if (isLiveStream) controller.jumpToLiveEdge()
-                else controller.seekBy(10_000L)
+                if (!controller.isReleased) {
+                    if (isLiveStream) controller.jumpToLiveEdge()
+                    else controller.seekBy(10_000L)
+                }
             },
             onStopPlayback = {
-                controller.exoPlayer.pause()
+                if (!controller.isReleased) {
+                    runCatching { controller.exoPlayer.pause() }
+                }
                 onExitPlayer()
             }
         )
 
         onDispose {
-            controller.exoPlayer.removeListener(listener)
+            controller.markReleased()
+            runCatching { controller.exoPlayer.removeListener(listener) }
             ActivePlaybackBridge.unregisterPlayer()
             PlaybackBackgroundService.stop(appContext)
-            controller.exoPlayer.release()
+            runCatching { controller.exoPlayer.release() }
         }
     }
 
@@ -443,28 +490,49 @@ fun rememberSilverScreenPlayerController(
 
     DisposableEffect(lifecycleOwner, controller, activity) {
         val observer = LifecycleEventObserver { _, event ->
+            if (controller.isReleased) return@LifecycleEventObserver
+            val inPip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                activity?.isInPictureInPictureMode == true
+            val isFinishingOrChanging = activity?.isFinishing == true ||
+                activity?.isDestroyed == true ||
+                activity?.isChangingConfigurations == true
             when (event) {
                 Lifecycle.Event.ON_START, Lifecycle.Event.ON_RESUME -> {
                     PlaybackBackgroundService.stop(appContext)
                 }
-                // IMPORTANT: Do NOT pause on ON_PAUSE!
-                // Android delivers ON_PAUSE immediately when entering Picture-in-Picture mini-window.
+                // Start background playback FGS during ON_PAUSE (still foreground-eligible on Android 12-15)
+                // when background play is active and not entering PiP. Never pause playback in ON_PAUSE.
+                Lifecycle.Event.ON_PAUSE -> {
+                    if (!inPip && !isFinishingOrChanging &&
+                        controller.backgroundPlayEnabled && controller.isPlaying
+                    ) {
+                        PlaybackBackgroundService.startOrUpdate(
+                            context = appContext,
+                            title = ActivePlaybackBridge.title.ifBlank { "SilverScreen" },
+                            subtitle = ActivePlaybackBridge.subtitle,
+                            isPlaying = true,
+                            isLive = isLiveStream
+                        )
+                    }
+                }
                 Lifecycle.Event.ON_STOP -> {
-                    val inPip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-                        activity?.isInPictureInPictureMode == true
                     when {
-                        inPip -> Unit // Keep video rendering smoothly inside PiP window
+                        inPip || isFinishingOrChanging -> {
+                            PlaybackBackgroundService.stop(appContext)
+                        }
                         controller.backgroundPlayEnabled && controller.isPlaying -> {
-                            PlaybackBackgroundService.startOrUpdate(
-                                context = appContext,
-                                title = ActivePlaybackBridge.title.ifBlank { "SilverScreen" },
-                                subtitle = ActivePlaybackBridge.subtitle,
-                                isPlaying = true,
-                                isLive = isLiveStream
-                            )
+                            if (!PlaybackBackgroundService.hasPendingOrActiveService()) {
+                                PlaybackBackgroundService.startOrUpdate(
+                                    context = appContext,
+                                    title = ActivePlaybackBridge.title.ifBlank { "SilverScreen" },
+                                    subtitle = ActivePlaybackBridge.subtitle,
+                                    isPlaying = true,
+                                    isLive = isLiveStream
+                                )
+                            }
                         }
                         else -> {
-                            controller.exoPlayer.pause()
+                            runCatching { controller.exoPlayer.pause() }
                             PlaybackBackgroundService.stop(appContext)
                         }
                     }
@@ -480,16 +548,18 @@ fun rememberSilverScreenPlayerController(
 
     // Periodic position / live-edge sync while player is active
     LaunchedEffect(controller) {
-        while (true) {
-            val player = controller.exoPlayer
-            val dur = player.duration.coerceAtLeast(0L)
-            val pos = player.currentPosition.coerceAtLeast(0L)
-            controller.durationMs = dur
-            controller.currentPositionMs = pos
-            controller.bufferedPositionMs = player.bufferedPosition.coerceAtLeast(0L)
-            controller.isLiveWindow = player.isCurrentMediaItemLive || isLiveStream
-            if (controller.isLiveWindow && dur > 0L) {
-                controller.isAtLiveEdge = (dur - pos) <= 15_000L
+        while (!controller.isReleased) {
+            runCatching {
+                val player = controller.exoPlayer
+                val dur = player.duration.coerceAtLeast(0L)
+                val pos = player.currentPosition.coerceAtLeast(0L)
+                controller.durationMs = dur
+                controller.currentPositionMs = pos
+                controller.bufferedPositionMs = player.bufferedPosition.coerceAtLeast(0L)
+                controller.isLiveWindow = player.isCurrentMediaItemLive || isLiveStream
+                if (controller.isLiveWindow && dur > 0L) {
+                    controller.isAtLiveEdge = (dur - pos) <= 15_000L
+                }
             }
             delay(500L)
         }
@@ -602,10 +672,10 @@ fun SilverScreenVideoSurface(
         AndroidView(
             factory = { ctx ->
                 PlayerView(ctx).apply {
-                    player = controller.exoPlayer
+                    player = if (controller.isReleased) null else controller.exoPlayer
                     useController = false
                     resizeMode = targetResizeMode
-                    keepScreenOn = controller.isPlaying || controller.isBuffering
+                    keepScreenOn = !controller.isReleased && (controller.isPlaying || controller.isBuffering)
                     layoutParams = FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT
@@ -613,13 +683,18 @@ fun SilverScreenVideoSurface(
                 }
             },
             update = { view ->
-                if (view.player !== controller.exoPlayer) {
-                    view.player = controller.exoPlayer
+                val expectedPlayer = if (controller.isReleased) null else controller.exoPlayer
+                if (view.player !== expectedPlayer) {
+                    view.player = expectedPlayer
                 }
                 if (view.resizeMode != targetResizeMode) {
                     view.resizeMode = targetResizeMode
                 }
-                view.keepScreenOn = controller.isPlaying || controller.isBuffering
+                view.keepScreenOn = !controller.isReleased && (controller.isPlaying || controller.isBuffering)
+            },
+            onRelease = { view ->
+                view.keepScreenOn = false
+                view.player = null
             },
             modifier = Modifier
                 .fillMaxSize()

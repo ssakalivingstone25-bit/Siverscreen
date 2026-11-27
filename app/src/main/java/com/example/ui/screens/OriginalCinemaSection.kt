@@ -315,7 +315,7 @@ fun OriginalCinemaSection(
                             )
                         }
 
-                        val rows = rest.chunked(2)
+                        val rows = rest.distinctBy { it.id }.chunked(2)
                         items(rows, key = { row -> row.joinToString("_") { it.id } }) { pair ->
                             Row(
                                 modifier = Modifier
