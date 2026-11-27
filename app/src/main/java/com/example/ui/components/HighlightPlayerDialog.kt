@@ -209,22 +209,15 @@ fun HighlightWebViewViewport(
             )
         } else {
             key(highlight.id, reloadToken) {
-                var activeWebView by remember { mutableStateOf<WebView?>(null) }
+                var isViewportDisposed by remember { mutableStateOf(false) }
 
                 DisposableEffect(highlight.id, reloadToken) {
                     RadioAudioManager.stop()
                     onDispose {
-                        customViewCallback?.onCustomViewHidden()
+                        isViewportDisposed = true
+                        runCatching { customViewCallback?.onCustomViewHidden() }
                         customFullscreenView = null
                         customViewCallback = null
-                        activeWebView?.apply {
-                            stopLoading()
-                            removeJavascriptInterface("SilverScreenBridge")
-                            loadUrl("about:blank")
-                            onPause()
-                            destroy()
-                        }
-                        activeWebView = null
                     }
                 }
 
@@ -240,9 +233,11 @@ fun HighlightWebViewViewport(
                             setLayerType(View.LAYER_TYPE_NONE, null)
                             setBackgroundColor(AndroidColor.TRANSPARENT)
 
-                            val cookieManager = CookieManager.getInstance()
-                            cookieManager.setAcceptCookie(true)
-                            cookieManager.setAcceptThirdPartyCookies(this, true)
+                            runCatching {
+                                val cookieManager = CookieManager.getInstance()
+                                cookieManager.setAcceptCookie(true)
+                                cookieManager.setAcceptThirdPartyCookies(this, true)
+                            }
 
                             settings.apply {
                                 javaScriptEnabled = true
@@ -263,14 +258,17 @@ fun HighlightWebViewViewport(
                             val bridge = HighlightPlayerJsBridge(
                                 mainHandler = mainHandler,
                                 onReady = {
+                                    if (isViewportDisposed) return@HighlightPlayerJsBridge
                                     isPlayerReady = true
                                     isLoadingVideo = false
                                 },
                                 onIframeLoad = {
+                                    if (isViewportDisposed) return@HighlightPlayerJsBridge
                                     isPageFinished = true
                                     loadingStatusText = "Starting video..."
                                 },
                                 onStateChange = { ytState ->
+                                    if (isViewportDisposed) return@HighlightPlayerJsBridge
                                     when (ytState) {
                                         1, 2, 0, 5 -> {
                                             // PLAYING (1), PAUSED (2), ENDED (0), CUED (5)
@@ -289,6 +287,7 @@ fun HighlightWebViewViewport(
                                     }
                                 },
                                 onError = { code ->
+                                    if (isViewportDisposed) return@HighlightPlayerJsBridge
                                     isLoadingVideo = false
                                     hasLoadError = true
                                     errorMessage = when (code) {
@@ -384,7 +383,17 @@ fun HighlightWebViewViewport(
                                 null
                             )
                             onResume()
-                            activeWebView = this
+                        }
+                    },
+                    onRelease = { webView ->
+                        runCatching {
+                            webView.stopLoading()
+                            webView.removeJavascriptInterface("SilverScreenBridge")
+                            webView.loadUrl("about:blank")
+                            webView.onPause()
+                            (webView.parent as? ViewGroup)?.removeView(webView)
+                            webView.removeAllViews()
+                            webView.destroy()
                         }
                     },
                     modifier = Modifier.fillMaxSize()
@@ -406,6 +415,9 @@ fun HighlightWebViewViewport(
                                 )
                             )
                         }
+                    },
+                    onRelease = { container ->
+                        runCatching { container.removeAllViews() }
                     },
                     modifier = Modifier.fillMaxSize()
                 )

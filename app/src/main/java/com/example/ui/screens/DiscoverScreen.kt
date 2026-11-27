@@ -199,8 +199,8 @@ fun DiscoverScreen(
 
                 LazyColumn(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
-                    verticalArrangement = Arrangement.spacedBy(22.dp)
+                    contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                 item(key = "festive_holiday_banner") {
                     FestiveHolidayBanner(
@@ -502,23 +502,11 @@ fun DiscoverScreen(
                     }
                 }
 
-                // Live Football Hub & Daily Newsroom Shortcuts
-                item(key = "discover_football_shortcut") {
-                    FootballHubPromoCard(
+                // Compact Live Football, News & FM Radio Quick Access Strip
+                item(key = "discover_pulse_shortcuts") {
+                    PulseQuickAccessRow(
                         onOpenFootballHub = onOpenFootballHub,
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    )
-                }
-
-                item(key = "discover_news_shortcut") {
-                    DailyNewsPromoCard(
                         onOpenNews = onOpenNews,
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    )
-                }
-
-                item(key = "discover_radio_shortcut") {
-                    UgandaRadioPromoCard(
                         onOpenRadio = onOpenRadioHub,
                         modifier = Modifier.padding(horizontal = 16.dp)
                     )
@@ -738,184 +726,111 @@ private fun EmptyCatalogCard(
 }
 
 @Composable
-private fun FootballHubPromoCard(
+private fun PulseQuickAccessRow(
     onOpenFootballHub: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Card(
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.55f)),
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("discover_football_hub_card")
-            .clickable { onOpenFootballHub() }
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = EmeraldMatch.copy(alpha = 0.16f),
-                modifier = Modifier.size(44.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = FontAwesomeIcons.Solid.Futbol,
-                        contentDescription = null,
-                        tint = EmeraldMatch,
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Live Football Hub",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = "Live match streams, Uganda PL, EPL & UCL scores",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Button(
-                onClick = onOpenFootballHub,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = EmeraldMatch,
-                    contentColor = Color.Black
-                ),
-                contentPadding = PaddingValues(horizontal = 14.dp),
-                modifier = Modifier.height(48.dp)
-            ) {
-                Text("Matchday", fontWeight = FontWeight.Bold)
-            }
-        }
-    }
-}
-
-@Composable
-private fun DailyNewsPromoCard(
     onOpenNews: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Card(
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("discover_daily_news_card")
-            .clickable { onOpenNews() }
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier.size(44.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = FontAwesomeIcons.Solid.Newspaper,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Daily Newsroom • Uganda & World",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = "Live headlines updated automatically every day",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            OutlinedButton(
-                onClick = onOpenNews,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
-                contentPadding = PaddingValues(horizontal = 14.dp),
-                modifier = Modifier.height(48.dp)
-            ) {
-                Text("Read", color = MaterialTheme.colorScheme.primary)
-            }
-        }
-    }
-}
-
-@Composable
-private fun UgandaRadioPromoCard(
     onOpenRadio: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Card(
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.45f)),
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("discover_uganda_radio_card")
-            .clickable { onOpenRadio() }
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        SectionHeader(
+            title = "Live Hub",
+            subtitle = "Matches, daily news & Uganda FM"
+        )
         Row(
+            modifier = modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            PulseShortcutTile(
+                title = "Football",
+                subtitle = "Scores & Clips",
+                accent = EmeraldMatch,
+                icon = FontAwesomeIcons.Solid.Futbol,
+                onClick = onOpenFootballHub,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("discover_football_hub_card")
+            )
+            PulseShortcutTile(
+                title = "News",
+                subtitle = "Headlines & TV",
+                accent = MaterialTheme.colorScheme.primary,
+                icon = FontAwesomeIcons.Solid.Newspaper,
+                onClick = onOpenNews,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("discover_daily_news_card")
+            )
+            PulseShortcutTile(
+                title = "Radio FM",
+                subtitle = "Live Audio",
+                accent = AmberPrimary,
+                icon = FontAwesomeIcons.Solid.BroadcastTower,
+                onClick = onOpenRadio,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("discover_uganda_radio_card")
+            )
+        }
+    }
+}
+
+@Composable
+private fun PulseShortcutTile(
+    title: String,
+    subtitle: String,
+    accent: Color,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .clickable { onClick() }
+    ) {
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = 10.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = AmberPrimary.copy(alpha = 0.16f),
-                modifier = Modifier.size(44.dp)
+                shape = RoundedCornerShape(10.dp),
+                color = accent.copy(alpha = 0.16f),
+                modifier = Modifier.size(34.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = FontAwesomeIcons.Solid.BroadcastTower,
-                        contentDescription = null,
-                        tint = AmberPrimary,
-                        modifier = Modifier.size(19.dp)
+                        imageVector = icon,
+                        contentDescription = title,
+                        tint = accent,
+                        modifier = Modifier.size(15.dp)
                     )
                 }
             }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Uganda Live FM Radio",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = "Low-data Kampala music, football talk & BBC World",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Button(
-                onClick = onOpenRadio,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = AmberPrimary,
-                    contentColor = Color.Black
-                ),
-                contentPadding = PaddingValues(horizontal = 14.dp),
-                modifier = Modifier.height(48.dp)
-            ) {
-                Text("Listen", fontWeight = FontWeight.Bold)
-            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -1070,11 +985,11 @@ private fun CuratorStudioBannerCard(
     modifier: Modifier = Modifier
 ) {
     Card(
-        shape = MaterialTheme.shapes.large,
+        shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
         ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
         modifier = modifier
             .fillMaxWidth()
             .testTag("discover_curator_studio_card")
@@ -1083,21 +998,21 @@ private fun CuratorStudioBannerCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(10.dp),
                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                modifier = Modifier.size(44.dp)
+                modifier = Modifier.size(38.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = FontAwesomeIcons.Solid.Video,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(19.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                 }
             }
@@ -1109,12 +1024,14 @@ private fun CuratorStudioBannerCard(
                 )
                 Text(
                     text = if (publishedCount == 0) {
-                        "Publish your first movie stream for users"
+                        "Publish your first movie stream"
                     } else {
-                        "$publishedCount live ${if (publishedCount == 1) "film" else "films"} • Tap to upload or manage"
+                        "$publishedCount live ${if (publishedCount == 1) "film" else "films"} • Upload & manage"
                     },
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             Button(
@@ -1124,9 +1041,9 @@ private fun CuratorStudioBannerCard(
                     contentColor = MaterialTheme.colorScheme.onPrimary
                 ),
                 contentPadding = PaddingValues(horizontal = 14.dp),
-                modifier = Modifier.height(48.dp)
+                modifier = Modifier.height(42.dp)
             ) {
-                Text("Studio")
+                Text("Studio", style = MaterialTheme.typography.labelLarge)
             }
         }
     }

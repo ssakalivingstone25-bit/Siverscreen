@@ -130,8 +130,8 @@ fun FootballHubSection(
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = 12.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (headerSlot != null) {
                 item(key = "football_top_mode_tabs") {
@@ -140,52 +140,17 @@ fun FootballHubSection(
             }
 
             item(key = "football_header") {
-                FootballHeaderBanner(
+                FootballCommandBar(
                     leagueLabel = uiState.selectedLeague.label,
                     liveCount = liveMatchCount,
                     matchCount = uiState.matches.size,
                     lastUpdatedMillis = uiState.lastUpdatedMillis,
                     isRefreshing = uiState.isRefreshing,
-                    onRefresh = onRefresh
-                )
-            }
-
-            item(key = "football_matchday_alerts") {
-                MatchdayAlertsBannerCard(
                     autoAlertsEnabled = uiState.autoMatchAlertsEnabled,
                     armedOfflineCount = uiState.armedOfflineReminderCount,
-                    onToggleAutoAlerts = onToggleAutoMatchAlerts
+                    onToggleAutoAlerts = onToggleAutoMatchAlerts,
+                    onRefresh = onRefresh
                 )
-            }
-
-            item(key = "football_live_channels_section") {
-                LiveWatchChannelsSection(
-                    channels = uiState.liveChannels,
-                    isCuratorAdmin = isCuratorAdmin,
-                    onWatchChannel = onWatchLiveChannel,
-                    onManageChannels = onOpenManageChannels
-                )
-            }
-
-            item(key = "football_league_chips") {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(FootballLeagueOption.entries, key = { it.apiCode }) { league ->
-                        val selected = uiState.selectedLeague == league
-                        FilterChip(
-                            selected = selected,
-                            onClick = { onSelectLeague(league) },
-                            label = { Text(league.label) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                            ),
-                            modifier = Modifier.testTag("football_league_${league.apiCode}")
-                        )
-                    }
-                }
             }
 
             item(key = "football_sub_tabs") {
@@ -231,13 +196,41 @@ fun FootballHubSection(
                 )
             }
 
-            if (uiState.selectedSubTab == FootballSubTab.HIGHLIGHTS) {
-                item(key = "football_highlights_header") {
-                    SectionHeader(
-                        title = "Free Match Highlights",
-                        subtitle = "Official public recaps & goal clips • Zero data waste"
+            if (uiState.selectedSubTab != FootballSubTab.HIGHLIGHTS) {
+                item(key = "football_league_chips") {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(FootballLeagueOption.entries, key = { it.apiCode }) { league ->
+                            val selected = uiState.selectedLeague == league
+                            FilterChip(
+                                selected = selected,
+                                onClick = { onSelectLeague(league) },
+                                label = { Text(league.label) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                ),
+                                modifier = Modifier.testTag("football_league_${league.apiCode}")
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (uiState.selectedSubTab == FootballSubTab.MATCHES_AND_LIVE) {
+                item(key = "football_live_channels_section") {
+                    LiveWatchChannelsSection(
+                        channels = uiState.liveChannels,
+                        isCuratorAdmin = isCuratorAdmin,
+                        onWatchChannel = onWatchLiveChannel,
+                        onManageChannels = onOpenManageChannels
                     )
                 }
+            }
+
+            if (uiState.selectedSubTab == FootballSubTab.HIGHLIGHTS) {
                 item(key = "football_highlight_filters") {
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp),
@@ -392,201 +385,142 @@ fun FootballHubSection(
 }
 
 @Composable
-private fun FootballHeaderBanner(
+private fun FootballCommandBar(
     leagueLabel: String,
     liveCount: Int,
     matchCount: Int,
     lastUpdatedMillis: Long,
     isRefreshing: Boolean,
-    onRefresh: () -> Unit
-) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.45f))
-    ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            Canvas(modifier = Modifier.matchParentSize()) {
-                val glow = Offset(size.width * 0.85f, size.height * 0.2f)
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(EmeraldMatch.copy(alpha = 0.16f), Color.Transparent),
-                        center = glow,
-                        radius = size.maxDimension * 0.55f
-                    ),
-                    center = glow,
-                    radius = size.maxDimension * 0.55f
-                )
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = EmeraldMatch.copy(alpha = 0.16f),
-                        border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.5f))
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        ) {
-                            Icon(
-                                imageVector = FontAwesomeIcons.Solid.BroadcastTower,
-                                contentDescription = null,
-                                tint = EmeraldMatch,
-                                modifier = Modifier.size(11.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = if (liveCount > 0) "$liveCount LIVE NOW • MATCHDAY" else "LIVE FOOTBALL CENTER",
-                                fontFamily = CinemaBrandFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 10.sp,
-                                letterSpacing = 1.1.sp,
-                                color = EmeraldMatch
-                            )
-                        }
-                    }
-                    Text(
-                        text = "Football Hub",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    val refreshed = if (lastUpdatedMillis > 0L) {
-                        "Updated ${NewsRepository.formatRelativeTime(lastUpdatedMillis)}"
-                    } else {
-                        "Real-time scores & channels"
-                    }
-                    Text(
-                        text = "$leagueLabel • $matchCount fixtures • $refreshed",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(8.dp))
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
-                ) {
-                    IconButton(
-                        onClick = onRefresh,
-                        enabled = !isRefreshing,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("football_refresh_button")
-                    ) {
-                        if (isRefreshing) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        } else {
-                            Icon(
-                                imageVector = FontAwesomeIcons.Solid.SyncAlt,
-                                contentDescription = "Refresh matches",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun MatchdayAlertsBannerCard(
     autoAlertsEnabled: Boolean,
     armedOfflineCount: Int,
-    onToggleAutoAlerts: () -> Unit
+    onToggleAutoAlerts: () -> Unit,
+    onRefresh: () -> Unit
 ) {
-    Card(
+    Surface(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
         shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        border = BorderStroke(
-            1.dp,
-            if (autoAlertsEnabled) AmberPrimary.copy(alpha = 0.55f)
-            else MaterialTheme.colorScheme.outlineVariant
-        )
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.4f))
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Surface(
-                shape = CircleShape,
-                color = if (autoAlertsEnabled) AmberPrimary.copy(alpha = 0.16f)
-                else MaterialTheme.colorScheme.surfaceContainer,
-                modifier = Modifier.size(38.dp)
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = if (autoAlertsEnabled) FontAwesomeIcons.Solid.Bell
-                        else FontAwesomeIcons.Solid.BellSlash,
-                        contentDescription = null,
-                        tint = if (autoAlertsEnabled) AmberPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(15.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "Football Hub",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
+                    if (liveCount > 0) {
+                        Surface(
+                            shape = RoundedCornerShape(4.dp),
+                            color = EmeraldMatch.copy(alpha = 0.18f),
+                            border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.5f))
+                        ) {
+                            Text(
+                                text = "$liveCount LIVE",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = EmeraldMatch,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
                 }
-            }
-            Column(modifier = Modifier.weight(1f)) {
+                val refreshed = if (lastUpdatedMillis > 0L) {
+                    NewsRepository.formatRelativeTime(lastUpdatedMillis)
+                } else {
+                    "Live"
+                }
+                val alertMeta = if (autoAlertsEnabled && armedOfflineCount > 0) {
+                    " • $armedOfflineCount alerts"
+                } else {
+                    ""
+                }
                 Text(
-                    text = "UCL & Premier League Alerts",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = if (autoAlertsEnabled) {
-                        val armedText = if (armedOfflineCount > 0) "$armedOfflineCount matches armed offline" else "Offline-ready"
-                        "$armedText • 60m, 15m & Live kickoff alerts"
-                    } else {
-                        "Tap ON to get offline-ready kickoff alerts with team badges"
-                    },
+                    text = "$leagueLabel • $matchCount fixtures$alertMeta • $refreshed",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-            Surface(
-                onClick = onToggleAutoAlerts,
-                shape = RoundedCornerShape(10.dp),
-                color = if (autoAlertsEnabled) EmeraldMatch else MaterialTheme.colorScheme.surfaceContainer,
-                border = BorderStroke(
-                    1.dp,
-                    if (autoAlertsEnabled) EmeraldMatch else MaterialTheme.colorScheme.outlineVariant
-                ),
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("football_auto_alerts_toggle")
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                Text(
-                    text = if (autoAlertsEnabled) "ON" else "OFF",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = if (autoAlertsEnabled) Color.Black else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                )
+                Surface(
+                    onClick = onToggleAutoAlerts,
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (autoAlertsEnabled) AmberPrimary.copy(alpha = 0.18f)
+                    else MaterialTheme.colorScheme.surfaceContainer,
+                    border = BorderStroke(
+                        1.dp,
+                        if (autoAlertsEnabled) AmberPrimary.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outlineVariant
+                    ),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("football_auto_alerts_toggle")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (autoAlertsEnabled) FontAwesomeIcons.Solid.Bell
+                            else FontAwesomeIcons.Solid.BellSlash,
+                            contentDescription = if (autoAlertsEnabled) "Match alerts ON" else "Match alerts OFF",
+                            tint = if (autoAlertsEnabled) AmberPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Text(
+                            text = if (autoAlertsEnabled) "ON" else "OFF",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (autoAlertsEnabled) AmberPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                IconButton(
+                    onClick = onRefresh,
+                    enabled = !isRefreshing,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("football_refresh_button")
+                ) {
+                    if (isRefreshing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    } else {
+                        Icon(
+                            imageVector = FontAwesomeIcons.Solid.SyncAlt,
+                            contentDescription = "Refresh matches",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
             }
         }
     }
@@ -735,9 +669,9 @@ private fun LiveWatchChannelsSection(
                     val isUganda = LiveMatchChannelRepository.isUgandaSportsChannel(channel)
                     Card(
                         modifier = Modifier
-                            .width(278.dp)
+                            .width(244.dp)
                             .testTag("live_channel_card_${channel.id}"),
-                        shape = MaterialTheme.shapes.large,
+                        shape = MaterialTheme.shapes.medium,
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                         border = BorderStroke(
                             1.2.dp,
@@ -747,8 +681,8 @@ private fun LiveWatchChannelsSection(
                         )
                     ) {
                         Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            modifier = Modifier.padding(11.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -768,7 +702,7 @@ private fun LiveWatchChannelsSection(
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.Bold,
                                             color = if (channel.liveNow) Color.Black else MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                         )
                                     }
                                     if (isUganda) {
@@ -778,22 +712,31 @@ private fun LiveWatchChannelsSection(
                                             border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.6f))
                                         ) {
                                             Text(
-                                                text = "UGANDA FTA",
+                                                text = "UG FTA",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.Bold,
                                                 color = AmberPrimary,
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                             )
                                         }
                                     }
                                 }
                                 Text(
-                                    text = channel.qualityLabel.ifBlank { "HD Live" },
+                                    text = channel.qualityLabel.ifBlank { "HD" },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
+
+                            Text(
+                                text = channel.matchTitle,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
 
                             Text(
                                 text = channel.competition,
@@ -803,33 +746,25 @@ private fun LiveWatchChannelsSection(
                                 overflow = TextOverflow.Ellipsis
                             )
 
-                            Text(
-                                text = channel.matchTitle,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-
                             Button(
                                 onClick = { onWatchChannel(channel) },
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = if (channel.liveNow) EmeraldMatch else MaterialTheme.colorScheme.primary,
                                     contentColor = if (channel.liveNow) Color.Black else MaterialTheme.colorScheme.onPrimary
                                 ),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(48.dp)
+                                    .height(42.dp)
                                     .testTag("watch_live_channel_${channel.id}")
                             ) {
                                 Icon(
                                     imageVector = FontAwesomeIcons.Solid.Play,
                                     contentDescription = null,
-                                    modifier = Modifier.size(12.dp)
+                                    modifier = Modifier.size(11.dp)
                                 )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Watch Live Channel", fontWeight = FontWeight.Bold)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Watch Live", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -1217,7 +1152,7 @@ private fun FootballHighlightCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(178.dp)
+                    .height(156.dp)
                     .background(Color.Black)
             ) {
                 if (highlight.thumbnailUrl.isNotBlank()) {
@@ -1259,7 +1194,7 @@ private fun FootballHighlightCard(
                     color = Color.Black.copy(alpha = 0.78f),
                     border = BorderStroke(1.5.dp, EmeraldMatch),
                     modifier = Modifier
-                        .size(52.dp)
+                        .size(48.dp)
                         .align(Alignment.Center)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -1267,7 +1202,7 @@ private fun FootballHighlightCard(
                             imageVector = FontAwesomeIcons.Solid.Play,
                             contentDescription = "Play match highlight",
                             tint = EmeraldMatch,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
@@ -1276,8 +1211,8 @@ private fun FootballHighlightCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
                     text = highlight.title,

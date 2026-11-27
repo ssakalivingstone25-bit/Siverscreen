@@ -2,7 +2,7 @@
     <string name="app_name">SilverScreen</string>
     <string name="nav_discover">Discover</string>
     <string name="nav_search">Search</string>
-    <string name="nav_news">Live &amp; News</string>
+    <string name="nav_news">Live</string>
     <string name="nav_vjs">VJs</string>
     <string name="nav_favorites">Favorites</string>
     <string name="auth_headline">Cinema, Curated for Tonight.</string>

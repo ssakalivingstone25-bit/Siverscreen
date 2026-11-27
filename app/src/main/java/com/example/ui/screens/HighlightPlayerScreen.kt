@@ -89,17 +89,20 @@ fun HighlightPlayerScreen(
     var reloadToken by remember { mutableIntStateOf(0) }
 
     DisposableEffect(isFullscreen) {
-        val window = activity?.window
-        if (window != null) {
-            val controller = WindowCompat.getInsetsController(window, view)
-            controller.systemBarsBehavior =
-                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            if (isFullscreen) {
-                activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                controller.hide(WindowInsetsCompat.Type.systemBars())
-            } else {
-                activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                controller.show(WindowInsetsCompat.Type.systemBars())
+        activity?.let { act ->
+            if (!act.isFinishing && !act.isDestroyed) {
+                runCatching {
+                    val controller = WindowCompat.getInsetsController(act.window, view)
+                    controller.systemBarsBehavior =
+                        WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    if (isFullscreen) {
+                        act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                        controller.hide(WindowInsetsCompat.Type.systemBars())
+                    } else {
+                        act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                        controller.show(WindowInsetsCompat.Type.systemBars())
+                    }
+                }
             }
         }
         onDispose { }
@@ -108,9 +111,13 @@ fun HighlightPlayerScreen(
     DisposableEffect(Unit) {
         onDispose {
             activity?.let { act ->
-                act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                val controller = WindowCompat.getInsetsController(act.window, view)
-                controller.show(WindowInsetsCompat.Type.systemBars())
+                if (!act.isFinishing && !act.isDestroyed) {
+                    runCatching {
+                        act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                        val controller = WindowCompat.getInsetsController(act.window, view)
+                        controller.show(WindowInsetsCompat.Type.systemBars())
+                    }
+                }
             }
         }
     }
@@ -281,7 +288,9 @@ fun HighlightPlayerScreen(
 
             // Action strip & Up Next list
             val upNextList = remember(activeHighlight.id, relatedHighlights) {
-                relatedHighlights.filter { it.id != activeHighlight.id }
+                relatedHighlights
+                    .distinctBy { it.id }
+                    .filter { it.id != activeHighlight.id }
             }
 
             LazyColumn(

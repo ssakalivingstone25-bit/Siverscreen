@@ -25,12 +25,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
-import androidx.compose.material3.TabRowDefaults
-import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
+import com.example.ui.components.SilverScreenModeTab
+import com.example.ui.components.SilverScreenModeTabs
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -96,36 +94,34 @@ fun FavoritesScreen(
     val favoritesCount = ((uiState as? UiState.Success)?.data?.favorites?.size ?: 0)
 
     Column(modifier = modifier.fillMaxSize()) {
-        TabRow(
-            selectedTabIndex = selectedTab,
-            containerColor = MaterialTheme.colorScheme.surface,
-            contentColor = MaterialTheme.colorScheme.primary,
-            indicator = { tabPositions ->
-                TabRowDefaults.SecondaryIndicator(
-                    modifier = Modifier.tabIndicatorOffset(tabPositions[selectedTab]),
-                    color = MaterialTheme.colorScheme.primary
+        SilverScreenModeTabs(
+            tabs = listOf(
+                SilverScreenModeTab(
+                    id = "0",
+                    label = "Favorites",
+                    icon = FontAwesomeIcons.Solid.Heart,
+                    badgeText = favoritesCount.takeIf { it > 0 }?.toString(),
+                    testTag = "tab_favorites"
+                ),
+                SilverScreenModeTab(
+                    id = "1",
+                    label = "Originals",
+                    icon = FontAwesomeIcons.Solid.Film,
+                    badgeText = originalBookmarks.size.takeIf { it > 0 }?.toString(),
+                    testTag = "tab_original_bookmarks"
+                ),
+                SilverScreenModeTab(
+                    id = "2",
+                    label = "Downloads",
+                    icon = FontAwesomeIcons.Solid.Download,
+                    badgeText = downloadList.size.takeIf { it > 0 }?.toString(),
+                    testTag = "tab_downloads"
                 )
-            }
-        ) {
-            Tab(
-                selected = selectedTab == 0,
-                onClick = { selectedTab = 0 },
-                text = { Text("Favorites ($favoritesCount)", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                modifier = Modifier.testTag("tab_favorites")
-            )
-            Tab(
-                selected = selectedTab == 1,
-                onClick = { selectedTab = 1 },
-                text = { Text("Originals (${originalBookmarks.size})", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                modifier = Modifier.testTag("tab_original_bookmarks")
-            )
-            Tab(
-                selected = selectedTab == 2,
-                onClick = { selectedTab = 2 },
-                text = { Text("Downloads (${downloadList.size})", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                modifier = Modifier.testTag("tab_downloads")
-            )
-        }
+            ),
+            selectedTabId = selectedTab.toString(),
+            onSelectTab = { id -> selectedTab = id.toIntOrNull() ?: 0 },
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 4.dp)
+        )
 
         if (selectedTab == 1) {
             if (originalBookmarks.isEmpty()) {

@@ -65,6 +65,7 @@ import com.example.data.local.WatchProgressStore
 import com.example.data.remote.ApkMetadataInspector
 import com.example.data.repository.AppUpdateRepository
 import com.example.data.repository.FavoritesRepository
+import com.example.data.repository.FootballHighlightsRepository
 import com.example.data.repository.FootballRepository
 import com.example.data.repository.LiveMatchChannelRepository
 import com.example.data.repository.LiveNewsBroadcastRepository
@@ -145,8 +146,7 @@ private data class SignInPromptRequest(
 private object DetailRoutes {
     const val MOVIE_DETAIL = "movie_detail/{movieId}?publishedId={publishedId}"
     const val CURATOR_STUDIO = "studio"
-    const val HIGHLIGHT_PLAYER =
-        "highlight_player?id={id}&title={title}&competition={competition}&thumb={thumb}&pageUrl={pageUrl}&embedUrl={embedUrl}&sourceName={sourceName}"
+    const val HIGHLIGHT_PLAYER = "highlight_player/{highlightId}"
     const val MOVIE_PLAYER =
         "movie_player?mode={mode}&title={title}&subtitle={subtitle}&streamUrl={streamUrl}" +
             "&overview={overview}&competition={competition}&qualityLabel={qualityLabel}" +
@@ -237,13 +237,7 @@ private object DetailRoutes {
     }
 
     fun highlightPlayer(highlight: FootballHighlight): String {
-        return "highlight_player?id=${Uri.encode(highlight.id)}" +
-            "&title=${Uri.encode(highlight.title)}" +
-            "&competition=${Uri.encode(highlight.competition)}" +
-            "&thumb=${Uri.encode(highlight.thumbnailUrl)}" +
-            "&pageUrl=${Uri.encode(highlight.videoPageUrl)}" +
-            "&embedUrl=${Uri.encode(highlight.embedUrl)}" +
-            "&sourceName=${Uri.encode(highlight.sourceName)}"
+        return "highlight_player/${Uri.encode(highlight.id)}"
     }
 }
 
@@ -1196,7 +1190,9 @@ private fun SilverScreenAppShell(
                                 onToggleAutoMatchAlerts = footballViewModel::toggleAutoMatchAlerts,
                                 onToggleMatchReminder = footballViewModel::toggleMatchReminder,
                                 onWatchHighlight = { highlight ->
-                                    navController.navigate(DetailRoutes.highlightPlayer(highlight))
+                                    navController.navigate(DetailRoutes.highlightPlayer(highlight)) {
+                                        launchSingleTop = true
+                                    }
                                 },
                                 onOpenManageChannels = {
                                     if (isSignedIn) {
@@ -1524,54 +1520,24 @@ private fun SilverScreenAppShell(
                         composable(
                             route = DetailRoutes.HIGHLIGHT_PLAYER,
                             arguments = listOf(
-                                navArgument("id") {
-                                    type = NavType.StringType
-                                    defaultValue = ""
-                                },
-                                navArgument("title") {
-                                    type = NavType.StringType
-                                    defaultValue = ""
-                                },
-                                navArgument("competition") {
-                                    type = NavType.StringType
-                                    defaultValue = ""
-                                },
-                                navArgument("thumb") {
-                                    type = NavType.StringType
-                                    defaultValue = ""
-                                },
-                                navArgument("pageUrl") {
-                                    type = NavType.StringType
-                                    defaultValue = ""
-                                },
-                                navArgument("embedUrl") {
-                                    type = NavType.StringType
-                                    defaultValue = ""
-                                },
-                                navArgument("sourceName") {
+                                navArgument("highlightId") {
                                     type = NavType.StringType
                                     defaultValue = ""
                                 }
                             )
                         ) { entry ->
-                            val highlightId = Uri.decode(entry.arguments?.getString("id").orEmpty())
-                            val matched = remember(highlightId, footballUiState.highlights) {
+                            val highlightId = Uri.decode(entry.arguments?.getString("highlightId").orEmpty())
+                            val targetHighlight = remember(highlightId, footballUiState.highlights) {
                                 footballUiState.highlights.firstOrNull { it.id == highlightId }
-                            }
-                            val targetHighlight = matched ?: remember(entry.arguments) {
-                                FootballHighlight(
-                                    id = highlightId,
-                                    title = Uri.decode(entry.arguments?.getString("title").orEmpty()),
-                                    competition = Uri.decode(entry.arguments?.getString("competition").orEmpty()),
-                                    thumbnailUrl = Uri.decode(entry.arguments?.getString("thumb").orEmpty()),
-                                    videoPageUrl = Uri.decode(entry.arguments?.getString("pageUrl").orEmpty()),
-                                    embedUrl = Uri.decode(entry.arguments?.getString("embedUrl").orEmpty()),
-                                    sourceName = Uri.decode(entry.arguments?.getString("sourceName").orEmpty())
-                                )
+                                    ?: FootballHighlightsRepository.SEED_HIGHLIGHTS.firstOrNull { it.id == highlightId }
+                                    ?: footballUiState.highlights.firstOrNull()
+                                    ?: FootballHighlightsRepository.SEED_HIGHLIGHTS.first()
                             }
                             HighlightPlayerScreen(
                                 initialHighlight = targetHighlight,
-                                relatedHighlights = footballUiState.highlights,
+                                relatedHighlights = footballUiState.highlights.ifEmpty {
+                                    FootballHighlightsRepository.SEED_HIGHLIGHTS
+                                },
                                 onBack = { navController.popBackStack() }
                             )
                         }

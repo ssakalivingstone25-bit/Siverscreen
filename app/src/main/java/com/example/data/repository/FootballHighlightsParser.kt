@@ -144,19 +144,22 @@ object FootballHighlightsParser {
                 }
 
                 if (title.isBlank() || (videoId.isBlank() && pageUrl.isBlank())) continue
-                if (thumbUrl.isBlank() && videoId.isNotBlank()) {
-                    thumbUrl = "https://i.ytimg.com/vi/$videoId/hqdefault.jpg"
+                if (isShortsUrlOrTitle(pageUrl, title)) continue
+                if (!isLegalMajorFootballHighlight(title, pageUrl)) continue
+
+                val resolvedVideoId = videoId.ifBlank { extractYouTubeVideoIdFromUrl(pageUrl).orEmpty() }
+                if (resolvedVideoId.isBlank()) continue
+                if (!resolvedVideoId.all { it.isLetterOrDigit() || it == '-' || it == '_' }) continue
+
+                if (thumbUrl.isBlank()) {
+                    thumbUrl = "https://i.ytimg.com/vi/$resolvedVideoId/hqdefault.jpg"
                 }
-                val finalPageUrl = pageUrl.ifBlank { "https://www.youtube.com/watch?v=$videoId" }
-                val embedUrl = if (videoId.isNotBlank()) {
-                    "https://www.youtube.com/embed/$videoId?autoplay=1&rel=0"
-                } else {
-                    ""
-                }
+                val finalPageUrl = pageUrl.ifBlank { "https://www.youtube.com/watch?v=$resolvedVideoId" }
+                val embedUrl = "https://www.youtube.com/embed/$resolvedVideoId?autoplay=1&rel=0"
 
                 results.add(
                     FootballHighlight(
-                        id = "yt_${videoId.ifBlank { title.hashCode().toString() }}",
+                        id = "yt_$resolvedVideoId",
                         title = title,
                         competition = competitionLabel,
                         thumbnailUrl = thumbUrl,
@@ -172,6 +175,55 @@ object FootballHighlightsParser {
         }.getOrDefault(emptyList())
     }
 
+    fun isShortsUrlOrTitle(url: String, title: String): Boolean {
+        val urlLower = url.lowercase(Locale.US)
+        if (urlLower.contains("/shorts/")) return true
+        val titleLower = title.lowercase(Locale.US)
+        return titleLower.contains("#short") ||
+            titleLower.contains("#shorts") ||
+            titleLower.contains("[shorts]") ||
+            titleLower.contains("(shorts)") ||
+            Regex("""\bshorts\b""").containsMatchIn(titleLower)
+    }
+
+    fun isLegalMajorFootballHighlight(title: String, pageUrl: String): Boolean {
+        if (isShortsUrlOrTitle(pageUrl, title)) return false
+        val lower = title.lowercase(Locale.US)
+
+        // Exclude non-football sports from multi-sport broadcasters
+        val nonFootballKeywords = listOf(
+            "cricket", "t20", "odi", "ashes", "innings", "wicket",
+            "rugby", "harlequins", "saracens", "bristol bears", "leicester tigers",
+            "motogp", "sprint race", "grand prix", "formula 1", "qatar gp", "portugal gp",
+            "ufc", "boxing", "tennis", "golf", "nba", "nfl", "darts", "snooker",
+            "esports", "eserie", "ea fc", "efootball"
+        )
+        if (nonFootballKeywords.any { lower.contains(it) }) return false
+
+        // Exclude press conferences, challenges, podcasts, interviews, previews, youth scrimmages
+        val nonHighlightKeywords = listOf(
+            "press conference", "presser", "rueda de prensa",
+            "training", "smile challenge", "challenge", "quiz", "podcast",
+            "fantasy", "fpl", "interview", "behind the scenes", "inside view",
+            "tunnel cam", "mic'd up", "watchalong", "comms cam", "reaction", "reacts",
+            "post-match analysis", "pre-match", "half-time", "half time",
+            "matchday live", "gardening", "unseen", "hard at work", "rates his",
+            "all access", "u18", "u19", "u21", "u23", "primavera",
+            "years since", "classic highlights", "munoz update", "goals from kick-off"
+        )
+        if (nonHighlightKeywords.any { lower.contains(it) }) return false
+
+        // Require positive football match highlight signal
+        val hasHighlightWord = lower.contains("highlight") ||
+            lower.contains("extended") ||
+            lower.contains("all the action") ||
+            lower.contains("every champions league goal") ||
+            lower.contains("resumen") ||
+            lower.contains("sintesi")
+        val hasScoreline = Regex("""\b\d+\s*[-–:]\s*\d+\b""").containsMatchIn(lower)
+        return hasHighlightWord || hasScoreline
+    }
+
     fun matchesFilter(highlight: FootballHighlight, filter: HighlightFilter): Boolean {
         if (filter == HighlightFilter.ALL) return true
         val hay = "${highlight.competition} ${highlight.title} ${highlight.sourceName}".lowercase(Locale.US)
@@ -179,16 +231,22 @@ object FootballHighlightsParser {
             HighlightFilter.ALL -> true
             HighlightFilter.PREMIER_LEAGUE ->
                 hay.contains("premier league") || hay.contains("england") || hay.contains("epl") ||
-                    hay.contains("sky sports") || hay.contains("arsenal") || hay.contains("chelsea") ||
-                    hay.contains("liverpool") || hay.contains("man city") || hay.contains("manchester")
+                    hay.contains("efl") || hay.contains("sky sports") ||
+                    hay.contains("arsenal") || hay.contains("chelsea") ||
+                    hay.contains("liverpool") || hay.contains("man city") ||
+                    hay.contains("manchester") || hay.contains("aston villa") ||
+                    hay.contains("tottenham") || hay.contains("newcastle")
             HighlightFilter.LA_LIGA ->
                 hay.contains("la liga") || hay.contains("laliga") || hay.contains("spain") ||
-                    hay.contains("real madrid") || hay.contains("barcelona")
+                    hay.contains("real madrid") || hay.contains("barcelona") || hay.contains("atlético") ||
+                    hay.contains("atletico")
             HighlightFilter.UCL_EURO ->
                 hay.contains("champions league") || hay.contains("europa") || hay.contains("uefa") ||
-                    hay.contains("ucl") || hay.contains("tnt sports")
+                    hay.contains("ucl") || hay.contains("conference league")
             HighlightFilter.SERIE_A_BUNDESLIGA ->
-                hay.contains("serie a") || hay.contains("italy") || hay.contains("bundesliga") || hay.contains("germany")
+                hay.contains("serie a") || hay.contains("italy") || hay.contains("bundesliga") ||
+                    hay.contains("germany") || hay.contains("juventus") || hay.contains("milan") ||
+                    hay.contains("inter") || hay.contains("bayern") || hay.contains("dortmund")
         }
     }
 
@@ -362,12 +420,15 @@ object FootballHighlightsParser {
     }
 
     fun deduplicateAndSort(items: List<FootballHighlight>): List<FootballHighlight> {
-        val seenKeys = HashSet<String>()
+        val seenIds = HashSet<String>()
+        val seenUrls = HashSet<String>()
         return items
             .filter { item ->
                 val normTitle = item.title.lowercase(Locale.US).replace(Regex("[^a-z0-9]"), "")
-                val key = item.videoPageUrl.lowercase(Locale.US).ifBlank { normTitle }
-                seenKeys.add(key)
+                val urlKey = item.videoPageUrl.lowercase(Locale.US).ifBlank { normTitle }
+                val idOk = item.id.isNotBlank() && seenIds.add(item.id)
+                val urlOk = seenUrls.add(urlKey)
+                idOk && urlOk
             }
             .sortedByDescending { it.publishedAtMillis }
     }

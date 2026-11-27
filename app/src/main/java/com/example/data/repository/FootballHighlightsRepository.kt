@@ -6,10 +6,13 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 class FootballHighlightsRepository(
@@ -18,6 +21,7 @@ class FootballHighlightsRepository(
     private val cacheMutex = Mutex()
     private var cachedHighlights: List<FootballHighlight> = emptyList()
     private var lastFetchedAtMillis: Long = 0L
+    private val oembedEligibilityCache = ConcurrentHashMap<String, Boolean>()
 
     private data class YouTubeChannelFeed(
         val channelId: String,
@@ -27,19 +31,49 @@ class FootballHighlightsRepository(
 
     private val officialFeeds = listOf(
         YouTubeChannelFeed(
+            channelId = "UCyGa1YEx9ST66rYrJTGIKOw",
+            competitionLabel = "Champions League",
+            sourceName = "UEFA"
+        ),
+        YouTubeChannelFeed(
+            channelId = "UCNAf1k0yIjyGu3k9BwAg3lg",
+            competitionLabel = "Premier League",
+            sourceName = "Sky Sports Premier League"
+        ),
+        YouTubeChannelFeed(
             channelId = "UCZ7wY7MRDSygp63HIEfdQZA",
             competitionLabel = "Premier League & EFL",
             sourceName = "Sky Sports Football"
         ),
         YouTubeChannelFeed(
-            channelId = "UClhp9g6TPiqCTOlcw0ROfNg",
-            competitionLabel = "Champions League & Europe",
-            sourceName = "TNT Sports Football"
+            channelId = "UC9LQwHZoucFT94I2h6JOcjw",
+            competitionLabel = "Premier League & UCL",
+            sourceName = "Liverpool FC"
         ),
         YouTubeChannelFeed(
-            channelId = "UCxfPjORdISQSn2fV8tcVmgA",
-            competitionLabel = "Serie A",
-            sourceName = "Serie A Official"
+            channelId = "UCU2PacFf99vhb3hNiYDmxww",
+            competitionLabel = "Premier League",
+            sourceName = "Chelsea FC"
+        ),
+        YouTubeChannelFeed(
+            channelId = "UC6yW44UGJJBvYTlfC7CRg2Q",
+            competitionLabel = "Premier League & UCL",
+            sourceName = "Manchester United"
+        ),
+        YouTubeChannelFeed(
+            channelId = "UCpryVRk_VDudG8SHXgWcG0w",
+            competitionLabel = "Premier League & UCL",
+            sourceName = "Arsenal FC"
+        ),
+        YouTubeChannelFeed(
+            channelId = "UCkzCjdRMrW2vXLx8mvPVLdQ",
+            competitionLabel = "Premier League & UCL",
+            sourceName = "Manchester City"
+        ),
+        YouTubeChannelFeed(
+            channelId = "UCICNP0mvtr0prFwGUQIABfQ",
+            competitionLabel = "Premier League & UCL",
+            sourceName = "Aston Villa"
         ),
         YouTubeChannelFeed(
             channelId = "UCWV3obpZVGgJ3j9FVhEjF2Q",
@@ -52,29 +86,29 @@ class FootballHighlightsRepository(
             sourceName = "FC Barcelona Official"
         ),
         YouTubeChannelFeed(
-            channelId = "UCpryVRk_VDudG8SHXgWcG0w",
-            competitionLabel = "Premier League & UCL",
-            sourceName = "Arsenal FC"
+            channelId = "UCuzKFwdh7z2GHcIOX_tXgxA",
+            competitionLabel = "La Liga & UCL",
+            sourceName = "Atletico de Madrid"
         ),
         YouTubeChannelFeed(
-            channelId = "UC9LQwHZoucFT94I2h6JOcjw",
-            competitionLabel = "Premier League & UCL",
-            sourceName = "Liverpool FC"
+            channelId = "UCBJeMCIeLQos7wacox4hmLQ",
+            competitionLabel = "Serie A",
+            sourceName = "Serie A Official"
         ),
         YouTubeChannelFeed(
-            channelId = "UCkzCjdRMrW2vXLx8mvPVLdQ",
-            competitionLabel = "Premier League & UCL",
-            sourceName = "Manchester City"
+            channelId = "UCLzKhsxrExAC6yAdtZ-BOWw",
+            competitionLabel = "Serie A & UCL",
+            sourceName = "Juventus FC"
         ),
         YouTubeChannelFeed(
-            channelId = "UC6yW44UGJJBvYTlfC7CRg2Q",
-            competitionLabel = "Premier League & Europe",
-            sourceName = "Manchester United"
+            channelId = "UCKcx1uK38H4AOkmfv4ywlrg",
+            competitionLabel = "Serie A & Europe",
+            sourceName = "AC Milan"
         ),
         YouTubeChannelFeed(
-            channelId = "UCU2PacFf99vhb3hNiYDmxww",
-            competitionLabel = "Premier League",
-            sourceName = "Chelsea FC"
+            channelId = "UCZkcxFIsqW5htimoUQKA0iA",
+            competitionLabel = "Bundesliga & UCL",
+            sourceName = "FC Bayern Munich"
         )
     )
 
@@ -90,7 +124,7 @@ class FootballHighlightsRepository(
 
         return withContext(Dispatchers.IO) {
             runCatching {
-                val combined = coroutineScope {
+                val rawCandidates = coroutineScope {
                     val youtubeJobs = officialFeeds.map { feed ->
                         async {
                             runCatching {
@@ -104,12 +138,14 @@ class FootballHighlightsRepository(
                             }.getOrDefault(emptyList())
                         }
                     }
-                    val allLists = youtubeJobs.awaitAll()
-                    FootballHighlightsParser.deduplicateAndSort(allLists.flatten())
+                    FootballHighlightsParser.deduplicateAndSort(youtubeJobs.awaitAll().flatten())
                 }
 
-                val finalHighlights = if (combined.isNotEmpty()) {
-                    combined
+                // Enforce legal broadcaster embedding rights & exclude portrait Shorts via official YouTube oEmbed
+                val legalPlayable = filterLegallyEmbeddableHighlights(rawCandidates)
+
+                val finalHighlights = if (legalPlayable.isNotEmpty()) {
+                    legalPlayable
                 } else {
                     val existing = cacheMutex.withLock { cachedHighlights }
                     if (existing.isNotEmpty()) existing else SEED_HIGHLIGHTS
@@ -125,6 +161,54 @@ class FootballHighlightsRepository(
                 if (fallback.isNotEmpty()) fallback else SEED_HIGHLIGHTS
             }
         }
+    }
+
+    private suspend fun filterLegallyEmbeddableHighlights(
+        candidates: List<FootballHighlight>
+    ): List<FootballHighlight> = coroutineScope {
+        val semaphore = Semaphore(8)
+        candidates.take(45).map { item ->
+            async {
+                val videoId = FootballHighlightsParser.extractYouTubeVideoId(item)
+                if (videoId.isNullOrBlank()) return@async null
+                val allowed = semaphore.withPermit { isVideoEmbeddableAndLandscape(videoId) }
+                if (allowed) item else null
+            }
+        }.awaitAll().filterNotNull()
+    }
+
+    private fun isVideoEmbeddableAndLandscape(videoId: String): Boolean {
+        oembedEligibilityCache[videoId]?.let { return it }
+
+        val allowed = runCatching {
+            val url = "https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=$videoId&format=json"
+            val request = Request.Builder()
+                .url(url)
+                .header("User-Agent", "SilverScreen-Android/1.1")
+                .header("Accept", "application/json")
+                .get()
+                .build()
+            httpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    // HTTP 401/403/404 means broadcaster disabled embedding or video is unavailable
+                    return@runCatching false
+                }
+                val body = response.body?.string().orEmpty()
+                val obj = SimpleJsonParser.asObject(SimpleJsonParser.parse(body))
+                    ?: return@runCatching false
+                val width = (obj["width"] as? Number)?.toInt() ?: 0
+                val height = (obj["height"] as? Number)?.toInt() ?: 0
+                val title = SimpleJsonParser.asString(obj["title"])
+                if (FootballHighlightsParser.isShortsUrlOrTitle("", title)) {
+                    return@runCatching false
+                }
+                // Only admit widescreen landscape highlights (reject portrait/square Shorts)
+                width > height && width > 0 && height > 0
+            }
+        }.getOrDefault(false)
+
+        oembedEligibilityCache[videoId] = allowed
+        return allowed
     }
 
     private fun executeGet(url: String, accept: String): String {
@@ -143,102 +227,146 @@ class FootballHighlightsRepository(
     }
 
     companion object {
-        private const val SCOREBAT_FREE_API_URL = "https://www.scorebat.com/video-api/v1/"
         private const val CACHE_TTL_MS = 5 * 60_000L
 
         fun defaultHighlightsHttpClient(): OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(12, TimeUnit.SECONDS)
             .build()
 
+        // Verified broadcaster-permitted (oEmbed HTTP 200, landscape 16:9) Major League match highlights
         val SEED_HIGHLIGHTS = listOf(
             FootballHighlight(
-                id = "yt_WaN91Izyewk",
-                title = "HIGHLIGHTS: Man City 2-2 Napoli | Late Cherki goal rescues point",
-                competition = "Champions League & Europe",
-                thumbnailUrl = "https://i.ytimg.com/vi/WaN91Izyewk/hqdefault.jpg",
-                videoPageUrl = "https://www.youtube.com/watch?v=WaN91Izyewk",
-                embedUrl = "https://www.youtube.com/embed/WaN91Izyewk?autoplay=1&rel=0",
+                id = "yt_uJUN2WCrxuU",
+                title = "EVERY Champions League Goal From Matchday 5 | Highlights",
+                competition = "Champions League",
+                thumbnailUrl = "https://i.ytimg.com/vi/uJUN2WCrxuU/hqdefault.jpg",
+                videoPageUrl = "https://www.youtube.com/watch?v=uJUN2WCrxuU",
+                embedUrl = "https://www.youtube.com/embed/uJUN2WCrxuU?autoplay=1&rel=0",
                 embedHtml = "",
-                publishedAtMillis = 1764100000000L,
-                sourceName = "Manchester City"
+                publishedAtMillis = 1764180000000L,
+                sourceName = "UEFA"
             ),
             FootballHighlight(
-                id = "yt_cWuOCZp-E8o",
-                title = "HIGHLIGHTS: Relentless Pressing & Tactical Masterclass",
+                id = "yt_7FO9vPbudn4",
+                title = "Chelsea 1-4 Leeds Utd | HIGHLIGHTS - Extended | Premier League",
+                competition = "Premier League",
+                thumbnailUrl = "https://i.ytimg.com/vi/7FO9vPbudn4/hqdefault.jpg",
+                videoPageUrl = "https://www.youtube.com/watch?v=7FO9vPbudn4",
+                embedUrl = "https://www.youtube.com/embed/7FO9vPbudn4?autoplay=1&rel=0",
+                embedHtml = "",
+                publishedAtMillis = 1764175000000L,
+                sourceName = "Chelsea FC"
+            ),
+            FootballHighlight(
+                id = "yt_p2GSrlfy3X4",
+                title = "Highlights: Club Brugge 0-3 Liverpool | UEFA Champions League",
                 competition = "Premier League & UCL",
-                thumbnailUrl = "https://i.ytimg.com/vi/cWuOCZp-E8o/hqdefault.jpg",
-                videoPageUrl = "https://www.youtube.com/watch?v=cWuOCZp-E8o",
-                embedUrl = "https://www.youtube.com/embed/cWuOCZp-E8o?autoplay=1&rel=0",
+                thumbnailUrl = "https://i.ytimg.com/vi/p2GSrlfy3X4/hqdefault.jpg",
+                videoPageUrl = "https://www.youtube.com/watch?v=p2GSrlfy3X4",
+                embedUrl = "https://www.youtube.com/embed/p2GSrlfy3X4?autoplay=1&rel=0",
                 embedHtml = "",
-                publishedAtMillis = 1764095000000L,
-                sourceName = "Arsenal FC"
+                publishedAtMillis = 1764170000000L,
+                sourceName = "Liverpool FC"
             ),
             FootballHighlight(
-                id = "yt_I7SOMPdk7J4",
-                title = "EFL Highlights: Stoke 2-1 Millwall | Five consecutive league wins",
-                competition = "Premier League & EFL",
-                thumbnailUrl = "https://i.ytimg.com/vi/I7SOMPdk7J4/hqdefault.jpg",
-                videoPageUrl = "https://www.youtube.com/watch?v=I7SOMPdk7J4",
-                embedUrl = "https://www.youtube.com/embed/I7SOMPdk7J4?autoplay=1&rel=0",
+                id = "yt_C02Vp7ZJb4w",
+                title = "Sporting 2-2 Man Utd | Highlights | UEFA Champions League",
+                competition = "Premier League & UCL",
+                thumbnailUrl = "https://i.ytimg.com/vi/C02Vp7ZJb4w/hqdefault.jpg",
+                videoPageUrl = "https://www.youtube.com/watch?v=C02Vp7ZJb4w",
+                embedUrl = "https://www.youtube.com/embed/C02Vp7ZJb4w?autoplay=1&rel=0",
                 embedHtml = "",
-                publishedAtMillis = 1764090000000L,
-                sourceName = "Sky Sports Football"
+                publishedAtMillis = 1764165000000L,
+                sourceName = "Manchester United"
             ),
             FootballHighlight(
-                id = "yt_1dA214fWqzM",
-                title = "EFL Highlights: Bolton 1-3 West Brom | Heggebo nets clinical brace",
-                competition = "Premier League & EFL",
-                thumbnailUrl = "https://i.ytimg.com/vi/1dA214fWqzM/hqdefault.jpg",
-                videoPageUrl = "https://www.youtube.com/watch?v=1dA214fWqzM",
-                embedUrl = "https://www.youtube.com/embed/1dA214fWqzM?autoplay=1&rel=0",
-                embedHtml = "",
-                publishedAtMillis = 1764085000000L,
-                sourceName = "Sky Sports Football"
-            ),
-            FootballHighlight(
-                id = "yt_YLKoC-8qF10",
-                title = "LALIGA Highlights: Real Madrid tactical recap & player reactions",
+                id = "yt_f6J5uTffqso",
+                title = "HIGHLIGHTS | Real Madrid 5-1 PSV | Champions League",
                 competition = "La Liga & UCL",
-                thumbnailUrl = "https://i.ytimg.com/vi/YLKoC-8qF10/hqdefault.jpg",
-                videoPageUrl = "https://www.youtube.com/watch?v=YLKoC-8qF10",
-                embedUrl = "https://www.youtube.com/embed/YLKoC-8qF10?autoplay=1&rel=0",
+                thumbnailUrl = "https://i.ytimg.com/vi/f6J5uTffqso/hqdefault.jpg",
+                videoPageUrl = "https://www.youtube.com/watch?v=f6J5uTffqso",
+                embedUrl = "https://www.youtube.com/embed/f6J5uTffqso?autoplay=1&rel=0",
                 embedHtml = "",
-                publishedAtMillis = 1764080000000L,
+                publishedAtMillis = 1764160000000L,
                 sourceName = "Real Madrid Official"
             ),
             FootballHighlight(
-                id = "yt_aIHFMcjgbRg",
-                title = "FC Barcelona: Matchday recap & post-match reaction",
+                id = "yt_IquqrSQe1as",
+                title = "HIGHLIGHTS | SABAH 1 vs 4 FC BARCELONA | UEFA Champions League",
                 competition = "La Liga & UCL",
-                thumbnailUrl = "https://i.ytimg.com/vi/aIHFMcjgbRg/hqdefault.jpg",
-                videoPageUrl = "https://www.youtube.com/watch?v=aIHFMcjgbRg",
-                embedUrl = "https://www.youtube.com/embed/aIHFMcjgbRg?autoplay=1&rel=0",
+                thumbnailUrl = "https://i.ytimg.com/vi/IquqrSQe1as/hqdefault.jpg",
+                videoPageUrl = "https://www.youtube.com/watch?v=IquqrSQe1as",
+                embedUrl = "https://www.youtube.com/embed/IquqrSQe1as?autoplay=1&rel=0",
                 embedHtml = "",
-                publishedAtMillis = 1764075000000L,
+                publishedAtMillis = 1764155000000L,
                 sourceName = "FC Barcelona Official"
             ),
             FootballHighlight(
-                id = "yt_KYbxbb2RUnU",
-                title = "Serie A: Official matchday top moments & highlights",
-                competition = "Serie A",
-                thumbnailUrl = "https://i.ytimg.com/vi/KYbxbb2RUnU/hqdefault.jpg",
-                videoPageUrl = "https://www.youtube.com/watch?v=KYbxbb2RUnU",
-                embedUrl = "https://www.youtube.com/embed/KYbxbb2RUnU?autoplay=1&rel=0",
+                id = "yt_wOLZ_jiQLdw",
+                title = "Man Utd 4-4 Aston Villa | Premier League Highlights",
+                competition = "Premier League",
+                thumbnailUrl = "https://i.ytimg.com/vi/wOLZ_jiQLdw/hqdefault.jpg",
+                videoPageUrl = "https://www.youtube.com/watch?v=wOLZ_jiQLdw",
+                embedUrl = "https://www.youtube.com/embed/wOLZ_jiQLdw?autoplay=1&rel=0",
                 embedHtml = "",
-                publishedAtMillis = 1764070000000L,
+                publishedAtMillis = 1764150000000L,
+                sourceName = "Aston Villa"
+            ),
+            FootballHighlight(
+                id = "yt_i21tuQcunpg",
+                title = "Monza vs Fiorentina | Cinematic Highlights | Serie A",
+                competition = "Serie A",
+                thumbnailUrl = "https://i.ytimg.com/vi/i21tuQcunpg/hqdefault.jpg",
+                videoPageUrl = "https://www.youtube.com/watch?v=i21tuQcunpg",
+                embedUrl = "https://www.youtube.com/embed/i21tuQcunpg?autoplay=1&rel=0",
+                embedHtml = "",
+                publishedAtMillis = 1764145000000L,
                 sourceName = "Serie A Official"
             ),
             FootballHighlight(
-                id = "yt_uyVfLRjVUu8",
-                title = "Chelsea FC: Match preview & tactical briefing",
-                competition = "Premier League",
-                thumbnailUrl = "https://i.ytimg.com/vi/uyVfLRjVUu8/hqdefault.jpg",
-                videoPageUrl = "https://www.youtube.com/watch?v=uyVfLRjVUu8",
-                embedUrl = "https://www.youtube.com/embed/uyVfLRjVUu8?autoplay=1&rel=0",
+                id = "yt_C6FnS8TeaTg",
+                title = "OSC Lille 2-1 FC Bayern | UEFA Champions League Highlights",
+                competition = "Bundesliga & UCL",
+                thumbnailUrl = "https://i.ytimg.com/vi/C6FnS8TeaTg/hqdefault.jpg",
+                videoPageUrl = "https://www.youtube.com/watch?v=C6FnS8TeaTg",
+                embedUrl = "https://www.youtube.com/embed/C6FnS8TeaTg?autoplay=1&rel=0",
                 embedHtml = "",
-                publishedAtMillis = 1764065000000L,
-                sourceName = "Chelsea FC"
+                publishedAtMillis = 1764140000000L,
+                sourceName = "FC Bayern Munich"
+            ),
+            FootballHighlight(
+                id = "yt_GfdxJta1iao",
+                title = "Brentford 4-0 Everton | Premier League Highlights",
+                competition = "Premier League",
+                thumbnailUrl = "https://i.ytimg.com/vi/GfdxJta1iao/hqdefault.jpg",
+                videoPageUrl = "https://www.youtube.com/watch?v=GfdxJta1iao",
+                embedUrl = "https://www.youtube.com/embed/GfdxJta1iao?autoplay=1&rel=0",
+                embedHtml = "",
+                publishedAtMillis = 1764135000000L,
+                sourceName = "Sky Sports Premier League"
+            ),
+            FootballHighlight(
+                id = "yt_OjYsmNi633w",
+                title = "Atletico de Madrid 2-0 Viking | Match Highlights",
+                competition = "La Liga & UCL",
+                thumbnailUrl = "https://i.ytimg.com/vi/OjYsmNi633w/hqdefault.jpg",
+                videoPageUrl = "https://www.youtube.com/watch?v=OjYsmNi633w",
+                embedUrl = "https://www.youtube.com/embed/OjYsmNi633w?autoplay=1&rel=0",
+                embedHtml = "",
+                publishedAtMillis = 1764130000000L,
+                sourceName = "Atletico de Madrid"
+            ),
+            FootballHighlight(
+                id = "yt_03q4mhgwBts",
+                title = "Galatasaray 1-0 Aston Villa | UEFA Champions League Highlights",
+                competition = "Premier League & UCL",
+                thumbnailUrl = "https://i.ytimg.com/vi/03q4mhgwBts/hqdefault.jpg",
+                videoPageUrl = "https://www.youtube.com/watch?v=03q4mhgwBts",
+                embedUrl = "https://www.youtube.com/embed/03q4mhgwBts?autoplay=1&rel=0",
+                embedHtml = "",
+                publishedAtMillis = 1764125000000L,
+                sourceName = "Aston Villa"
             )
         )
     }

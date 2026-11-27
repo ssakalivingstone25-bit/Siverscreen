@@ -120,8 +120,8 @@ fun NewsScreen(
             ) {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(top = 12.dp, bottom = 28.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                    contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     item(key = "news_header") {
                         NewsHeaderBanner(
@@ -338,112 +338,84 @@ private fun NewsHeaderBanner(
     isRefreshing: Boolean,
     onRefresh: () -> Unit
 ) {
-    Card(
+    Surface(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
     ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            Canvas(modifier = Modifier.matchParentSize()) {
-                val glow = Offset(size.width * 0.85f, size.height * 0.2f)
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(AmberPrimary.copy(alpha = 0.16f), Color.Transparent),
-                        center = glow,
-                        radius = size.maxDimension * 0.55f
-                    ),
-                    center = glow,
-                    radius = size.maxDimension * 0.55f
-                )
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = EmeraldMatch.copy(alpha = 0.15f),
-                        border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.5f))
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        ) {
-                            Icon(
-                                imageVector = FontAwesomeIcons.Solid.BroadcastTower,
-                                contentDescription = null,
-                                tint = EmeraldMatch,
-                                modifier = Modifier.size(11.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "LIVE NEWSWIRE • UGANDA & WORLD",
-                                fontFamily = CinemaBrandFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 10.sp,
-                                letterSpacing = 1.1.sp,
-                                color = EmeraldMatch,
-                                maxLines = 1
-                            )
-                        }
-                    }
                     Text(
                         text = "Daily Newsroom",
-                        style = MaterialTheme.typography.headlineMedium,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                    val refreshedLabel = if (lastUpdatedMillis > 0L) {
-                        "Updated ${NewsRepository.formatRelativeTime(lastUpdatedMillis)}"
-                    } else {
-                        "Live RSS feeds"
-                    }
-                    Text(
-                        text = "$ugandaCount Uganda • $totalCount total stories • $refreshedLabel",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(8.dp))
-
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
-                ) {
-                    IconButton(
-                        onClick = onRefresh,
-                        enabled = !isRefreshing,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("news_refresh_button")
+                    Surface(
+                        shape = RoundedCornerShape(4.dp),
+                        color = EmeraldMatch.copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.5f))
                     ) {
-                        if (isRefreshing) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        } else {
-                            Icon(
-                                imageVector = FontAwesomeIcons.Solid.SyncAlt,
-                                contentDescription = "Refresh news",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
+                        Text(
+                            text = "LIVE",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = EmeraldMatch,
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                        )
                     }
+                }
+                val refreshedLabel = if (lastUpdatedMillis > 0L) {
+                    NewsRepository.formatRelativeTime(lastUpdatedMillis)
+                } else {
+                    "Live RSS"
+                }
+                Text(
+                    text = "$ugandaCount UG • $totalCount stories • $refreshedLabel",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            IconButton(
+                onClick = onRefresh,
+                enabled = !isRefreshing,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("news_refresh_button")
+            ) {
+                if (isRefreshing) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                } else {
+                    Icon(
+                        imageVector = FontAwesomeIcons.Solid.SyncAlt,
+                        contentDescription = "Refresh news",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(15.dp)
+                    )
                 }
             }
         }
@@ -477,7 +449,7 @@ private fun LeadNewsCard(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(200.dp)
+                        .height(172.dp)
                         .background(MaterialTheme.colorScheme.surfaceContainer)
                 ) {
                     SubcomposeAsyncImage(
@@ -1018,10 +990,10 @@ private fun LiveNewsBroadcastsSection(
                 val isUgandaStation = LiveNewsBroadcastRepository.isUgandaBroadcast(broadcast)
                 Card(
                     modifier = Modifier
-                        .width(276.dp)
+                        .width(246.dp)
                         .clickable { onWatchBroadcast(broadcast) }
                         .testTag("live_news_card_${broadcast.id}"),
-                    shape = MaterialTheme.shapes.large,
+                    shape = MaterialTheme.shapes.medium,
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                     border = BorderStroke(
                         1.2.dp,
@@ -1033,8 +1005,8 @@ private fun LiveNewsBroadcastsSection(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                            .padding(11.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),

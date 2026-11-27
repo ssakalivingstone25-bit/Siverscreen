@@ -33,7 +33,7 @@ import compose.icons.fontawesomeicons.solid.Newspaper
 enum class PulseHubTab(val id: String, val label: String) {
     HEADLINES("headlines", "News"),
     FOOTBALL("football", "Football"),
-    RADIO("radio", "Radio FM")
+    RADIO("radio", "Radio")
 }
 
 @Composable
@@ -78,7 +78,7 @@ fun PulseHubScreen(
                     label = PulseHubTab.HEADLINES.label,
                     icon = FontAwesomeIcons.Solid.Newspaper,
                     badgeText = when {
-                        newsUiState.liveBroadcasts.isNotEmpty() -> "${newsUiState.liveBroadcasts.size} LIVE"
+                        newsUiState.liveBroadcasts.isNotEmpty() -> "${newsUiState.liveBroadcasts.size}"
                         newsUiState.totalCount > 0 -> "${newsUiState.totalCount}"
                         else -> null
                     },
@@ -90,7 +90,7 @@ fun PulseHubScreen(
                     label = PulseHubTab.FOOTBALL.label,
                     icon = FontAwesomeIcons.Solid.Futbol,
                     badgeText = when {
-                        liveMatchesCount > 0 -> "$liveMatchesCount LIVE"
+                        liveMatchesCount > 0 -> "$liveMatchesCount"
                         footballUiState.liveChannels.isNotEmpty() -> "${footballUiState.liveChannels.size}"
                         else -> null
                     },
@@ -102,7 +102,7 @@ fun PulseHubScreen(
                     label = PulseHubTab.RADIO.label,
                     icon = FontAwesomeIcons.Solid.BroadcastTower,
                     badgeText = when {
-                        radioPlaybackState.isPlaying -> "ON AIR"
+                        radioPlaybackState.isPlaying -> "ON"
                         radioUiState.stations.isNotEmpty() -> "${radioUiState.stations.size}"
                         else -> null
                     },

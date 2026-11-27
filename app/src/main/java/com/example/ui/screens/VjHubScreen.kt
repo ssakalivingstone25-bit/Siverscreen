@@ -170,18 +170,18 @@ fun VjHubScreen(
 
             LazyColumn(
                 modifier = modifier.fillMaxSize(),
-                contentPadding = PaddingValues(top = 12.dp, bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp)
+                contentPadding = PaddingValues(top = 10.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 item(key = "vj_header") {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         SectionHeader(
                             title = "VJ Narrators",
-                            subtitle = "Watch or download movies organized by narrator"
+                            subtitle = "Active: ${selectedGroup.vjName} (${selectedGroup.movies.size} ${if (selectedGroup.movies.size == 1) "title" else "titles"})"
                         )
                         LazyRow(
                             contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             items(data.groups, key = { it.vjName }) { group ->
                                 val active = group.vjName.equals(selectedGroup.vjName, ignoreCase = true)
@@ -190,54 +190,6 @@ fun VjHubScreen(
                                     movieCount = group.movies.size,
                                     selected = active,
                                     onClick = { onSelectVj(group.vjName) }
-                                )
-                            }
-                        }
-                    }
-                }
-
-                item(key = "vj_spotlight_${selectedGroup.vjName}") {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                        shape = MaterialTheme.shapes.large,
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant
-                        ),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(18.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                modifier = Modifier.size(60.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = FontAwesomeIcons.Solid.MicrophoneAlt,
-                                        contentDescription = selectedGroup.vjName,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                }
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = selectedGroup.vjName,
-                                    style = MaterialTheme.typography.headlineMedium,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = "${selectedGroup.movies.size} uploaded ${if (selectedGroup.movies.size == 1) "movie" else "movies"} ready to watch",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.primary
                                 )
                             }
                         }
@@ -361,13 +313,13 @@ private fun VjMovieRowCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(10.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .width(96.dp)
-                    .height(144.dp)
+                    .width(82.dp)
+                    .height(120.dp)
                     .clip(MaterialTheme.shapes.small)
                     .background(MaterialTheme.colorScheme.surfaceContainer)
             ) {
