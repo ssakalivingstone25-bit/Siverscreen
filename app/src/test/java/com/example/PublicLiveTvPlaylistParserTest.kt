@@ -57,6 +57,8 @@ class PublicLiveTvPlaylistParserTest {
             https://uvotv-aniview.global.ssl.fastly.net/hls/live/2119694/ntvuganda/playlist.m3u8
             #EXTINF:-1 tvg-id="GalaxyTV.ug" group-title="Entertainment",Galaxy TV (720p)
             https://cdn.example.org/hls/galaxytv/master.m3u8
+            #EXTINF:-1 tvg-id="BBSTV.ug" group-title="Luganda",BBS TV (720p)
+            https://cdn.example.org/hls/bbstv/master.m3u8
             """.trimIndent()
         )
 
@@ -67,9 +69,23 @@ class PublicLiveTvPlaylistParserTest {
 
         assertTrue(merged.any { it.broadcasterName == "UBC TV Uganda" })
         assertTrue(merged.any { it.broadcasterName == "NTV Uganda" })
+        assertTrue(merged.any { it.broadcasterName == "Salt TV" })
+        assertTrue(merged.any { it.broadcasterName == "Channel 44" })
+        assertTrue(merged.any { it.broadcasterName == "Top TV" })
+        assertTrue(merged.any { it.broadcasterName == "Salaam TV" })
+        assertTrue(merged.any { it.broadcasterName == "TV West" })
+        assertTrue(merged.any { it.broadcasterName == "TV East" })
         assertTrue(merged.any { it.broadcasterName == "Galaxy TV" })
+        assertTrue(merged.any { it.broadcasterName == "BBS TV" })
         assertTrue(merged.any { it.broadcasterName == "CGTN English" })
         assertEquals(1, merged.count { it.broadcasterName == "NTV Uganda" })
+        assertTrue(
+            LiveNewsBroadcastRepository.getFallbackUrls(
+                broadcastId = "ug_nbs_tv",
+                titleOrName = "NBS TV Uganda",
+                currentStreamUrl = "https://uvotv-aniview.global.ssl.fastly.net/hls/live/2119694/nbs/playlist.m3u8"
+            ).isNotEmpty()
+        )
     }
 
     @Test
@@ -82,5 +98,7 @@ class PublicLiveTvPlaylistParserTest {
         val sports = LiveMatchChannelRepository.DEFAULT_SPORTS_CHANNELS
         assertTrue(sports.any { LiveMatchChannelRepository.isUgandaSportsChannel(it) })
         assertTrue(sports.any { !LiveMatchChannelRepository.isUgandaSportsChannel(it) })
+        assertTrue(sports.any { it.matchTitle.contains("Salt TV", ignoreCase = true) })
+        assertTrue(sports.any { it.matchTitle.contains("Bukedde TV 2", ignoreCase = true) })
     }
 }

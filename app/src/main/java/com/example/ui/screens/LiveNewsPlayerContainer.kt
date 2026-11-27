@@ -61,6 +61,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.repository.LiveNewsBroadcastRepository
 import com.example.model.LiveNewsBroadcast
 import com.example.player.PipWindowHelper
 import com.example.player.SilverScreenCastManager
@@ -117,6 +118,7 @@ fun LiveNewsPlayerContainer(
     var activeCategory by remember(initialCategory) { mutableStateOf(initialCategory) }
     var activeQuality by remember(initialQualityLabel) { mutableStateOf(initialQualityLabel) }
     var activeStreamUrl by remember(initialStreamUrl) { mutableStateOf(initialStreamUrl) }
+    var failedStreamUrls by remember(activeBroadcastId) { mutableStateOf(emptySet<String>()) }
 
     val exitPlayer: () -> Unit = {
         activity.setLandscapeFullscreen(false)
@@ -130,6 +132,20 @@ fun LiveNewsPlayerContainer(
         subtitle = activeCategory,
         onExitPlayer = exitPlayer
     )
+
+    LaunchedEffect(controller.playbackError, activeBroadcastId, activeStreamUrl) {
+        if (controller.playbackError != null) {
+            val nextBackup = LiveNewsBroadcastRepository.getFallbackUrls(
+                broadcastId = activeBroadcastId,
+                titleOrName = activeTitle,
+                currentStreamUrl = activeStreamUrl
+            ).firstOrNull { candidate -> candidate !in failedStreamUrls }
+            if (nextBackup != null) {
+                failedStreamUrls = failedStreamUrls + activeStreamUrl
+                activeStreamUrl = nextBackup
+            }
+        }
+    }
 
     var isFullscreen by remember { mutableStateOf(false) }
     var isLocked by remember { mutableStateOf(false) }

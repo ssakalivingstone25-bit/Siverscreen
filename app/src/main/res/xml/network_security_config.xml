@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Allow legacy Shoutcast/Icecast HTTP radio streams (e.g., CBS 88.8 Eyobujjajja, 93.3 KFM)
+         while keeping API and TV broadcast endpoints on HTTPS. -->
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

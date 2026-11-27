@@ -6,16 +6,23 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import java.util.Locale
 import java.util.UUID
 
 class LiveMatchChannelRepository(
-    private val firestore: FirebaseFirestore
+    private val firestore: FirebaseFirestore,
+    private val streamVerifier: LiveTvStreamVerifier = LiveTvStreamVerifier.shared
 ) {
     private val collection = firestore.collection(COLLECTION_LIVE_MATCH_CHANNELS)
+    private val refreshTick = MutableStateFlow(0)
 
     private fun DocumentSnapshot.toChannelOrNull(): LiveMatchChannel? =
         runCatching {
@@ -24,32 +31,72 @@ class LiveMatchChannelRepository(
             Log.w(TAG, "Skipping malformed liveMatchChannel doc $id", err)
         }.getOrNull()
 
+    fun refreshChannels() {
+        refreshTick.value += 1
+    }
+
     fun observeActiveChannels(): Flow<List<LiveMatchChannel>> = callbackFlow {
-        trySend(DEFAULT_SPORTS_CHANNELS)
+        var latestRemoteChannels: List<LiveMatchChannel> = emptyList()
+        var verifyJob: Job? = null
+
+        fun scheduleVerifyAndEmit(bypassCache: Boolean = false) {
+            val combined = if (latestRemoteChannels.isEmpty()) {
+                DEFAULT_SPORTS_CHANNELS
+            } else {
+                val remoteIds = latestRemoteChannels.map { it.id }.toSet()
+                latestRemoteChannels + DEFAULT_SPORTS_CHANNELS.filterNot { it.id in remoteIds }
+            }
+            trySend(combined)
+
+            verifyJob?.cancel()
+            verifyJob = launch(Dispatchers.IO) {
+                val verified = streamVerifier.verifyMatchChannels(
+                    candidates = combined,
+                    extraFallbacksProvider = { channel ->
+                        getFallbackUrls(
+                            channelId = channel.id,
+                            title = channel.matchTitle,
+                            currentStreamUrl = channel.streamUrl
+                        )
+                    },
+                    bypassCache = bypassCache
+                )
+                trySend(verified)
+            }
+        }
+
+        scheduleVerifyAndEmit(bypassCache = false)
+
+        val refreshJob = launch {
+            refreshTick.collect { tick ->
+                if (tick > 0) {
+                    scheduleVerifyAndEmit(bypassCache = true)
+                }
+            }
+        }
+
         val registration = collection
             .whereEqualTo("active", true)
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     Log.w(TAG, "observeActiveChannels error", error)
-                    trySend(DEFAULT_SPORTS_CHANNELS)
+                    scheduleVerifyAndEmit(bypassCache = false)
                     return@addSnapshotListener
                 }
-                val remoteChannels = snapshot?.documents
+                latestRemoteChannels = snapshot?.documents
                     ?.mapNotNull { it.toChannelOrNull() }
                     ?.sortedWith(
                         compareByDescending<LiveMatchChannel> { it.liveNow }
                             .thenByDescending { it.updatedAt?.seconds ?: 0L }
                     )
                     .orEmpty()
-                val combined = if (remoteChannels.isEmpty()) {
-                    DEFAULT_SPORTS_CHANNELS
-                } else {
-                    val remoteIds = remoteChannels.map { it.id }.toSet()
-                    remoteChannels + DEFAULT_SPORTS_CHANNELS.filterNot { it.id in remoteIds }
-                }
-                trySend(combined)
+                scheduleVerifyAndEmit(bypassCache = false)
             }
-        awaitClose { registration.remove() }
+        awaitClose {
+            verifyJob?.cancel()
+            refreshJob.cancel()
+            registration.remove()
+        }
     }
 
     fun observeCuratorChannels(publisherId: String): Flow<List<LiveMatchChannel>> = callbackFlow {
@@ -189,14 +236,32 @@ class LiveMatchChannelRepository(
         private val ID_REGEX = Regex("^[a-zA-Z0-9_\\-]+$")
         private const val TAG = "LiveMatchChannelRepo"
 
+        fun getFallbackUrls(
+            channelId: String,
+            title: String,
+            currentStreamUrl: String
+        ): List<String> = LiveNewsBroadcastRepository.getFallbackUrls(
+            broadcastId = channelId.replace("ug_sports_", "ug_"),
+            titleOrName = title,
+            currentStreamUrl = currentStreamUrl
+        )
+
         fun isUgandaSportsChannel(channel: LiveMatchChannel): Boolean {
             if (channel.id.startsWith("ug_", ignoreCase = true)) return true
-            val text = "${channel.matchTitle} ${channel.competition} ${channel.homeTeam} ${channel.awayTeam}".lowercase()
+            val text = "${channel.matchTitle} ${channel.competition} ${channel.homeTeam} ${channel.awayTeam}"
+                .lowercase(Locale.US)
             return text.contains("uganda") ||
                 text.contains("ubc") ||
                 text.contains("nbs") ||
                 text.contains("ntv") ||
                 text.contains("bukedde") ||
+                text.contains("salt") ||
+                text.contains("galaxy") ||
+                text.contains("tv west") ||
+                text.contains("tv east") ||
+                text.contains("channel 44") ||
+                text.contains("bbs") ||
+                text.contains("sanyuka") ||
                 text.contains("upl")
         }
 
@@ -221,7 +286,7 @@ class LiveMatchChannelRepository(
                 competition = "Uganda FTA • Sports & UPL",
                 homeTeam = "Uganda PL",
                 awayTeam = "Sports Live",
-                streamUrl = "https://readymedia.moderntv.cloud:8092/distribute/readymedia/NBSTV_stream_qb/5-20-hls/live.m3u8",
+                streamUrl = "https://uvotv-aniview.global.ssl.fastly.net/hls/live/2119694/nbs/playlist.m3u8",
                 qualityLabel = "720p HD",
                 kickoffInfo = "UGANDA FTA",
                 liveNow = true,
@@ -261,6 +326,58 @@ class LiveMatchChannelRepository(
                 homeTeam = "Kampala",
                 awayTeam = "Live TV",
                 streamUrl = "https://stream.hydeinnovations.com/bukedde1flussonic/index.m3u8",
+                qualityLabel = "720p HD",
+                kickoffInfo = "UGANDA FTA",
+                liveNow = true,
+                active = true
+            ),
+            LiveMatchChannel(
+                id = "ug_sports_bukedde_tv_2",
+                publisherId = "system_public_uganda",
+                matchTitle = "Bukedde TV 2 — Weekend Sport & Entertainment",
+                competition = "Uganda FTA • Live TV",
+                homeTeam = "Uganda",
+                awayTeam = "Studio",
+                streamUrl = "https://stream.hydeinnovations.com/bukedde2flussonic/index.m3u8",
+                qualityLabel = "720p HD",
+                kickoffInfo = "UGANDA FTA",
+                liveNow = true,
+                active = true
+            ),
+            LiveMatchChannel(
+                id = "ug_sports_salt_tv",
+                publisherId = "system_public_uganda",
+                matchTitle = "Salt TV Uganda — Live Community & Sport",
+                competition = "Uganda FTA • Kampala Live",
+                homeTeam = "Salt TV",
+                awayTeam = "Live Feed",
+                streamUrl = "https://uvotv-aniview.global.ssl.fastly.net/hls/live/2119694/salttv/playlist.m3u8",
+                qualityLabel = "720p HD",
+                kickoffInfo = "UGANDA FTA",
+                liveNow = true,
+                active = true
+            ),
+            LiveMatchChannel(
+                id = "ug_sports_galaxy_tv",
+                publisherId = "system_public_uganda",
+                matchTitle = "Galaxy TV Uganda — Urban Sports & Live Shows",
+                competition = "Uganda FTA • Live TV",
+                homeTeam = "Galaxy",
+                awayTeam = "Live TV",
+                streamUrl = "https://livestream.galaxytv.ug/jikonkone/playlist.m3u8",
+                qualityLabel = "720p HD",
+                kickoffInfo = "UGANDA FTA",
+                liveNow = true,
+                active = true
+            ),
+            LiveMatchChannel(
+                id = "ug_sports_tv_west",
+                publisherId = "system_public_uganda",
+                matchTitle = "TV West Uganda — Regional Sports & News",
+                competition = "Uganda FTA • Western Region",
+                homeTeam = "Western UG",
+                awayTeam = "Live TV",
+                streamUrl = "https://stream.hydeinnovations.com/tvwest-flussonic/index.m3u8",
                 qualityLabel = "720p HD",
                 kickoffInfo = "UGANDA FTA",
                 liveNow = true,

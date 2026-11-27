@@ -4,6 +4,7 @@ import com.example.data.repository.LiveRadioRepository
 import com.example.data.repository.RadioStationParser
 import com.example.model.RadioCategory
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -67,9 +68,81 @@ class LiveRadioParserTest {
     }
 
     @Test
+    fun `allows http Shoutcast streams and strictly filters Ugandan brands when targeted search runs`() {
+        val rawJson = """
+            [
+              {
+                "stationuuid": "cbs-888",
+                "name": "CBS 88.8 FM Eyobujjajja",
+                "url_resolved": "http://s5.voscast.com:9908/EYOBUJJAJJA",
+                "tags": "luganda,talk,buganda",
+                "country": "",
+                "countrycode": "",
+                "bitrate": 96,
+                "ssl_error": 0,
+                "lastcheckok": 1
+              },
+              {
+                "stationuuid": "us-cbs",
+                "name": "CBS News Radio New York",
+                "url_resolved": "https://live.example.us/cbsnews.mp3",
+                "tags": "news,usa",
+                "country": "United States",
+                "countrycode": "US",
+                "bitrate": 128,
+                "ssl_error": 0,
+                "lastcheckok": 1
+              },
+              {
+                "stationuuid": "bukedde-1005",
+                "name": "Bukedde FM 100.5",
+                "url_resolved": "https://stream.example.ug/bukeddefm.pls",
+                "tags": "luganda,music,news",
+                "country": "Uganda",
+                "countrycode": "UG",
+                "bitrate": 64,
+                "ssl_error": 0,
+                "lastcheckok": 0
+              }
+            ]
+        """.trimIndent()
+
+        val parsed = RadioStationParser.parseRadioBrowserJson(
+            rawJson = rawJson,
+            allowHttpStreams = true,
+            includeUnchecked = true,
+            requireUgandanMatch = true
+        )
+
+        assertEquals(2, parsed.size)
+        assertTrue(parsed.any { it.name == "CBS 88.8 FM Eyobujjajja" && it.isUgandan })
+        assertTrue(parsed.any { it.name == "Bukedde FM 100.5" && it.isUgandan })
+        assertFalse(parsed.any { it.name.contains("New York") })
+    }
+
+    @Test
+    fun `extracts stream URLs from pls and m3u radio playlists`() {
+        val pls = """
+            [playlist]
+            NumberOfEntries=1
+            File1=http://s5.voscast.com:9908/EYOBUJJAJJA
+            Title1=CBS Eyobujjajja
+        """.trimIndent()
+        val m3u = """
+            #EXTM3U
+            #EXTINF:-1,Bukedde FM
+            https://stream.example.ug/bukedde
+        """.trimIndent()
+
+        assertEquals("http://s5.voscast.com:9908/EYOBUJJAJJA", RadioStationParser.extractStreamUrlFromPlaylist(pls))
+        assertEquals("https://stream.example.ug/bukedde", RadioStationParser.extractStreamUrlFromPlaylist(m3u))
+    }
+
+    @Test
     fun `merges built-in seeds and remote stations without duplicate URLs`() {
         val seeds = LiveRadioRepository.builtInStations()
-        assertTrue(seeds.isNotEmpty())
+        assertTrue(seeds.any { it.name.contains("Eyobujjajja", ignoreCase = true) })
+        assertTrue(seeds.any { it.name.contains("KFM", ignoreCase = true) })
         val merged = RadioStationParser.mergeStations(seeds, seeds)
         assertEquals(seeds.size, merged.size)
     }

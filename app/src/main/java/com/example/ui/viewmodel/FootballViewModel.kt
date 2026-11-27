@@ -221,6 +221,7 @@ class FootballViewModel(
     }
 
     fun refresh() {
+        liveChannelRepository.refreshChannels()
         loadLeague(forceRefresh = true)
         loadHighlights(forceRefresh = true)
         syncPriorityCompetitionsInBackground()

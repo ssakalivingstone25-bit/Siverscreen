@@ -61,6 +61,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.repository.LiveMatchChannelRepository
 import com.example.model.FootballMatch
 import com.example.model.LiveMatchChannel
 import com.example.model.MatchStatusPhase
@@ -120,6 +121,7 @@ fun LiveFootballPlayerContainer(
     var activeCompetition by remember(initialCompetition) { mutableStateOf(initialCompetition) }
     var activeQuality by remember(initialQualityLabel) { mutableStateOf(initialQualityLabel) }
     var activeStreamUrl by remember(initialStreamUrl) { mutableStateOf(initialStreamUrl) }
+    var failedStreamUrls by remember(activeChannelId) { mutableStateOf(emptySet<String>()) }
 
     val exitPlayer: () -> Unit = {
         activity.setLandscapeFullscreen(false)
@@ -133,6 +135,20 @@ fun LiveFootballPlayerContainer(
         subtitle = activeCompetition,
         onExitPlayer = exitPlayer
     )
+
+    LaunchedEffect(controller.playbackError, activeChannelId, activeStreamUrl) {
+        if (controller.playbackError != null) {
+            val nextBackup = LiveMatchChannelRepository.getFallbackUrls(
+                channelId = activeChannelId,
+                title = activeTitle,
+                currentStreamUrl = activeStreamUrl
+            ).firstOrNull { candidate -> candidate !in failedStreamUrls }
+            if (nextBackup != null) {
+                failedStreamUrls = failedStreamUrls + activeStreamUrl
+                activeStreamUrl = nextBackup
+            }
+        }
+    }
 
     var isFullscreen by remember { mutableStateOf(false) }
     var isLocked by remember { mutableStateOf(false) }

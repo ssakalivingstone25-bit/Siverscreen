@@ -16,6 +16,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
+import com.example.data.repository.LiveRadioRepository
 import com.example.model.LowBandwidthAbrConfig
 import com.example.model.RadioStation
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,6 +36,7 @@ object RadioAudioManager {
 
     private var appContext: Context? = null
     private var exoPlayer: ExoPlayer? = null
+    private val failedUrlsForActiveStation = HashSet<String>()
 
     private val _state = MutableStateFlow(RadioPlaybackState())
     val state: StateFlow<RadioPlaybackState> = _state.asStateFlow()
@@ -49,6 +51,7 @@ object RadioAudioManager {
             return
         }
 
+        failedUrlsForActiveStation.clear()
         val player = ensurePlayer(ctx)
         _state.value = RadioPlaybackState(
             activeStation = station,
@@ -199,6 +202,28 @@ object RadioAudioManager {
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            val active = _state.value.activeStation
+            val player = exoPlayer
+            if (active != null && player != null) {
+                failedUrlsForActiveStation.add(active.streamUrl)
+                val backupUrl = LiveRadioRepository.getFallbackUrls(
+                    stationName = active.name,
+                    currentStreamUrl = active.streamUrl
+                ).firstOrNull { it !in failedUrlsForActiveStation }
+                if (backupUrl != null) {
+                    val updatedStation = active.copy(streamUrl = backupUrl)
+                    _state.value = _state.value.copy(
+                        activeStation = updatedStation,
+                        isPlaying = false,
+                        isBuffering = true,
+                        errorMessage = null
+                    )
+                    player.setMediaItem(MediaItem.fromUri(backupUrl))
+                    player.prepare()
+                    player.playWhenReady = true
+                    return
+                }
+            }
             _state.value = _state.value.copy(
                 isPlaying = false,
                 isBuffering = false,
