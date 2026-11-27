@@ -108,6 +108,7 @@ fun FootballHubSection(
     onOpenManageChannels: () -> Unit,
     onToggleAutoMatchAlerts: () -> Unit = {},
     onToggleMatchReminder: (FootballMatch) -> Unit = {},
+    onWatchHighlight: ((FootballHighlight) -> Unit)? = null,
     headerSlot: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -290,7 +291,13 @@ fun FootballHubSection(
                         items(uiState.highlights, key = { it.id }) { highlight ->
                             FootballHighlightCard(
                                 highlight = highlight,
-                                onWatchHighlight = { activeHighlight = highlight },
+                                onWatchHighlight = {
+                                    if (onWatchHighlight != null) {
+                                        onWatchHighlight(highlight)
+                                    } else {
+                                        activeHighlight = highlight
+                                    }
+                                },
                                 modifier = Modifier.padding(horizontal = 16.dp)
                             )
                         }

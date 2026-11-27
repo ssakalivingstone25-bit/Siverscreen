@@ -118,6 +118,9 @@ class FootballHighlightsParserTest {
         assertTrue(html.contains("origin=https://localhost"))
         assertTrue(html.contains("playsinline=1"))
         assertTrue(html.contains("allowfullscreen"))
+        assertTrue(html.contains("background:transparent"))
+        assertTrue(html.contains("SilverScreenBridge"))
+        assertTrue(html.contains("strict-origin-when-cross-origin"))
     }
 
     @Test

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.example.model.FootballHighlight
 import com.example.model.FootballLeagueOption
 import com.example.model.FootballMatch
 import com.example.model.HighlightFilter
@@ -56,6 +57,7 @@ fun PulseHubScreen(
     onOpenManageChannels: () -> Unit,
     onToggleAutoMatchAlerts: () -> Unit = {},
     onToggleMatchReminder: (FootballMatch) -> Unit = {},
+    onWatchHighlight: ((FootballHighlight) -> Unit)? = null,
     radioUiState: RadioUiState = RadioUiState(),
     radioPlaybackState: RadioPlaybackState = RadioPlaybackState(),
     onSelectRadioCategory: (RadioCategory) -> Unit = {},
@@ -141,6 +143,7 @@ fun PulseHubScreen(
                     onOpenManageChannels = onOpenManageChannels,
                     onToggleAutoMatchAlerts = onToggleAutoMatchAlerts,
                     onToggleMatchReminder = onToggleMatchReminder,
+                    onWatchHighlight = onWatchHighlight,
                     modifier = Modifier.weight(1f)
                 )
             }

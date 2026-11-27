@@ -233,19 +233,20 @@ object FootballHighlightsParser {
             <html>
             <head>
               <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"/>
+              <meta name="referrer" content="strict-origin-when-cross-origin"/>
               <style>
                 * { margin:0; padding:0; box-sizing:border-box; }
                 html, body {
                   width:100%;
                   height:100%;
-                  background-color:#000000;
+                  background:transparent;
                   overflow:hidden;
                 }
                 .video-container {
                   position:relative;
                   width:100%;
                   height:100%;
-                  background:#000000;
+                  background:transparent;
                 }
                 iframe {
                   position:absolute;
@@ -254,17 +255,72 @@ object FootballHighlightsParser {
                   width:100%;
                   height:100%;
                   border:0;
+                  display:block;
                 }
               </style>
             </head>
             <body>
               <div class="video-container">
                 <iframe
+                  id="yt_player_frame"
                   src="https://www.youtube-nocookie.com/embed/$ytVideoId?autoplay=1&playsinline=1&enablejsapi=1&origin=https://localhost&rel=0&modestbranding=1&controls=1&fs=1"
+                  referrerpolicy="strict-origin-when-cross-origin"
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                   allowfullscreen>
                 </iframe>
               </div>
+              <script>
+                (function() {
+                  var bridge = window.SilverScreenBridge;
+                  var frame = document.getElementById('yt_player_frame');
+                  var acked = false;
+                  var lastState = -999;
+                  function sendListening() {
+                    try {
+                      if (frame && frame.contentWindow) {
+                        frame.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), '*');
+                      }
+                    } catch (e) {}
+                  }
+                  window.addEventListener('message', function(ev) {
+                    try {
+                      if (!ev || !ev.data) return;
+                      var data = typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data;
+                      if (!data) return;
+                      if (data.event === 'onReady') {
+                        acked = true;
+                        if (bridge && bridge.onPlayerReady) bridge.onPlayerReady();
+                      } else if (data.event === 'infoDelivery' && data.info) {
+                        acked = true;
+                        if (typeof data.info.playerState === 'number' && data.info.playerState !== lastState) {
+                          lastState = data.info.playerState;
+                          if (bridge && bridge.onPlayerStateChange) bridge.onPlayerStateChange(lastState);
+                        }
+                      } else if (data.event === 'onStateChange' && typeof data.info === 'number') {
+                        acked = true;
+                        lastState = data.info;
+                        if (bridge && bridge.onPlayerStateChange) bridge.onPlayerStateChange(lastState);
+                      } else if (data.event === 'onError') {
+                        acked = true;
+                        var code = typeof data.info === 'number' ? data.info : -1;
+                        if (bridge && bridge.onPlayerError) bridge.onPlayerError(code);
+                      }
+                    } catch (e) {}
+                  }, false);
+                  if (frame) {
+                    frame.addEventListener('load', function() {
+                      if (bridge && bridge.onIframeLoaded) bridge.onIframeLoaded();
+                      sendListening();
+                    });
+                  }
+                  var tries = 0;
+                  var timer = setInterval(function() {
+                    if (acked || tries > 20) { clearInterval(timer); return; }
+                    tries++;
+                    sendListening();
+                  }, 350);
+                })();
+              </script>
             </body>
             </html>
             """.trimIndent()
@@ -276,8 +332,8 @@ object FootballHighlightsParser {
               <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"/>
               <style>
                 * { margin:0; padding:0; box-sizing:border-box; }
-                html, body { width:100%; height:100%; background:#000000; overflow:hidden; }
-                iframe { border:0; width:100%; height:100%; }
+                html, body { width:100%; height:100%; background:transparent; overflow:hidden; }
+                iframe { border:0; width:100%; height:100%; display:block; }
               </style>
             </head>
             <body>
@@ -293,7 +349,7 @@ object FootballHighlightsParser {
               <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"/>
               <style>
                 * { margin:0; padding:0; box-sizing:border-box; }
-                html, body { width:100%; height:100%; background:#000000; overflow:hidden; }
+                html, body { width:100%; height:100%; background:transparent; overflow:hidden; }
                 iframe, div { width:100% !important; height:100% !important; }
               </style>
             </head>

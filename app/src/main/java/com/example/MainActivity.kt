@@ -74,6 +74,7 @@ import com.example.data.repository.NewsRepository
 import com.example.data.repository.PublishedMovieRepository
 import com.example.data.repository.UntranslatedCinemaRepository
 import com.example.model.AppUpdateInfo
+import com.example.model.FootballHighlight
 import com.example.model.LiveMatchChannel
 import com.example.model.LiveNewsBroadcast
 import com.example.model.PlayerMode
@@ -104,6 +105,7 @@ import com.example.ui.screens.CuratorStudioScreen
 import com.example.ui.screens.DiscoverCatalogMode
 import com.example.ui.screens.DiscoverScreen
 import com.example.ui.screens.FavoritesScreen
+import com.example.ui.screens.HighlightPlayerScreen
 import com.example.ui.screens.MovieDetailScreen
 import com.example.ui.screens.MoviePlayerScreen
 import com.example.ui.screens.PulseHubScreen
@@ -143,6 +145,8 @@ private data class SignInPromptRequest(
 private object DetailRoutes {
     const val MOVIE_DETAIL = "movie_detail/{movieId}?publishedId={publishedId}"
     const val CURATOR_STUDIO = "studio"
+    const val HIGHLIGHT_PLAYER =
+        "highlight_player?id={id}&title={title}&competition={competition}&thumb={thumb}&pageUrl={pageUrl}&embedUrl={embedUrl}&sourceName={sourceName}"
     const val MOVIE_PLAYER =
         "movie_player?mode={mode}&title={title}&subtitle={subtitle}&streamUrl={streamUrl}" +
             "&overview={overview}&competition={competition}&qualityLabel={qualityLabel}" +
@@ -230,6 +234,16 @@ private object DetailRoutes {
             "&movieId=${Uri.encode("")}" +
             "&posterUrl=${Uri.encode("")}" +
             "&startPosMs=0"
+    }
+
+    fun highlightPlayer(highlight: FootballHighlight): String {
+        return "highlight_player?id=${Uri.encode(highlight.id)}" +
+            "&title=${Uri.encode(highlight.title)}" +
+            "&competition=${Uri.encode(highlight.competition)}" +
+            "&thumb=${Uri.encode(highlight.thumbnailUrl)}" +
+            "&pageUrl=${Uri.encode(highlight.videoPageUrl)}" +
+            "&embedUrl=${Uri.encode(highlight.embedUrl)}" +
+            "&sourceName=${Uri.encode(highlight.sourceName)}"
     }
 }
 
@@ -827,6 +841,7 @@ private fun SilverScreenAppShell(
     val currentRoute = backStackEntry?.destination?.route
     val isFullBleedScreen = currentRoute?.startsWith("movie_detail") == true ||
         currentRoute?.startsWith("movie_player") == true ||
+        currentRoute?.startsWith("highlight_player") == true ||
         currentRoute == DetailRoutes.CURATOR_STUDIO
 
     val navigateToTopDestination: (TopDestination) -> Unit = { dest ->
@@ -1180,6 +1195,9 @@ private fun SilverScreenAppShell(
                                 onWatchLiveChannel = handleWatchLiveChannel,
                                 onToggleAutoMatchAlerts = footballViewModel::toggleAutoMatchAlerts,
                                 onToggleMatchReminder = footballViewModel::toggleMatchReminder,
+                                onWatchHighlight = { highlight ->
+                                    navController.navigate(DetailRoutes.highlightPlayer(highlight))
+                                },
                                 onOpenManageChannels = {
                                     if (isSignedIn) {
                                         navController.navigate(DetailRoutes.CURATOR_STUDIO)
@@ -1499,6 +1517,61 @@ private fun SilverScreenAppShell(
                                 liveChannels = footballUiState.liveChannels,
                                 liveMatches = footballUiState.matches,
                                 liveNewsBroadcasts = newsUiState.liveBroadcasts,
+                                onBack = { navController.popBackStack() }
+                            )
+                        }
+
+                        composable(
+                            route = DetailRoutes.HIGHLIGHT_PLAYER,
+                            arguments = listOf(
+                                navArgument("id") {
+                                    type = NavType.StringType
+                                    defaultValue = ""
+                                },
+                                navArgument("title") {
+                                    type = NavType.StringType
+                                    defaultValue = ""
+                                },
+                                navArgument("competition") {
+                                    type = NavType.StringType
+                                    defaultValue = ""
+                                },
+                                navArgument("thumb") {
+                                    type = NavType.StringType
+                                    defaultValue = ""
+                                },
+                                navArgument("pageUrl") {
+                                    type = NavType.StringType
+                                    defaultValue = ""
+                                },
+                                navArgument("embedUrl") {
+                                    type = NavType.StringType
+                                    defaultValue = ""
+                                },
+                                navArgument("sourceName") {
+                                    type = NavType.StringType
+                                    defaultValue = ""
+                                }
+                            )
+                        ) { entry ->
+                            val highlightId = Uri.decode(entry.arguments?.getString("id").orEmpty())
+                            val matched = remember(highlightId, footballUiState.highlights) {
+                                footballUiState.highlights.firstOrNull { it.id == highlightId }
+                            }
+                            val targetHighlight = matched ?: remember(entry.arguments) {
+                                FootballHighlight(
+                                    id = highlightId,
+                                    title = Uri.decode(entry.arguments?.getString("title").orEmpty()),
+                                    competition = Uri.decode(entry.arguments?.getString("competition").orEmpty()),
+                                    thumbnailUrl = Uri.decode(entry.arguments?.getString("thumb").orEmpty()),
+                                    videoPageUrl = Uri.decode(entry.arguments?.getString("pageUrl").orEmpty()),
+                                    embedUrl = Uri.decode(entry.arguments?.getString("embedUrl").orEmpty()),
+                                    sourceName = Uri.decode(entry.arguments?.getString("sourceName").orEmpty())
+                                )
+                            }
+                            HighlightPlayerScreen(
+                                initialHighlight = targetHighlight,
+                                relatedHighlights = footballUiState.highlights,
                                 onBack = { navController.popBackStack() }
                             )
                         }
