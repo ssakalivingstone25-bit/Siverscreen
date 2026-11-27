@@ -20,4 +20,5 @@
     <string name="action_clear_filters">Clear Filters</string>
     <string name="action_apply_filters">Apply Filters</string>
     <string name="search_placeholder">Search movies, VJs, genres...</string>
+    <string name="action_privacy_policy">Privacy Policy</string>
 </resources>

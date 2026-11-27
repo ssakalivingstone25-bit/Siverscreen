@@ -521,12 +521,11 @@ fun MovieDetailScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         if (data.genres.isNotEmpty()) {
-                            FlowRow(
+                            LazyRow(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                data.genres.forEach { genre ->
+                                items(data.genres, key = { it.id }) { genre ->
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
                                         color = MaterialTheme.colorScheme.surfaceVariant,

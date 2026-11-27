@@ -147,6 +147,7 @@ fun SilverScreenTopBar(
     onSignOutClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     var showProfileMenu by remember { mutableStateOf(false) }
     val castState by SilverScreenCastManager.state.collectAsStateWithLifecycle()
 
@@ -342,6 +343,30 @@ fun SilverScreenTopBar(
                                 )
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             }
+                            DropdownMenuItem(
+                                text = {
+                                    Text(text = stringResource(R.string.action_privacy_policy))
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = FontAwesomeIcons.Solid.Lock,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                onClick = {
+                                    showProfileMenu = false
+                                    runCatching {
+                                        val intent = android.content.Intent(
+                                            android.content.Intent.ACTION_VIEW,
+                                            android.net.Uri.parse("https://ais-dev-o5shiqfz67ge3gotmqrkdr-698173258663.europe-west2.run.app/privacy-policy.html")
+                                        )
+                                        context.startActivity(intent)
+                                    }
+                                }
+                            )
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             DropdownMenuItem(
                                 text = {
                                     Text(
