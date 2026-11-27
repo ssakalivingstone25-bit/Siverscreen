@@ -65,7 +65,6 @@ import com.example.model.OriginalCinemaFilm
 import com.example.model.PublishedMovie
 import com.example.model.SeriesSummary
 import com.example.model.UiState
-import com.example.ui.components.AdMobBanner
 import com.example.ui.components.ErrorStateCard
 import com.example.ui.components.FestiveEntryCelebrationDialog
 import com.example.ui.components.FestiveHolidayBanner
@@ -512,17 +511,6 @@ fun DiscoverScreen(
                     )
                 }
 
-                // AdMob Banner footer
-                item(key = "admob_footer") {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        AdMobBanner()
-                    }
-                }
             }
         }
         }

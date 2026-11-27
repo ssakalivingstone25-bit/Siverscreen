@@ -64,7 +64,6 @@ import com.example.data.repository.LiveNewsBroadcastRepository
 import com.example.data.repository.NewsRepository
 import com.example.model.NewsArticle
 import com.example.model.NewsCategory
-import com.example.ui.components.AdMobBanner
 import com.example.ui.components.ErrorStateCard
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.ShimmerBox
@@ -314,16 +313,6 @@ fun NewsScreen(
                         }
                     }
 
-                    item(key = "news_admob_footer") {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 4.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            AdMobBanner()
-                        }
-                    }
                 }
             }
         }

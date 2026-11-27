@@ -67,7 +67,6 @@ import com.example.model.HighlightFilter
 import com.example.model.LiveMatchChannel
 import com.example.model.MatchStatusPhase
 import com.example.notifications.FootballMatchReminderStore
-import com.example.ui.components.AdMobBanner
 import com.example.ui.components.ErrorStateCard
 import com.example.ui.components.HighlightPlayerDialog
 import com.example.ui.components.SectionHeader
@@ -370,16 +369,6 @@ fun FootballHubSection(
                 }
             }
 
-            item(key = "football_admob_footer") {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    AdMobBanner()
-                }
-            }
         }
     }
 }

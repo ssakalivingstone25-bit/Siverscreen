@@ -62,7 +62,6 @@ import com.example.data.download.DownloadPhase
 import com.example.data.download.MovieDownloadState
 import com.example.model.PublishedMovie
 import com.example.model.UiState
-import com.example.ui.components.AdMobBanner
 import com.example.ui.components.ErrorStateCard
 import com.example.ui.components.PosterFallback
 import com.example.ui.components.PublishedMoviePosterCard
@@ -821,16 +820,6 @@ fun MovieDetailScreen(
                     }
                 }
 
-                item(key = "detail_admob") {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        AdMobBanner()
-                    }
-                }
             }
         }
     }

@@ -91,7 +91,7 @@ import com.example.player.ActivePlaybackBridge
 import com.example.player.PipWindowHelper
 import com.example.player.RadioAudioManager
 import com.example.player.SilverScreenCastManager
-import com.example.ui.components.AdMobInterstitialManager
+
 import com.example.ui.components.AppUpdateDialog
 import com.example.ui.components.CastDeviceDialog
 import com.example.ui.components.FestiveSplashAnimationOverlay
@@ -282,16 +282,11 @@ class MainActivity : ComponentActivity() {
         }
         PipWindowHelper.syncActivityPipParams(this)
 
+
         lifecycleScope.launch(Dispatchers.IO) {
             FootballMatchReminderScheduler.scheduleAlarmsFromSavedMatches(applicationContext)
-            runCatching {
-                val reqConfig = com.google.android.gms.ads.RequestConfiguration.Builder()
-                    .setTestDeviceIds(listOf(com.google.android.gms.ads.AdRequest.DEVICE_ID_EMULATOR))
-                    .build()
-                com.google.android.gms.ads.MobileAds.setRequestConfiguration(reqConfig)
-                com.google.android.gms.ads.MobileAds.initialize(applicationContext) {}
-            }
         }
+
         enableEdgeToEdge()
         setContent {
             SilverScreenTheme {
@@ -422,7 +417,7 @@ fun SilverScreenRoot(
         ) {
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
-        AdMobInterstitialManager.loadAd(context)
+
         if (auth.currentUser == null) {
             attemptAutoSignIn(
                 context = context,
@@ -923,53 +918,26 @@ private fun SilverScreenAppShell(
 
     val handleWatchMovie: (PublishedMovie) -> Unit = { movie ->
         val savedStartPos = watchProgressStore.getSavedPositionMs(movie.id, movie.streamUrl)
-        val navigateAction = {
-            runCatching {
-                navController.navigate(DetailRoutes.moviePlayer(movie, startPositionMs = savedStartPos)) {
-                    launchSingleTop = true
-                }
+        runCatching {
+            navController.navigate(DetailRoutes.moviePlayer(movie, startPositionMs = savedStartPos)) {
+                launchSingleTop = true
             }
-            Unit
-        }
-        val activity = context as? Activity
-        if (activity != null) {
-            AdMobInterstitialManager.showAd(activity, navigateAction)
-        } else {
-            navigateAction()
         }
     }
 
     val handleWatchLiveChannel: (LiveMatchChannel) -> Unit = { channel ->
-        val navigateAction = {
-            runCatching {
-                navController.navigate(DetailRoutes.liveFootballPlayer(channel)) {
-                    launchSingleTop = true
-                }
+        runCatching {
+            navController.navigate(DetailRoutes.liveFootballPlayer(channel)) {
+                launchSingleTop = true
             }
-            Unit
-        }
-        val activity = context as? Activity
-        if (activity != null) {
-            AdMobInterstitialManager.showAd(activity, navigateAction)
-        } else {
-            navigateAction()
         }
     }
 
     val handleWatchLiveBroadcast: (LiveNewsBroadcast) -> Unit = { broadcast ->
-        val navigateAction = {
-            runCatching {
-                navController.navigate(DetailRoutes.liveNewsPlayer(broadcast)) {
-                    launchSingleTop = true
-                }
+        runCatching {
+            navController.navigate(DetailRoutes.liveNewsPlayer(broadcast)) {
+                launchSingleTop = true
             }
-            Unit
-        }
-        val activity = context as? Activity
-        if (activity != null) {
-            AdMobInterstitialManager.showAd(activity, navigateAction)
-        } else {
-            navigateAction()
         }
     }
 

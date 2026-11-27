@@ -66,7 +66,6 @@ import com.example.data.download.MovieDownloadState
 import com.example.model.OriginalCinemaCategory
 import com.example.model.OriginalCinemaFilm
 import com.example.model.PublishedMovie
-import com.example.ui.components.AdMobBanner
 import com.example.ui.components.ErrorStateCard
 import com.example.ui.components.PosterFallback
 import com.example.ui.components.SectionHeader
@@ -351,7 +350,6 @@ fun OriginalCinemaSection(
                         .padding(horizontal = 16.dp, vertical = 4.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    AdMobBanner()
                 }
             }
         }

@@ -33,9 +33,9 @@ fun FestiveHolidayBanner(
 
     val bannerGradient = Brush.linearGradient(
         colors = listOf(
-            Color(0xFF4A0E17), // Deep ruby
-            Color(0xFF131B2E), // Obsidian slate
-            Color(0xFF064E3B)  // Forest festive green
+            Color(0xFF6B0F1A), // Rich ruby red
+            Color(0xFF1E293B), // Midnight slate
+            Color(0xFF065F46)  // Emerald festive green
         )
     )
 
@@ -43,59 +43,60 @@ fun FestiveHolidayBanner(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-        border = BorderStroke(1.5.dp, Color(0xFFFFB703).copy(alpha = 0.65f))
+        border = BorderStroke(2.dp, Brush.linearGradient(listOf(Color(0xFFFFB703), Color(0xFF10B981), Color(0xFFFFB703))))
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(bannerGradient)
-                .padding(18.dp)
+                .padding(20.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = Color(0xFFFFB703).copy(alpha = 0.2f),
-                    border = BorderStroke(1.dp, Color(0xFFFFB703).copy(alpha = 0.5f)),
-                    modifier = Modifier.size(48.dp)
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color(0xFFFFB703).copy(alpha = 0.25f),
+                    border = BorderStroke(1.2.dp, Color(0xFFFFB703)),
+                    modifier = Modifier.size(54.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Text(
                             text = season.emoji,
-                            style = MaterialTheme.typography.titleLarge
+                            style = MaterialTheme.typography.headlineSmall
                         )
                     }
                 }
 
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Surface(
-                            shape = RoundedCornerShape(6.dp),
+                            shape = RoundedCornerShape(8.dp),
                             color = Color(0xFFFFB703)
                         ) {
                             Text(
-                                text = season.badgeLabel.uppercase(),
+                                text = "✨ " + season.badgeLabel.uppercase() + " ✨",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color.Black,
                                 fontWeight = FontWeight.ExtraBold,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                             )
                         }
                         Text(
-                            text = "Uganda 2026",
+                            text = "Uganda • 2026",
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFFFFE6A7)
+                            color = Color(0xFFFDE047),
+                            fontWeight = FontWeight.Bold
                         )
                     }
                     Text(
@@ -107,7 +108,7 @@ fun FestiveHolidayBanner(
                     Text(
                         text = season.subtitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFFCBD5E1)
+                        color = Color(0xFFE2E8F0)
                     )
                 }
             }
