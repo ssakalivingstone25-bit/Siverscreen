@@ -86,6 +86,7 @@ import compose.icons.fontawesomeicons.solid.Search
 import compose.icons.fontawesomeicons.solid.SignInAlt
 import compose.icons.fontawesomeicons.solid.SignOutAlt
 import compose.icons.fontawesomeicons.solid.Lock
+import compose.icons.fontawesomeicons.solid.ShieldAlt
 import compose.icons.fontawesomeicons.solid.Video
 
 enum class TopDestination(
@@ -143,6 +144,7 @@ fun SilverScreenTopBar(
     onOpenStudioClick: () -> Unit = {},
     onOpenParentalControls: () -> Unit = {},
     onOpenCast: () -> Unit = {},
+    onOpenPrivacyPolicy: () -> Unit = {},
     onSignInClick: () -> Unit,
     onSignOutClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -248,6 +250,19 @@ fun SilverScreenTopBar(
                         modifier = Modifier.size(18.dp)
                     )
                 }
+                IconButton(
+                    onClick = onOpenPrivacyPolicy,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("top_bar_privacy_policy_button")
+                ) {
+                    Icon(
+                        imageVector = FontAwesomeIcons.Solid.ShieldAlt,
+                        contentDescription = "Privacy Policy",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
                 if (!isSignedIn) {
                     OutlinedButton(
                         onClick = onSignInClick,
@@ -349,7 +364,7 @@ fun SilverScreenTopBar(
                                 },
                                 leadingIcon = {
                                     Icon(
-                                        imageVector = FontAwesomeIcons.Solid.Lock,
+                                        imageVector = FontAwesomeIcons.Solid.ShieldAlt,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(16.dp)
@@ -357,13 +372,7 @@ fun SilverScreenTopBar(
                                 },
                                 onClick = {
                                     showProfileMenu = false
-                                    runCatching {
-                                        val intent = android.content.Intent(
-                                            android.content.Intent.ACTION_VIEW,
-                                            android.net.Uri.parse("https://ais-dev-o5shiqfz67ge3gotmqrkdr-698173258663.europe-west2.run.app/privacy-policy.html")
-                                        )
-                                        context.startActivity(intent)
-                                    }
+                                    onOpenPrivacyPolicy()
                                 }
                             )
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

@@ -84,7 +84,7 @@ class NewsViewModel(
                     emit(emptyList())
                 }
                 .collect { list ->
-                    _liveBroadcasts.value = list
+                    _liveBroadcasts.value = list.distinctBy { it.id }
                 }
         }
     }
@@ -218,7 +218,7 @@ class NewsViewModel(
 
             newsRepository.getLatestNews(forceRefresh = force)
                 .onSuccess { result ->
-                    _allArticles.value = result.articles
+                    _allArticles.value = result.articles.distinctBy { it.id }
                     _lastUpdatedMillis.value = result.fetchedAtMillis
                     _errorMessage.value = null
                     if (force && result.articles.isNotEmpty()) {

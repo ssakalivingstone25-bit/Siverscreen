@@ -96,6 +96,7 @@ import com.example.ui.components.AppUpdateDialog
 import com.example.ui.components.CastDeviceDialog
 import com.example.ui.components.FestiveSplashAnimationOverlay
 import com.example.ui.components.ParentalControlSettingsDialog
+import com.example.ui.components.PrivacyPolicyDialog
 import com.example.ui.components.SignInPromptSheet
 import com.example.ui.components.SilverScreenBottomBar
 import com.example.ui.components.SilverScreenNavRail
@@ -663,6 +664,7 @@ private fun SilverScreenAppShell(
     var pulseHubTab by remember { mutableStateOf(PulseHubTab.HEADLINES) }
     var showParentalDialog by remember { mutableStateOf(false) }
     var showCastDialog by remember { mutableStateOf(false) }
+    var showPrivacyPolicyDialog by remember { mutableStateOf(false) }
 
     val discoverViewModel: DiscoverViewModel = viewModel(
         key = "discover_$shellKey",
@@ -964,6 +966,7 @@ private fun SilverScreenAppShell(
                         },
                         onOpenParentalControls = { showParentalDialog = true },
                         onOpenCast = { showCastDialog = true },
+                        onOpenPrivacyPolicy = { showPrivacyPolicyDialog = true },
                         onSignInClick = promptAccountSignIn,
                         onSignOutClick = {
                             signOut(
@@ -1006,6 +1009,9 @@ private fun SilverScreenAppShell(
                     mediaTitle = ActivePlaybackBridge.title.ifBlank { "SilverScreen Live" },
                     onDismiss = { showCastDialog = false }
                 )
+            }
+            if (showPrivacyPolicyDialog) {
+                PrivacyPolicyDialog(onDismiss = { showPrivacyPolicyDialog = false })
             }
             Row(
                 modifier = Modifier

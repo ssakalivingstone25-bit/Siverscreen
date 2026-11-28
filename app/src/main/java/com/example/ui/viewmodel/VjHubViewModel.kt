@@ -98,8 +98,9 @@ class VjHubViewModel(
                 .map { (name, movies) ->
                     val collapsed = SeriesGrouping.collapseForCatalog(movies)
                     summaryMap.putAll(collapsed.seriesSummariesByMovieId)
-                    VjNarratorGroup(vjName = name, movies = collapsed.catalogItems)
+                    VjNarratorGroup(vjName = name, movies = collapsed.catalogItems.distinctBy { it.id })
                 }
+                .distinctBy { it.vjName.lowercase() }
                 .sortedByDescending { it.movies.size }
 
             val activeName = groups.firstOrNull { it.vjName.equals(requestedVj, ignoreCase = true) }?.vjName

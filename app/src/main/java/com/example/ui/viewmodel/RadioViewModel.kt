@@ -51,7 +51,7 @@ class RadioViewModel(
             matchesCategory && matchesQuery
         }
         RadioUiState(
-            stations = filtered,
+            stations = filtered.distinctBy { it.id },
             selectedCategory = category,
             searchQuery = query,
             isRefreshing = refreshing,

@@ -113,13 +113,15 @@ class DiscoverViewModel(
             val favIds = favorites.map { it.movieId.ifBlank { it.id } }.toSet()
 
             val grouped = SeriesGrouping.collapseForCatalog(liveMovies)
-            val catalogItems = grouped.catalogItems
+            val catalogItems = grouped.catalogItems.distinctBy { it.id }
 
             val activeGenreIds = catalogItems
                 .flatMap { it.genreIds }
                 .map { it.toInt() }
                 .toSet()
-            val availableGenres = GenreCatalog.allGenres.filter { it.id in activeGenreIds }
+            val availableGenres = GenreCatalog.allGenres
+                .filter { it.id in activeGenreIds }
+                .distinctBy { it.id }
 
             val validQuickGenre = quickGenreId?.takeIf { it in activeGenreIds }
             val filteredMovies = if (validQuickGenre != null) {
@@ -139,12 +141,12 @@ class DiscoverViewModel(
             val genreShelves = availableGenres.mapNotNull { genre ->
                 val items = catalogItems.filter { genre.id.toLong() in it.genreIds }
                 if (items.isEmpty()) null else GenreShelf(genre = genre, movies = items)
-            }
+            }.distinctBy { it.genre.id }
 
             val vjNarrators = catalogItems
                 .map { it.vjName.trim() }
                 .filter { it.isNotBlank() }
-                .distinct()
+                .distinctBy { it.lowercase() }
 
             UiState.Success(
                 DiscoverUiModel(

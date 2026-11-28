@@ -144,7 +144,7 @@ fun MatchChatBottomSheet(
             ) {
                 items(messages.distinctBy { it.id }, key = { it.id }) { msg ->
                     val timeStr = remember(msg.timestampMillis) {
-                        SimpleDateFormat("HH:mm", Locale.US).format(Date(msg.timestampMillis))
+                        android.text.format.DateFormat.format("HH:mm", msg.timestampMillis).toString()
                     }
                     Column(
                         modifier = Modifier

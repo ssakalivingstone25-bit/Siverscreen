@@ -132,7 +132,9 @@ class FootballViewModel(
         _isLoadingHighlights,
         _highlightsError
     ) { allHighlights, filter, loadingHighlights, errHighlights ->
-        val filtered = allHighlights.filter { FootballHighlightsParser.matchesFilter(it, filter) }
+        val filtered = allHighlights
+            .filter { FootballHighlightsParser.matchesFilter(it, filter) }
+            .distinctBy { it.id }
         HighlightsSnapshot(
             highlights = filtered,
             filter = filter,
@@ -147,7 +149,12 @@ class FootballViewModel(
         _standings,
         highlightsFeedFlow
     ) { channels, matches, standings, highlightsSnapshot ->
-        FootballFeedSnapshot(channels, matches, standings, highlightsSnapshot)
+        FootballFeedSnapshot(
+            channels = channels.distinctBy { it.id },
+            matches = matches.distinctBy { "${it.leagueCode}_${it.id}" },
+            standings = standings,
+            highlightsSnapshot = highlightsSnapshot
+        )
     }
 
     val uiState: StateFlow<FootballUiState> = combine(

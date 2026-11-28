@@ -141,7 +141,7 @@ class OriginalCinemaViewModel(
             searchQuery = query,
             forceRefresh = forceRefresh
         ).onSuccess { list ->
-            _films.value = list
+            _films.value = list.distinctBy { it.id }
             _errorMessage.value = null
             if (forceRefresh && list.isNotEmpty()) {
                 _events.tryEmit("Refreshed ${list.size} Original Cinema titles")

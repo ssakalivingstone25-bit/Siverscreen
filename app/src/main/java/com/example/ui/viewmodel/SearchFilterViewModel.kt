@@ -92,9 +92,11 @@ class SearchFilterViewModel(
             val ratingStats = MovieRatingsRepository.aggregateRatings(rawRatings, currentUserId)
             val favIds = favorites.map { it.movieId.ifBlank { it.id } }.toSet()
             val grouped = SeriesGrouping.collapseForCatalog(liveMovies)
-            val catalogItems = grouped.catalogItems
+            val catalogItems = grouped.catalogItems.distinctBy { it.id }
             val activeGenreIds = catalogItems.flatMap { it.genreIds }.map { it.toInt() }.toSet()
-            val availableGenres = GenreCatalog.allGenres.filter { it.id in activeGenreIds }
+            val availableGenres = GenreCatalog.allGenres
+                .filter { it.id in activeGenreIds }
+                .distinctBy { it.id }
 
             val queryLower = filter.query.trim().lowercase()
             val filtered = catalogItems.filter { movie ->
