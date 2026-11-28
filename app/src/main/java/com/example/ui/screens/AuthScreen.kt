@@ -39,11 +39,14 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.auth.GoogleSignInButton
+import com.example.ui.theme.AmberHighlight
+import com.example.ui.theme.AmberPrimary
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
-import compose.icons.fontawesomeicons.solid.Film
+import compose.icons.fontawesomeicons.solid.Crown
 
 @Composable
 fun AuthScreen(
@@ -163,6 +166,31 @@ fun AuthScreen(
                         modifier = Modifier.padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = AmberPrimary.copy(alpha = 0.14f),
+                            border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.45f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = FontAwesomeIcons.Solid.Crown,
+                                    contentDescription = null,
+                                    tint = AmberHighlight,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.auth_trial_badge),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    letterSpacing = 0.8.sp,
+                                    color = AmberHighlight
+                                )
+                            }
+                        }
+
                         if (errorMessage != null) {
                             Surface(
                                 shape = MaterialTheme.shapes.medium,
@@ -191,7 +219,7 @@ fun AuthScreen(
                         )
 
                         Text(
-                            text = "Sign in to sync your favorites and offline downloads across devices.",
+                            text = stringResource(R.string.auth_card_note),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

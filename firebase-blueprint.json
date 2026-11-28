@@ -419,6 +419,42 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "MembershipStatus": {
+      "title": "MembershipStatus",
+      "description": "Cloud-verified per-user 30-day free trial and future subscription status record.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID."
+        },
+        "planStatus": {
+          "type": "string",
+          "enum": ["trial", "active_paid", "expired", "revoked"],
+          "description": "Membership tier status. Clients can only initialize as trial; server/webhooks upgrade to active_paid."
+        },
+        "trialStartedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server timestamp when the 30-day free trial started (FieldValue.serverTimestamp())."
+        },
+        "paidUntil": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional server-managed expiration timestamp for an active paid subscription."
+        },
+        "paymentProvider": {
+          "type": "string",
+          "description": "Optional server-managed payment gateway identifier (e.g. mtn_momo, airtel_money, flutterwave)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest membership record update (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "planStatus", "trialStartedAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -437,6 +473,10 @@
     "/users/{userId}/preferences/{prefId}": {
       "schema": { "$ref": "#/entities/TasteProfile" },
       "description": "User preferences record."
+    },
+    "/users/{userId}/membership/{membershipId}": {
+      "schema": { "$ref": "#/entities/MembershipStatus" },
+      "description": "Cloud-verified 30-day trial and subscription status for each user (doc ID 'status')."
     },
     "/publishedMovies/{movieId}": {
       "schema": { "$ref": "#/entities/PublishedMovie" },

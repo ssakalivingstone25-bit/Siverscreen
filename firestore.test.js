@@ -644,3 +644,100 @@ test("LiveMatchChannels: curator admin CRUD, active-only public reads, HTTPS & s
   await assertSucceeds(ownerDb.collection("liveMatchChannels").doc("upl_draft").delete());
 });
 
+test("MembershipStatus: owner can create 'status' once as trial, cannot tamper, update, delete, or read others", async () => {
+  const aliceDb = dbFor(ALICE_UID);
+  const bobDb = dbFor(BOB_UID);
+  const unauthDb = dbFor(null);
+  const ts = new Date(Date.now() - 5000);
+
+  const aliceStatusRef = aliceDb.collection("users").doc(ALICE_UID).collection("membership").doc("status");
+
+  // Unauthenticated cannot read or create
+  await assertFails(unauthDb.collection("users").doc(ALICE_UID).collection("membership").doc("status").get());
+  await assertFails(
+    unauthDb.collection("users").doc(ALICE_UID).collection("membership").doc("status").set({
+      userId: ALICE_UID,
+      planStatus: "trial",
+      trialStartedAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Cannot create with wrong doc ID or self-granted active_paid or extra paidUntil field or future timestamp
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("membership").doc("second_trial").set({
+      userId: ALICE_UID,
+      planStatus: "trial",
+      trialStartedAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertFails(
+    aliceStatusRef.set({
+      userId: ALICE_UID,
+      planStatus: "active_paid",
+      trialStartedAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertFails(
+    aliceStatusRef.set({
+      userId: ALICE_UID,
+      planStatus: "trial",
+      trialStartedAt: ts,
+      updatedAt: ts,
+      paidUntil: new Date(Date.now() + 86400000),
+    })
+  );
+  await assertFails(
+    aliceStatusRef.set({
+      userId: ALICE_UID,
+      planStatus: "trial",
+      trialStartedAt: new Date(Date.now() + 60000),
+      updatedAt: ts,
+    })
+  );
+
+  // Valid creation matching MembershipStatusDocument.createTrialPayload
+  await assertSucceeds(
+    aliceStatusRef.set({
+      userId: ALICE_UID,
+      planStatus: "trial",
+      trialStartedAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Owner can read/list own membership
+  await assertSucceeds(aliceStatusRef.get());
+  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).collection("membership").get());
+
+  // Cross-user isolation: Bob cannot read or write Alice's membership
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("membership").doc("status").get());
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("membership").get());
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("membership").doc("status").set({
+      userId: ALICE_UID,
+      planStatus: "trial",
+      trialStartedAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Immutability: Alice CANNOT update trialStartedAt, upgrade to active_paid, or delete to reset clock
+  await assertFails(
+    aliceStatusRef.update({
+      trialStartedAt: new Date(Date.now() - 1000),
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertFails(
+    aliceStatusRef.update({
+      planStatus: "active_paid",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertFails(aliceStatusRef.delete());
+});
+
+

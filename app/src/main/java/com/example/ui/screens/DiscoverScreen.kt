@@ -64,6 +64,7 @@ import com.example.model.OriginalCinemaCategory
 import com.example.model.OriginalCinemaFilm
 import com.example.model.PublishedMovie
 import com.example.model.SeriesSummary
+import com.example.model.TrialEntitlementState
 import com.example.model.UiState
 import com.example.ui.components.ErrorStateCard
 import com.example.ui.components.FestiveEntryCelebrationDialog
@@ -74,11 +75,16 @@ import com.example.ui.components.SectionHeader
 import com.example.ui.components.ShimmerBox
 import com.example.ui.components.SilverScreenModeTab
 import com.example.ui.components.SilverScreenModeTabs
+import com.example.ui.components.TrialStatusBannerCard
 import com.example.util.FestiveSeasonHelper
 import com.example.ui.theme.AmberPrimary
 import com.example.ui.theme.CinemaBrandFontFamily
 import com.example.ui.theme.EmeraldMatch
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import com.example.model.WatchProgressEntry
 import compose.icons.fontawesomeicons.solid.Times
 import com.example.ui.viewmodel.DiscoverUiModel
@@ -134,11 +140,14 @@ fun DiscoverScreen(
     onOriginalSearchQueryChange: (String) -> Unit = {},
     onRefreshOriginalCinema: () -> Unit = {},
     onToggleOriginalBookmark: (OriginalCinemaFilm) -> Unit = {},
+    entitlementState: TrialEntitlementState = TrialEntitlementState.Guest,
+    onOpenMembershipDetails: () -> Unit = {},
     onRetry: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val vjCount = (uiState as? UiState.Success)?.data?.publishedMovies?.size ?: 0
     val origCount = originalCinemaUiState.films.size
+    var dismissedTrialBanner by rememberSaveable { mutableStateOf(false) }
 
     Column(modifier = modifier.fillMaxSize()) {
         val currentFestiveSeason = remember { FestiveSeasonHelper.getCurrentSeason() }
@@ -212,6 +221,20 @@ fun DiscoverScreen(
                         DiscoverAppUpdateBannerCard(
                             updateInfo = availableAppUpdate,
                             onUpdateClick = { onTriggerAppUpdate(availableAppUpdate) },
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        )
+                    }
+                }
+
+                val showTrialBanner = (entitlementState is TrialEntitlementState.ActiveTrial &&
+                    entitlementState.isExpiringSoon && !dismissedTrialBanner) ||
+                    entitlementState is TrialEntitlementState.TrialExpired
+                if (showTrialBanner) {
+                    item(key = "discover_trial_status_banner") {
+                        TrialStatusBannerCard(
+                            entitlementState = entitlementState,
+                            onOpenDetails = onOpenMembershipDetails,
+                            onDismiss = { dismissedTrialBanner = true },
                             modifier = Modifier.padding(horizontal = 16.dp)
                         )
                     }

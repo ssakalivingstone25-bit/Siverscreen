@@ -1,0 +1,585 @@
+package com.example.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.model.TrialEntitlementState
+import com.example.ui.theme.AmberHighlight
+import com.example.ui.theme.AmberPrimary
+import com.example.ui.theme.CopperTertiary
+import com.example.ui.theme.EmeraldMatch
+import compose.icons.FontAwesomeIcons
+import compose.icons.fontawesomeicons.Solid
+import compose.icons.fontawesomeicons.solid.BroadcastTower
+import compose.icons.fontawesomeicons.solid.CheckCircle
+import compose.icons.fontawesomeicons.solid.Clock
+import compose.icons.fontawesomeicons.solid.Crown
+import compose.icons.fontawesomeicons.solid.Film
+import compose.icons.fontawesomeicons.solid.Futbol
+import compose.icons.fontawesomeicons.solid.Lock
+import compose.icons.fontawesomeicons.solid.Newspaper
+import compose.icons.fontawesomeicons.solid.Times
+import java.text.DateFormat
+import java.util.Date
+
+@Composable
+fun TrialStatusBannerCard(
+    entitlementState: TrialEntitlementState,
+    onOpenDetails: () -> Unit,
+    onDismiss: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val isExpiring = entitlementState is TrialEntitlementState.ActiveTrial && entitlementState.isExpiringSoon
+    val isExpired = entitlementState is TrialEntitlementState.TrialExpired
+    if (!isExpiring && !isExpired) return
+
+    val accentColor = if (isExpired) CopperTertiary else AmberPrimary
+    val headline = when (entitlementState) {
+        is TrialEntitlementState.ActiveTrial -> {
+            val dayUnit = if (entitlementState.daysRemaining == 1) "day" else "days"
+            "Free Trial Ending Soon • ${entitlementState.daysRemaining} $dayUnit left"
+        }
+        is TrialEntitlementState.TrialExpired -> "30-Day Free Trial Ended"
+        else -> return
+    }
+    val subline = if (isExpired) {
+        "Radio, Live News & Football Scores remain free forever. Tap to view pass options."
+    } else {
+        "Enjoying VJ Movies, Original Cinema & Live Football? Your free Radio, News & Scores always stay open."
+    }
+
+    Surface(
+        onClick = onOpenDetails,
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.55f)),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("trial_status_banner")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.horizontalGradient(
+                        colors = listOf(
+                            accentColor.copy(alpha = 0.14f),
+                            Color.Transparent
+                        )
+                    )
+                )
+                .padding(start = 14.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = accentColor.copy(alpha = 0.18f),
+                modifier = Modifier.size(36.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = if (isExpired) FontAwesomeIcons.Solid.Lock else FontAwesomeIcons.Solid.Clock,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = headline,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subline,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            if (isExpiring && onDismiss != null) {
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("dismiss_trial_banner_button")
+                ) {
+                    Icon(
+                        imageVector = FontAwesomeIcons.Solid.Times,
+                        contentDescription = "Dismiss trial reminder",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun MembershipStatusPill(
+    entitlementState: TrialEntitlementState,
+    modifier: Modifier = Modifier
+) {
+    val (label, bgColor, textColor) = when (entitlementState) {
+        is TrialEntitlementState.CuratorUnlimited -> Triple(
+            "Curator Pass • Unlimited",
+            EmeraldMatch.copy(alpha = 0.16f),
+            EmeraldMatch
+        )
+        is TrialEntitlementState.ActiveSubscription -> Triple(
+            "Pro Active • ${entitlementState.daysRemaining}d left",
+            EmeraldMatch.copy(alpha = 0.16f),
+            EmeraldMatch
+        )
+        is TrialEntitlementState.ActiveTrial -> Triple(
+            "30-Day Free Trial • ${entitlementState.daysRemaining}d left",
+            AmberPrimary.copy(alpha = 0.16f),
+            AmberHighlight
+        )
+        is TrialEntitlementState.TrialExpired -> Triple(
+            "Trial Ended • Free Tier Active",
+            CopperTertiary.copy(alpha = 0.18f),
+            CopperTertiary
+        )
+        is TrialEntitlementState.Loading -> Triple(
+            "Verifying Membership...",
+            MaterialTheme.colorScheme.surfaceVariant,
+            MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        is TrialEntitlementState.Error -> Triple(
+            "Membership Check Needed",
+            MaterialTheme.colorScheme.errorContainer,
+            MaterialTheme.colorScheme.onErrorContainer
+        )
+        is TrialEntitlementState.Guest -> Triple(
+            "Free Tier • Sign in for 30d Trial",
+            MaterialTheme.colorScheme.surfaceVariant,
+            MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = bgColor,
+        border = BorderStroke(1.dp, textColor.copy(alpha = 0.4f)),
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = if (entitlementState.hasPremiumAccess) {
+                    FontAwesomeIcons.Solid.Crown
+                } else {
+                    FontAwesomeIcons.Solid.Clock
+                },
+                contentDescription = null,
+                tint = textColor,
+                modifier = Modifier.size(11.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = textColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TrialPaywallSheet(
+    featureLabel: String,
+    entitlementState: TrialEntitlementState,
+    onOpenFreeRadio: () -> Unit,
+    onOpenFreeNews: () -> Unit,
+    onOpenFreeFootballScores: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val expiredState = entitlementState as? TrialEntitlementState.TrialExpired
+    val activeTrialState = entitlementState as? TrialEntitlementState.ActiveTrial
+    val activeSubState = entitlementState as? TrialEntitlementState.ActiveSubscription
+    val fmt = DateFormat.getDateInstance(DateFormat.MEDIUM)
+    val dateSummary = when {
+        expiredState != null && expiredState.startedAtMillis > 0L && expiredState.expiredAtMillis > 0L ->
+            "Trial active ${fmt.format(Date(expiredState.startedAtMillis))} – ${fmt.format(Date(expiredState.expiredAtMillis))}"
+        activeTrialState != null && activeTrialState.startedAtMillis > 0L && activeTrialState.expiresAtMillis > 0L ->
+            "Trial started ${fmt.format(Date(activeTrialState.startedAtMillis))} • Ends ${fmt.format(Date(activeTrialState.expiresAtMillis))}"
+        activeSubState != null && activeSubState.expiresAtMillis > 0L ->
+            "Active until ${fmt.format(Date(activeSubState.expiresAtMillis))}"
+        else -> null
+    }
+
+    val sheetTitle = when (entitlementState) {
+        is TrialEntitlementState.TrialExpired -> "30-Day Free Trial Completed"
+        is TrialEntitlementState.ActiveTrial -> {
+            val unit = if (entitlementState.daysRemaining == 1) "Day" else "Days"
+            "Free Trial Active • ${entitlementState.daysRemaining} $unit Left"
+        }
+        is TrialEntitlementState.ActiveSubscription -> "SilverScreen Pro Active"
+        is TrialEntitlementState.CuratorUnlimited -> "Curator Unlimited Pass"
+        is TrialEntitlementState.Error -> "Membership Verification"
+        else -> "SilverScreen Pass"
+    }
+
+    val statusBadgeLabel = when (entitlementState) {
+        is TrialEntitlementState.ActiveTrial -> "30-DAY FREE TRIAL • ACTIVE"
+        is TrialEntitlementState.ActiveSubscription -> "PRO PASS • ACTIVE"
+        is TrialEntitlementState.CuratorUnlimited -> "CURATOR ADMIN • UNLIMITED"
+        is TrialEntitlementState.Error -> "VERIFICATION PAUSED"
+        else -> "PRO PASS • SUBSCRIPTION COMING SOON"
+    }
+
+    val statusBodyText = when (entitlementState) {
+        is TrialEntitlementState.ActiveTrial ->
+            "Your 30-day free trial unlocks every film, offline download, and live football channel. Subscription options (Mobile Money & Card) will arrive before renewal."
+        is TrialEntitlementState.ActiveSubscription ->
+            "Your SilverScreen Pro subscription is active with full access to VJ movies, Original Cinema, offline downloads, and live football."
+        is TrialEntitlementState.CuratorUnlimited ->
+            "Your Curator account has unrestricted access to all SilverScreen cinema, live sports, and publishing tools."
+        is TrialEntitlementState.Error ->
+            "${entitlementState.message} Check your internet connection and try again."
+        else ->
+            "Your 30-day free trial has finished. Subscription payments (Mobile Money & Card) are arriving in our next release — your Favorites and progress remain safely saved."
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(horizontal = 24.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = AmberPrimary.copy(alpha = 0.16f),
+                    border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.55f)),
+                    modifier = Modifier.size(46.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = FontAwesomeIcons.Solid.Crown,
+                            contentDescription = null,
+                            tint = AmberHighlight,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = sheetTitle,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    if (featureLabel.isNotBlank()) {
+                        Text(
+                            text = "Requested: $featureLabel",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = AmberPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            if (dateSummary != null) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = dateSummary,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
+                }
+            }
+
+            // Premium Tier Summary Card
+            Surface(
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = statusBadgeLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        letterSpacing = 1.2.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = AmberHighlight
+                    )
+                    Text(
+                        text = statusBodyText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                        modifier = Modifier.padding(vertical = 4.dp)
+                    )
+                    PaywallBulletRow(
+                        icon = FontAwesomeIcons.Solid.Film,
+                        tint = AmberPrimary,
+                        text = "Full VJ Translated Movies, Series & Original Cinema"
+                    )
+                    PaywallBulletRow(
+                        icon = FontAwesomeIcons.Solid.Futbol,
+                        tint = AmberPrimary,
+                        text = "Live Football Match Channels & Match Highlights"
+                    )
+                    PaywallBulletRow(
+                        icon = FontAwesomeIcons.Solid.Lock,
+                        tint = AmberPrimary,
+                        text = "Offline Movie Downloads & Saved Library Playback"
+                    )
+                }
+            }
+
+            // Always-Free Features Card
+            Surface(
+                shape = MaterialTheme.shapes.large,
+                color = EmeraldMatch.copy(alpha = 0.08f),
+                border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.4f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "ALWAYS FREE FOREVER",
+                        style = MaterialTheme.typography.labelSmall,
+                        letterSpacing = 1.2.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = EmeraldMatch
+                    )
+                    PaywallBulletRow(
+                        icon = FontAwesomeIcons.Solid.CheckCircle,
+                        tint = EmeraldMatch,
+                        text = "Ugandan & International FM Radio Stations"
+                    )
+                    PaywallBulletRow(
+                        icon = FontAwesomeIcons.Solid.CheckCircle,
+                        tint = EmeraldMatch,
+                        text = "Live Breaking News Headlines & Free News TV"
+                    )
+                    PaywallBulletRow(
+                        icon = FontAwesomeIcons.Solid.CheckCircle,
+                        tint = EmeraldMatch,
+                        text = "Live Football Scores, League Tables & Alerts"
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                onDismiss()
+                                onOpenFreeRadio()
+                            },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(42.dp)
+                                .testTag("paywall_open_free_radio")
+                        ) {
+                            Icon(
+                                imageVector = FontAwesomeIcons.Solid.BroadcastTower,
+                                contentDescription = null,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = "Radio",
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                onDismiss()
+                                onOpenFreeNews()
+                            },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(42.dp)
+                                .testTag("paywall_open_free_news")
+                        ) {
+                            Icon(
+                                imageVector = FontAwesomeIcons.Solid.Newspaper,
+                                contentDescription = null,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = "News",
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                onDismiss()
+                                onOpenFreeFootballScores()
+                            },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(42.dp)
+                                .testTag("paywall_open_free_scores")
+                        ) {
+                            Icon(
+                                imageVector = FontAwesomeIcons.Solid.Futbol,
+                                contentDescription = null,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = "Scores",
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+
+            Button(
+                onClick = onDismiss,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("trial_paywall_close_button")
+            ) {
+                Text(
+                    text = "Continue Exploring Free Features",
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center
+            ) {
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.minimumInteractiveComponentSize()
+                ) {
+                    Text(
+                        text = "Close",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PaywallBulletRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    tint: Color,
+    text: String
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(14.dp)
+        )
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+    }
+}

@@ -1,0 +1,152 @@
+package com.example.data.repository
+
+import android.content.Context
+import android.util.Log
+import com.example.model.MembershipStatusDocument
+import com.example.model.TrialEntitlementCalculator
+import com.example.model.TrialEntitlementState
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.MetadataChanges
+import com.google.firebase.firestore.Source
+import com.google.firebase.firestore.snapshots
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.tasks.await
+
+class MembershipRepository(
+    private val db: FirebaseFirestore,
+    appContext: Context,
+    private val auth: FirebaseAuth = Firebase.auth
+) {
+    private val clockPrefs = appContext.applicationContext.getSharedPreferences(
+        PREFS_NAME,
+        Context.MODE_PRIVATE
+    )
+
+    fun observeMembership(
+        userId: String,
+        isCuratorAdmin: Boolean
+    ): Flow<TrialEntitlementState> = flow {
+        if (userId.isBlank()) {
+            emit(TrialEntitlementState.Guest)
+            return@flow
+        }
+        if (isCuratorAdmin) {
+            emit(TrialEntitlementState.CuratorUnlimited)
+            return@flow
+        }
+
+        val currentUid = auth.currentUser?.uid
+        if (currentUid.isNullOrBlank() || currentUid != userId) {
+            emit(TrialEntitlementState.Guest)
+            return@flow
+        }
+
+        emit(TrialEntitlementState.Loading)
+
+        val docRef = db.collection("users")
+            .document(userId)
+            .collection("membership")
+            .document(MembershipStatusDocument.DOC_ID_STATUS)
+        val docPath = docRef.path
+
+        val serverSnap = runCatching { docRef.get(Source.SERVER).await() }.getOrNull()
+        if (serverSnap != null && !serverSnap.exists()) {
+            runCatching {
+                docRef.set(MembershipStatusDocument.createTrialPayload(userId)).await()
+            }.onFailure { err ->
+                if (err is CancellationException) throw err
+                handleFirestoreError(err, OperationType.CREATE, docPath)
+            }
+        }
+
+        emitAll(
+            docRef.snapshots(MetadataChanges.INCLUDE)
+                .map { snapshot ->
+                    val activeUserId = auth.currentUser?.uid
+                    if (activeUserId.isNullOrBlank() || activeUserId != userId) {
+                        return@map TrialEntitlementState.Guest
+                    }
+
+                    if (!snapshot.exists()) {
+                        if (!snapshot.metadata.isFromCache) {
+                            runCatching {
+                                docRef.set(MembershipStatusDocument.createTrialPayload(userId)).await()
+                            }.onFailure { err ->
+                                if (err is CancellationException) throw err
+                                handleFirestoreError(err, OperationType.CREATE, docPath)
+                            }
+                        }
+                        return@map TrialEntitlementState.Loading
+                    }
+
+                    val doc = runCatching {
+                        snapshot.toObject(
+                            MembershipStatusDocument::class.java,
+                            DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                        )
+                    }.onFailure { err ->
+                        Log.w(TAG, "Failed to parse membership status doc", err)
+                    }.getOrNull()
+
+                    val nowMillis = resolveMonotonicNowMillis(
+                        userId = userId,
+                        serverTimestamps = listOfNotNull(
+                            doc?.trialStartedAt?.toDate()?.time,
+                            doc?.updatedAt?.toDate()?.time
+                        )
+                    )
+
+                    TrialEntitlementCalculator.evaluate(
+                        doc = doc,
+                        isCuratorAdmin = false,
+                        isSignedIn = true,
+                        nowMillis = nowMillis
+                    )
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    handleFirestoreError(firestoreError ?: error, OperationType.GET, docPath)
+                    emit(
+                        TrialEntitlementState.Error(
+                            firestoreError?.localizedMessage
+                                ?: error.localizedMessage
+                                ?: "Unable to verify membership status right now."
+                        )
+                    )
+                }
+        )
+    }
+
+    private fun resolveMonotonicNowMillis(
+        userId: String,
+        serverTimestamps: List<Long>
+    ): Long {
+        val key = "max_seen_ms_$userId"
+        val storedMax = clockPrefs.getLong(key, 0L)
+        val systemNow = System.currentTimeMillis()
+        val serverMax = serverTimestamps.maxOrNull() ?: 0L
+        val resolvedNow = maxOf(systemNow, storedMax, serverMax)
+        if (resolvedNow > storedMax) {
+            clockPrefs.edit().putLong(key, resolvedNow).apply()
+        }
+        return resolvedNow
+    }
+
+    private companion object {
+        const val TAG = "MembershipRepo"
+        const val PREFS_NAME = "silverscreen_membership_clock"
+    }
+}

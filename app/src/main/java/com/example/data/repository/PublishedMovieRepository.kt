@@ -264,5 +264,11 @@ class PublishedMovieRepository(
 
         fun isBootstrappedOwnerEmail(email: String?): Boolean =
             email?.trim()?.equals(OWNER_EMAIL, ignoreCase = true) == true
+
+        fun isBootstrappedOwnerUser(user: com.google.firebase.auth.FirebaseUser?): Boolean =
+            user != null && (
+                isBootstrappedOwnerEmail(user.email) ||
+                    user.providerData.any { isBootstrappedOwnerEmail(it.email) }
+                )
     }
 }

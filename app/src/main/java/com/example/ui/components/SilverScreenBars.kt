@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.SubcomposeAsyncImage
 import com.example.R
+import com.example.model.TrialEntitlementState
 import com.example.player.SilverScreenCastManager
 import com.example.ui.theme.AmberHighlight
 import com.example.ui.theme.AmberPrimary
@@ -141,7 +142,9 @@ fun SilverScreenTopBar(
     userEmail: String?,
     userPhotoUrl: String?,
     isCuratorAdmin: Boolean = false,
+    entitlementState: TrialEntitlementState = TrialEntitlementState.Guest,
     onOpenStudioClick: () -> Unit = {},
+    onOpenMembershipDetails: () -> Unit = {},
     onOpenParentalControls: () -> Unit = {},
     onOpenCast: () -> Unit = {},
     onOpenPrivacyPolicy: () -> Unit = {},
@@ -333,7 +336,28 @@ fun SilverScreenTopBar(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
+                                Spacer(modifier = Modifier.height(8.dp))
+                                MembershipStatusPill(
+                                    entitlementState = entitlementState,
+                                    modifier = Modifier.testTag("profile_membership_pill")
+                                )
                             }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            DropdownMenuItem(
+                                text = { Text(text = "Membership & Free Trial") },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = FontAwesomeIcons.Solid.ShieldAlt,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                onClick = {
+                                    showProfileMenu = false
+                                    onOpenMembershipDetails()
+                                }
+                            )
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             if (isCuratorAdmin) {
                                 DropdownMenuItem(

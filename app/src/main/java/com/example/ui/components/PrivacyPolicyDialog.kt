@@ -107,27 +107,27 @@ fun PrivacyPolicyDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 PolicySectionCard(
-                    title = "1. Account & Authentication",
+                    title = "1. Account, Sign-In & Membership",
                     icon = FontAwesomeIcons.Solid.UserShield,
-                    description = "When you sign in with Google, we only use your email and display name to sync your Favorites and Continue Watching history across devices. We never access private files, contacts, or passwords."
+                    description = "SilverScreen uses Google Sign-In to authenticate your account, manage your 30-day free trial and membership status, and sync your Favorites and star ratings. We only receive basic profile details (name, email, photo URL, and user ID) and never access passwords or private files."
                 )
 
                 PolicySectionCard(
                     title = "2. Zero Ad Tracking",
                     icon = FontAwesomeIcons.Solid.CheckCircle,
-                    description = "SilverScreen contains no third-party ad network tracking (no AdMob tracking cookies or cross-app fingerprinting). Your browsing and viewing habits stay private to you."
+                    description = "SilverScreen contains no third-party ad networks or cross-app ad tracking cookies. Your viewing, radio, news, and sports habits stay private and are never sold to advertisers."
                 )
 
                 PolicySectionCard(
-                    title = "3. Offline Downloads & Local Data",
+                    title = "3. Offline Downloads, Progress & Alerts",
                     icon = FontAwesomeIcons.Solid.ShieldAlt,
-                    description = "Downloaded movies and playback positions are stored safely in your device storage. You can delete offline downloads at any time from the Favorites & Downloads tab."
+                    description = "Downloaded films, playback resume positions, and match/release reminder settings are stored in your device storage. You can delete offline downloads at any time from Favorites → Downloads, and manage notification permissions in Android settings."
                 )
 
                 PolicySectionCard(
-                    title = "4. Legal & Broadcaster Rights",
+                    title = "4. Broadcast Rights & Data Retention",
                     icon = FontAwesomeIcons.Solid.CheckCircle,
-                    description = "All sports highlights and free-to-air broadcast streams follow legal playback standards. We strictly respect broadcaster intellectual property rights."
+                    description = "All movies, radio stations, news feeds, and sports streams follow authorized playback standards. You may request deletion of your account data at any time by contacting developer support."
                 )
 
                 Card(

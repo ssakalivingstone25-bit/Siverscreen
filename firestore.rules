@@ -146,6 +146,16 @@ service cloud.firestore {
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
+    function isValidMembershipStatus(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.planStatus is string &&
+             data.planStatus in ['trial', 'active_paid', 'expired', 'revoked'] &&
+             data.trialStartedAt is timestamp && data.trialStartedAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time &&
+             (!('paidUntil' in data) || data.paidUntil is timestamp) &&
+             (!('paymentProvider' in data) || (data.paymentProvider is string && data.paymentProvider.size() <= 64));
+    }
+
     match /admins/{adminId} {
       allow get: if isSignedIn() && request.auth.uid == adminId && isValidId(adminId);
       allow list, create, update, delete: if false;
@@ -320,6 +330,25 @@ service cloud.firestore {
                        incoming().diff(existing()).affectedKeys().hasOnly(['selectedMood', 'preferredGenreIds', 'updatedAt']);
 
       allow delete: if isOwner(userId) && isValidId(prefId);
+    }
+
+    match /users/{userId}/membership/{membershipId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(membershipId);
+
+      // Clients may only create their single 'status' doc once in 'trial' state using a server timestamp.
+      allow create: if isOwner(userId) &&
+                       isValidId(membershipId) &&
+                       membershipId == 'status' &&
+                       incoming().userId == userId &&
+                       incoming().planStatus == 'trial' &&
+                       incoming().keys().hasAll(['userId', 'planStatus', 'trialStartedAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'planStatus', 'trialStartedAt', 'updatedAt']) &&
+                       isValidMembershipStatus(incoming(), userId);
+
+      // Immutable from client SDKs so users cannot reset their 30-day clock or forge paid status.
+      // Future payment gateway webhooks / Admin SDK bypass rules to write active_paid & paidUntil.
+      allow update, delete: if false;
     }
 
     match /liveMatchChannels/{channelId} {
