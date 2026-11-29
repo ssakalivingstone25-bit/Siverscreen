@@ -44,7 +44,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.model.MembershipPassIntent
+import com.example.model.MobileMoneyNetwork
 import com.example.model.TrialEntitlementState
+import com.example.model.UgandaPassPlan
 import com.example.ui.theme.AmberHighlight
 import com.example.ui.theme.AmberPrimary
 import com.example.ui.theme.CopperTertiary
@@ -80,7 +83,7 @@ fun TrialStatusBannerCard(
             val dayUnit = if (entitlementState.daysRemaining == 1) "day" else "days"
             "Free Trial Ending Soon • ${entitlementState.daysRemaining} $dayUnit left"
         }
-        is TrialEntitlementState.TrialExpired -> "30-Day Free Trial Ended"
+        is TrialEntitlementState.TrialExpired -> "7-Day Free Trial Ended"
         else -> return
     }
     val subline = if (isExpired) {
@@ -185,7 +188,7 @@ fun MembershipStatusPill(
             EmeraldMatch
         )
         is TrialEntitlementState.ActiveTrial -> Triple(
-            "30-Day Free Trial • ${entitlementState.daysRemaining}d left",
+            "7-Day Free Trial • ${entitlementState.daysRemaining}d left",
             AmberPrimary.copy(alpha = 0.16f),
             AmberHighlight
         )
@@ -205,7 +208,7 @@ fun MembershipStatusPill(
             MaterialTheme.colorScheme.onErrorContainer
         )
         is TrialEntitlementState.Guest -> Triple(
-            "Free Tier • Sign in for 30d Trial",
+            "Free Tier • Sign in for 7d Trial",
             MaterialTheme.colorScheme.surfaceVariant,
             MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -249,6 +252,13 @@ fun MembershipStatusPill(
 fun TrialPaywallSheet(
     featureLabel: String,
     entitlementState: TrialEntitlementState,
+    isSignedIn: Boolean = false,
+    activePassIntent: MembershipPassIntent? = null,
+    isSubmittingPassIntent: Boolean = false,
+    passFeedbackMessage: String? = null,
+    onSubmitPassIntent: (UgandaPassPlan, MobileMoneyNetwork, String) -> Unit = { _, _, _ -> },
+    onCancelPassIntent: (String) -> Unit = {},
+    onRequestSignInForPass: () -> Unit = {},
     onOpenFreeRadio: () -> Unit,
     onOpenFreeNews: () -> Unit,
     onOpenFreeFootballScores: () -> Unit,
@@ -270,7 +280,7 @@ fun TrialPaywallSheet(
     }
 
     val sheetTitle = when (entitlementState) {
-        is TrialEntitlementState.TrialExpired -> "30-Day Free Trial Completed"
+        is TrialEntitlementState.TrialExpired -> "7-Day Free Trial Completed"
         is TrialEntitlementState.ActiveTrial -> {
             val unit = if (entitlementState.daysRemaining == 1) "Day" else "Days"
             "Free Trial Active • ${entitlementState.daysRemaining} $unit Left"
@@ -282,16 +292,16 @@ fun TrialPaywallSheet(
     }
 
     val statusBadgeLabel = when (entitlementState) {
-        is TrialEntitlementState.ActiveTrial -> "30-DAY FREE TRIAL • ACTIVE"
+        is TrialEntitlementState.ActiveTrial -> "7-DAY FREE TRIAL • ACTIVE"
         is TrialEntitlementState.ActiveSubscription -> "PRO PASS • ACTIVE"
         is TrialEntitlementState.CuratorUnlimited -> "CURATOR ADMIN • UNLIMITED"
         is TrialEntitlementState.Error -> "VERIFICATION PAUSED"
-        else -> "PRO PASS • SUBSCRIPTION COMING SOON"
+        else -> "UGX PASSES • MOBILE MONEY LAUNCHING SOON"
     }
 
     val statusBodyText = when (entitlementState) {
         is TrialEntitlementState.ActiveTrial ->
-            "Your 30-day free trial unlocks every film, offline download, and live football channel. Subscription options (Mobile Money & Card) will arrive before renewal."
+            "Your 7-day free trial unlocks every film, offline download, and live football channel. Pick a flexible UGX Mobile Money pass below to reserve ahead of renewal."
         is TrialEntitlementState.ActiveSubscription ->
             "Your SilverScreen Pro subscription is active with full access to VJ movies, Original Cinema, offline downloads, and live football."
         is TrialEntitlementState.CuratorUnlimited ->
@@ -299,7 +309,7 @@ fun TrialPaywallSheet(
         is TrialEntitlementState.Error ->
             "${entitlementState.message} Check your internet connection and try again."
         else ->
-            "Your 30-day free trial has finished. Subscription payments (Mobile Money & Card) are arriving in our next release — your Favorites and progress remain safely saved."
+            "Your 7-day free trial has finished. Reserve an affordable UGX Mobile Money pass below (Daily UGX 1,500, Weekend Kibanda UGX 4,000, or Monthly UGX 12,000) — your Favorites and progress remain safely saved."
     }
 
     ModalBottomSheet(
@@ -412,6 +422,18 @@ fun TrialPaywallSheet(
                         text = "Offline Movie Downloads & Saved Library Playback"
                     )
                 }
+            }
+
+            if (entitlementState !is TrialEntitlementState.CuratorUnlimited) {
+                UgandaPassSelectorSection(
+                    isSignedIn = isSignedIn,
+                    activePassIntent = activePassIntent,
+                    isSubmitting = isSubmittingPassIntent,
+                    feedbackMessage = passFeedbackMessage,
+                    onSubmitPassIntent = onSubmitPassIntent,
+                    onCancelPassIntent = onCancelPassIntent,
+                    onRequestSignIn = onRequestSignInForPass
+                )
             }
 
             // Always-Free Features Card

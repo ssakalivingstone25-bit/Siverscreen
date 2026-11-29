@@ -58,6 +58,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
 import com.example.R
+import com.example.data.local.DataUsageEstimator
+import com.example.data.local.DownloadScheduleMode
 import com.example.data.download.DownloadPhase
 import com.example.data.download.MovieDownloadState
 import com.example.model.PublishedMovie
@@ -92,6 +94,7 @@ import java.util.Locale
 fun MovieDetailScreen(
     uiState: UiState<MovieDetailUiModel>,
     downloads: Map<String, MovieDownloadState>,
+    downloadScheduleMode: DownloadScheduleMode = DownloadScheduleMode.ANY_NETWORK,
     onBack: () -> Unit,
     onWatchMovie: (PublishedMovie) -> Unit,
     onDownloadMovie: (PublishedMovie) -> Unit,
@@ -158,6 +161,7 @@ fun MovieDetailScreen(
             val dlState = downloads[movie.id]
             val isDlDone = dlState?.phase == DownloadPhase.COMPLETED && !dlState.localUri.isNullOrBlank()
             val isDlBusy = dlState?.phase == DownloadPhase.QUEUED || dlState?.phase == DownloadPhase.DOWNLOADING
+            val isDlNight = dlState?.phase == DownloadPhase.SCHEDULED_NIGHT
             var selectedSeasonNumber by remember(movie.id, data.seasonGroups) {
                 mutableStateOf(
                     movie.seasonNumber.takeIf { s -> data.seasonGroups.any { it.seasonNumber == s } }
@@ -433,8 +437,11 @@ fun MovieDetailScreen(
                                     .testTag("detail_download_movie")
                             ) {
                                 Icon(
-                                    imageVector = if (isDlDone) FontAwesomeIcons.Solid.CheckCircle
-                                    else FontAwesomeIcons.Solid.Download,
+                                    imageVector = when {
+                                        isDlDone -> FontAwesomeIcons.Solid.CheckCircle
+                                        isDlNight -> FontAwesomeIcons.Solid.Clock
+                                        else -> FontAwesomeIcons.Solid.Download
+                                    },
                                     contentDescription = null,
                                     tint = if (isDlDone) EmeraldMatch else MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(15.dp)
@@ -444,13 +451,14 @@ fun MovieDetailScreen(
                                     text = when {
                                         isDlDone -> "Play Downloaded Offline"
                                         isDlBusy -> "Downloading (${dlState?.progressPercent ?: 0}%)"
+                                        isDlNight -> "Scheduled (12–6 AM / Wi-Fi)"
                                         else -> "Download to Watch Offline"
                                     },
                                     color = if (isDlDone) EmeraldMatch else MaterialTheme.colorScheme.primary
                                 )
                             }
 
-                            if (isDlDone || isDlBusy) {
+                            if (isDlDone || isDlBusy || isDlNight) {
                                 IconButton(
                                     onClick = { onRemoveDownload(movie.id) },
                                     modifier = Modifier
@@ -465,6 +473,15 @@ fun MovieDetailScreen(
                                     )
                                 }
                             }
+                        }
+
+                        if (!isDlDone) {
+                            val estSize = DataUsageEstimator.formatMovieEstimate(movie.runtimeMinutes)
+                            Text(
+                                text = "Est. file size: $estSize • Mode: ${downloadScheduleMode.shortLabel} (Favorites → Downloads)",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
 
                         OutlinedButton(

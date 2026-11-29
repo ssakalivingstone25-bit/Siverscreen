@@ -3,7 +3,6 @@ package com.example.data.repository
 import android.util.Log
 import com.example.model.LiveNewsBroadcast
 import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.Query
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.awaitClose
@@ -13,7 +12,6 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -22,7 +20,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 class LiveNewsBroadcastRepository(
-    private val firestore: FirebaseFirestore,
+    @Suppress("UNUSED_PARAMETER") private val firestore: FirebaseFirestore,
     private val httpClient: OkHttpClient = defaultPlaylistHttpClient(),
     private val streamVerifier: LiveTvStreamVerifier = LiveTvStreamVerifier.shared
 ) {
@@ -31,12 +29,11 @@ class LiveNewsBroadcastRepository(
     private var lastSyncedAtMillis: Long = 0L
 
     fun observeActiveBroadcasts(): Flow<List<LiveNewsBroadcast>> = callbackFlow {
-        var latestRemoteBroadcasts: List<LiveNewsBroadcast> = emptyList()
         var verificationJob: Job? = null
 
         fun scheduleVerifyAndEmit(bypassCache: Boolean = false) {
-            val unverified = mergeBroadcastLists(latestRemoteBroadcasts, syncedUgandaBroadcasts.value)
-            registerBroadcastCandidates(latestRemoteBroadcasts + syncedUgandaBroadcasts.value)
+            val unverified = mergeBroadcastLists(emptyList(), syncedUgandaBroadcasts.value)
+            registerBroadcastCandidates(syncedUgandaBroadcasts.value)
             trySend(unverified)
 
             verificationJob?.cancel()
@@ -73,24 +70,9 @@ class LiveNewsBroadcastRepository(
             fetchUgandaFreeBroadcasts(forceRefresh = false)
         }
 
-        val listener = firestore.collection(COLLECTION_BROADCASTS)
-            .whereEqualTo("active", true)
-            .orderBy("updatedAt", Query.Direction.DESCENDING)
-            .addSnapshotListener { snapshot, error ->
-                if (error != null) {
-                    scheduleVerifyAndEmit(bypassCache = false)
-                    return@addSnapshotListener
-                }
-                latestRemoteBroadcasts = snapshot?.documents.orEmpty().mapNotNull { doc ->
-                    runCatching { doc.toObject(LiveNewsBroadcast::class.java) }.getOrNull()
-                }
-                scheduleVerifyAndEmit(bypassCache = false)
-            }
-
         awaitClose {
             verificationJob?.cancel()
             syncJob.cancel()
-            listener.remove()
         }
     }
 
@@ -167,25 +149,8 @@ class LiveNewsBroadcastRepository(
             Log.w(TAG, "Failed to sync Uganda live TV directory from $playlistUrl: ${err.message}")
         }.getOrDefault(emptyList())
 
-    suspend fun saveBroadcast(broadcastId: String, payload: Map<String, Any>): Result<Unit> =
-        runCatching {
-            val ref = if (broadcastId.isNotBlank()) {
-                firestore.collection(COLLECTION_BROADCASTS).document(broadcastId)
-            } else {
-                firestore.collection(COLLECTION_BROADCASTS).document()
-            }
-            ref.set(payload).await()
-        }
-
-    suspend fun deleteBroadcast(broadcastId: String): Result<Unit> =
-        runCatching {
-            if (broadcastId.isBlank()) error("Invalid broadcast ID")
-            firestore.collection(COLLECTION_BROADCASTS).document(broadcastId).delete().await()
-        }
-
     companion object {
         private const val TAG = "LiveNewsBroadcastRepo"
-        const val COLLECTION_BROADCASTS = "liveNewsBroadcasts"
         private const val SYNC_CACHE_TTL_MS = 30 * 60 * 1000L
 
         private val UGANDA_PLAYLIST_ENDPOINTS = listOf(

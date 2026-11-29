@@ -61,13 +61,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.rememberCoroutineScope
+import com.example.data.local.DataUsageEstimator
+import com.example.data.repository.KibandaRepository
 import com.example.data.repository.LiveMatchChannelRepository
 import com.example.model.FootballMatch
+import com.example.model.KibandaReactionType
+import com.example.model.KibandaRoomIds
 import com.example.model.LiveMatchChannel
 import com.example.model.MatchStatusPhase
 import com.example.player.PipWindowHelper
 import com.example.player.SilverScreenCastManager
 import com.example.ui.components.CastDeviceDialog
+import com.example.ui.components.KibandaChatBottomSheet
+import com.example.ui.components.KibandaReactionStrip
 import com.example.ui.components.SilverScreenVideoSurface
 import com.example.ui.components.SystemImmersiveFullscreenEffect
 import com.example.ui.components.findPlayerActivity
@@ -85,6 +92,7 @@ import compose.icons.fontawesomeicons.solid.BroadcastTower
 import compose.icons.fontawesomeicons.solid.Compress
 import compose.icons.fontawesomeicons.solid.Expand
 import compose.icons.fontawesomeicons.solid.Futbol
+import compose.icons.fontawesomeicons.solid.Headphones
 import compose.icons.fontawesomeicons.solid.Lock
 import compose.icons.fontawesomeicons.solid.Pause
 import compose.icons.fontawesomeicons.solid.Play
@@ -96,6 +104,8 @@ import compose.icons.fontawesomeicons.solid.Video
 import compose.icons.fontawesomeicons.solid.VolumeMute
 import compose.icons.fontawesomeicons.solid.VolumeUp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 
 @Composable
 fun LiveFootballPlayerContainer(
@@ -106,6 +116,12 @@ fun LiveFootballPlayerContainer(
     initialChannelId: String,
     liveChannels: List<LiveMatchChannel>,
     liveMatches: List<FootballMatch>,
+    kibandaRepository: KibandaRepository? = null,
+    currentUserId: String = "",
+    currentUserDisplayName: String = "",
+    isCuratorAdmin: Boolean = false,
+    isSignedIn: Boolean = false,
+    onRequestSignIn: () -> Unit = {},
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -155,7 +171,43 @@ fun LiveFootballPlayerContainer(
     var controlsVisible by remember { mutableStateOf(true) }
     var interactionTick by remember { mutableIntStateOf(0) }
     var showCastSheet by remember { mutableStateOf(false) }
+    var showKibandaSheet by remember { mutableStateOf(false) }
+    var isPostingKibanda by remember { mutableStateOf(false) }
+    var kibandaError by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     val castState by SilverScreenCastManager.state.collectAsStateWithLifecycle()
+
+    val kibandaRoomId = remember(activeChannelId, activeTitle) {
+        KibandaRoomIds.forLiveMatch(activeChannelId, activeTitle)
+    }
+    val kibandaFlow = remember(kibandaRepository, kibandaRoomId, isSignedIn) {
+        if (kibandaRepository != null && isSignedIn) {
+            kibandaRepository.observeMessages(kibandaRoomId)
+        } else {
+            flowOf(emptyList())
+        }
+    }
+    val kibandaMessages by kibandaFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+
+    val postKibandaMessage: (KibandaReactionType, String) -> Unit = { reaction, text ->
+        if (!isSignedIn || kibandaRepository == null) {
+            onRequestSignIn()
+        } else if (!isPostingKibanda) {
+            scope.launch {
+                isPostingKibanda = true
+                kibandaError = null
+                kibandaRepository.postMessage(
+                    roomId = kibandaRoomId,
+                    senderName = currentUserDisplayName,
+                    reactionType = reaction,
+                    messageText = text
+                ).onFailure { err ->
+                    kibandaError = err.localizedMessage ?: "Unable to post reaction right now."
+                }
+                isPostingKibanda = false
+            }
+        }
+    }
 
     val effectiveFullscreen = isFullscreen || isLandscape
 
@@ -232,6 +284,33 @@ fun LiveFootballPlayerContainer(
         )
     }
 
+    if (showKibandaSheet) {
+        KibandaChatBottomSheet(
+            roomTitle = activeTitle.ifBlank { "Live Football Broadcast" },
+            roomSubtitle = activeCompetition,
+            messages = kibandaMessages,
+            currentUserId = currentUserId,
+            isCuratorAdmin = isCuratorAdmin,
+            accentColor = EmeraldMatch,
+            isPosting = isPostingKibanda,
+            errorMessage = kibandaError,
+            onPostMessage = postKibandaMessage,
+            onCheerMessage = { msg ->
+                if (!isSignedIn || kibandaRepository == null) {
+                    onRequestSignIn()
+                } else {
+                    scope.launch { kibandaRepository.cheerMessage(kibandaRoomId, msg.id) }
+                }
+            },
+            onDeleteMessage = { msg ->
+                if (kibandaRepository != null && isSignedIn) {
+                    scope.launch { kibandaRepository.deleteMessage(kibandaRoomId, msg.id) }
+                }
+            },
+            onDismiss = { showKibandaSheet = false }
+        )
+    }
+
     val broadcastStage: @Composable (Modifier) -> Unit = { stageMod ->
         SilverScreenVideoSurface(
             controller = controller,
@@ -243,7 +322,8 @@ fun LiveFootballPlayerContainer(
                 controlsVisible = !controlsVisible
                 interactionTick++
             },
-            modifier = stageMod.trackPipVideoBounds(enabled = !isInPipMode)
+            modifier = stageMod.trackPipVideoBounds(enabled = !isInPipMode),
+            isControlsOverlayVisible = controlsVisible
         ) {
             // Persistent subtle corner LIVE badge even when HUD fades out in fullscreen
             if (!controlsVisible && !controller.isBuffering && controller.playbackError == null) {
@@ -571,6 +651,15 @@ fun LiveFootballPlayerContainer(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 HudActionChip(
+                                    label = if (controller.isAudioOnly) "Audio" else "Video",
+                                    onClick = {
+                                        controller.toggleAudioOnly()
+                                        interactionTick++
+                                    },
+                                    testTag = "live_audio_only_chip",
+                                    accentColor = if (controller.isAudioOnly) EmeraldMatch else Color.White
+                                )
+                                HudActionChip(
                                     label = qualityHudText,
                                     onClick = {
                                         controller.cycleQualityPreset()
@@ -593,7 +682,7 @@ fun LiveFootballPlayerContainer(
                                         interactionTick++
                                     },
                                     modifier = Modifier
-                                        .size(36.dp)
+                                        .minimumInteractiveComponentSize()
                                         .testTag("live_mute_button")
                                 ) {
                                     Icon(
@@ -835,7 +924,78 @@ fun LiveFootballPlayerContainer(
                             )
                         }
                     }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedButton(
+                            onClick = { controller.toggleAudioOnly() },
+                            contentPadding = PaddingValues(horizontal = 10.dp),
+                            border = BorderStroke(
+                                1.dp,
+                                if (controller.isAudioOnly) EmeraldMatch else MaterialTheme.colorScheme.outlineVariant
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("live_player_audio_only_toggle")
+                        ) {
+                            Icon(
+                                imageVector = FontAwesomeIcons.Solid.Headphones,
+                                contentDescription = null,
+                                tint = if (controller.isAudioOnly) EmeraldMatch else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (controller.isAudioOnly) "Audio-Only: ON" else "Audio-Only Mode",
+                                color = if (controller.isAudioOnly) EmeraldMatch else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1
+                            )
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        ) {
+                            Text(
+                                text = DataUsageEstimator.formatHourlyEstimate(
+                                    controller.qualityPreset,
+                                    controller.isAudioOnly
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (controller.isAudioOnly || controller.autoDataSaverApplied) {
+                                    EmeraldMatch
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 14.dp)
+                            )
+                        }
+                    }
                 }
+            }
+
+            if (kibandaRepository != null) {
+                KibandaReactionStrip(
+                    title = activeTitle.ifBlank { "Live Match" },
+                    messages = kibandaMessages,
+                    accentColor = EmeraldMatch,
+                    isSignedIn = isSignedIn,
+                    isPosting = isPostingKibanda,
+                    onQuickReact = { reaction -> postKibandaMessage(reaction, "") },
+                    onOpenLoungeSheet = {
+                        if (!isSignedIn) {
+                            onRequestSignIn()
+                        } else {
+                            showKibandaSheet = true
+                        }
+                    }
+                )
             }
 
             // Switch Broadcast Channel Strip

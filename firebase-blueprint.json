@@ -422,7 +422,7 @@
     },
     "MembershipStatus": {
       "title": "MembershipStatus",
-      "description": "Cloud-verified per-user 30-day free trial and future subscription status record.",
+      "description": "Cloud-verified per-user 7-day free trial and future subscription status record.",
       "type": "object",
       "properties": {
         "userId": {
@@ -437,7 +437,7 @@
         "trialStartedAt": {
           "type": "string",
           "format": "date-time",
-          "description": "Immutable server timestamp when the 30-day free trial started (FieldValue.serverTimestamp())."
+          "description": "Immutable server timestamp when the 7-day free trial started (FieldValue.serverTimestamp())."
         },
         "paidUntil": {
           "type": "string",
@@ -455,6 +455,40 @@
         }
       },
       "required": ["userId", "planStatus", "trialStartedAt", "updatedAt"]
+    },
+    "MembershipPassIntent": {
+      "title": "MembershipPassIntent",
+      "description": "Pre-gateway MTN MoMo / Airtel Money UGX pass reservation created by an authenticated user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "planCode": { "type": "string", "enum": ["daily_ugx_1500", "weekend_ugx_4000", "monthly_ugx_12000"] },
+        "planLabel": { "type": "string" },
+        "amountUgx": { "type": "integer" },
+        "network": { "type": "string", "enum": ["mtn_momo", "airtel_money"] },
+        "phoneNumber": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending_gateway", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "planCode", "planLabel", "amountUgx", "network", "phoneNumber", "status", "createdAt", "updatedAt"]
+    },
+    "KibandaMessage": {
+      "title": "KibandaMessage",
+      "description": "Live reaction or fan comment inside a Kibanda Live Lounge room for matches or films.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string" },
+        "userId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "reactionType": { "type": "string", "enum": ["CHAT", "GOAL", "FIRE", "VJ_CLASSIC", "LAUGH", "CLAP"] },
+        "message": { "type": "string" },
+        "cheersCount": { "type": "integer" },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "userId", "senderName", "reactionType", "message", "cheersCount", "isPublic", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -476,7 +510,15 @@
     },
     "/users/{userId}/membership/{membershipId}": {
       "schema": { "$ref": "#/entities/MembershipStatus" },
-      "description": "Cloud-verified 30-day trial and subscription status for each user (doc ID 'status')."
+      "description": "Cloud-verified 7-day trial and subscription status for each user (doc ID 'status')."
+    },
+    "/users/{userId}/passRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/MembershipPassIntent" },
+      "description": "Pre-gateway Ugandan Mobile Money pass reservation intents owned by the user."
+    },
+    "/kibandaRooms/{roomId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/KibandaMessage" },
+      "description": "Real-time Kibanda Live Lounge reactions and messages scoped by match/movie room."
     },
     "/publishedMovies/{movieId}": {
       "schema": { "$ref": "#/entities/PublishedMovie" },

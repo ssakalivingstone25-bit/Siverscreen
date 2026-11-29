@@ -740,4 +740,213 @@ test("MembershipStatus: owner can create 'status' once as trial, cannot tamper, 
   await assertFails(aliceStatusRef.delete());
 });
 
+test("MembershipPassIntent: owner pre-gateway UGX pass requests, validation, cancel-only update, no delete, cross-user isolation", async () => {
+  const aliceDb = dbFor(ALICE_UID);
+  const bobDb = dbFor(BOB_UID);
+  const unauthDb = dbFor(null);
+  const ts = new Date(Date.now() - 5000);
+
+  const validPassRequest = {
+    userId: ALICE_UID,
+    planCode: "weekend_ugx_4000",
+    planLabel: "Weekend Kibanda",
+    amountUgx: 4000,
+    network: "mtn_momo",
+    phoneNumber: "+256772123456",
+    status: "pending_gateway",
+    createdAt: ts,
+    updatedAt: ts,
+  };
+
+  const alicePassRef = aliceDb.collection("users").doc(ALICE_UID).collection("passRequests").doc("req_1");
+
+  // Unauthenticated cannot read or write
+  await assertFails(unauthDb.collection("users").doc(ALICE_UID).collection("passRequests").get());
+  await assertFails(
+    unauthDb.collection("users").doc(ALICE_UID).collection("passRequests").doc("req_1").set(validPassRequest)
+  );
+
+  // Reject invalid Ugandan phone format (missing +256), invalid planCode, invalid network, active_paid status, or extra fields
+  await assertFails(
+    alicePassRef.set({
+      ...validPassRequest,
+      phoneNumber: "0772123456",
+    })
+  );
+  await assertFails(
+    alicePassRef.set({
+      ...validPassRequest,
+      planCode: "free_forever",
+    })
+  );
+  await assertFails(
+    alicePassRef.set({
+      ...validPassRequest,
+      network: "cash_on_delivery",
+    })
+  );
+  await assertFails(
+    alicePassRef.set({
+      ...validPassRequest,
+      status: "active_paid",
+    })
+  );
+  await assertFails(
+    alicePassRef.set({
+      ...validPassRequest,
+      extraSecret: "tamper",
+    })
+  );
+
+  // Valid creation succeeds, plus owner list & get
+  await assertSucceeds(alicePassRef.set(validPassRequest));
+  await assertSucceeds(alicePassRef.get());
+  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).collection("passRequests").get());
+
+  // Cross-user isolation: Bob cannot read, create, or update Alice's pass requests
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("passRequests").get());
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("passRequests").doc("req_1").get());
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("passRequests").doc("req_2").set({
+      ...validPassRequest,
+      userId: ALICE_UID,
+    })
+  );
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("passRequests").doc("req_1").update({
+      status: "cancelled",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Cannot mutate amountUgx or phoneNumber on update
+  await assertFails(
+    alicePassRef.update({
+      status: "cancelled",
+      amountUgx: 500,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Owner can cancel pending_gateway -> cancelled cleanly
+  await assertSucceeds(
+    alicePassRef.update({
+      status: "cancelled",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Cannot cancel twice or delete
+  await assertFails(
+    alicePassRef.update({
+      status: "pending_gateway",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(alicePassRef.delete());
+});
+
+test("KibandaRooms: signed-in public room reads, reaction create, +1-only cheers update, owner & admin delete", async () => {
+  const OWNER_UID = "owner_curator";
+  const ownerDb = testEnv
+    .authenticatedContext(OWNER_UID, {
+      email: "ssakalivingstone25@gmail.com",
+      email_verified: true,
+    })
+    .firestore(DATABASE_ID);
+
+  const aliceDb = dbFor(ALICE_UID);
+  const bobDb = dbFor(BOB_UID);
+  const unauthDb = dbFor(null);
+  const ts = new Date(Date.now() - 5000);
+  const roomId = "match_upl_1";
+
+  const aliceMsg = {
+    roomId,
+    userId: ALICE_UID,
+    senderName: "Alice K.",
+    reactionType: "GOAL",
+    message: "GOOOAL! KCCA leading at Lugogo!",
+    cheersCount: 0,
+    isPublic: true,
+    createdAt: ts,
+    updatedAt: ts,
+  };
+
+  const roomCol = aliceDb.collection("kibandaRooms").doc(roomId).collection("messages");
+
+  // Unauthenticated cannot read or write
+  await assertFails(unauthDb.collection("kibandaRooms").doc(roomId).collection("messages").where("isPublic", "==", true).get());
+  await assertFails(unauthDb.collection("kibandaRooms").doc(roomId).collection("messages").doc("m_1").set(aliceMsg));
+
+  // Signed-in user can query with isPublic == true even when empty
+  await assertSucceeds(roomCol.where("isPublic", "==", true).get());
+
+  // Reject initial cheersCount > 0, mismatched userId/roomId, isPublic == false, empty message
+  await assertFails(roomCol.doc("bad_cheers").set({ ...aliceMsg, cheersCount: 10 }));
+  await assertFails(roomCol.doc("bad_uid").set({ ...aliceMsg, userId: BOB_UID }));
+  await assertFails(roomCol.doc("bad_room").set({ ...aliceMsg, roomId: "other_room" }));
+  await assertFails(roomCol.doc("bad_public").set({ ...aliceMsg, isPublic: false }));
+  await assertFails(roomCol.doc("bad_empty").set({ ...aliceMsg, message: "" }));
+
+  // Valid message creation by Alice succeeds
+  const aliceMsgRef = roomCol.doc("msg_alice_1");
+  await assertSucceeds(aliceMsgRef.set(aliceMsg));
+  await assertSucceeds(aliceMsgRef.get());
+
+  // Unfiltered list fails if ever hidden docs existed? Wait: when only isPublic==true docs exist, filtered query succeeds cleanly
+  await assertSucceeds(bobDb.collection("kibandaRooms").doc(roomId).collection("messages").where("isPublic", "==", true).get());
+
+  // Bob can increment cheersCount by exactly +1
+  const bobMsgRef = bobDb.collection("kibandaRooms").doc(roomId).collection("messages").doc("msg_alice_1");
+  await assertSucceeds(
+    bobMsgRef.update({
+      cheersCount: 1,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Bob CANNOT jump cheersCount by +2, decrement, or edit message text
+  await assertFails(
+    bobMsgRef.update({
+      cheersCount: 3,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
+    bobMsgRef.update({
+      cheersCount: 0,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
+    bobMsgRef.update({
+      message: "Edited by Bob",
+      cheersCount: 2,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Bob CANNOT delete Alice's message
+  await assertFails(bobMsgRef.delete());
+
+  // Alice can delete her own message; Curator Admin can delete any message
+  await assertSucceeds(aliceMsgRef.delete());
+
+  const bobOwnRef = bobDb.collection("kibandaRooms").doc(roomId).collection("messages").doc("msg_bob_1");
+  await assertSucceeds(
+    bobOwnRef.set({
+      ...aliceMsg,
+      userId: BOB_UID,
+      senderName: "Bob M.",
+      reactionType: "FIRE",
+      message: "Big second half coming!",
+    })
+  );
+  await assertSucceeds(
+    ownerDb.collection("kibandaRooms").doc(roomId).collection("messages").doc("msg_bob_1").delete()
+  );
+});
+
+
 

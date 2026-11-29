@@ -156,6 +156,32 @@ service cloud.firestore {
              (!('paymentProvider' in data) || (data.paymentProvider is string && data.paymentProvider.size() <= 64));
     }
 
+    function isValidPassIntent(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.planCode is string &&
+             data.planCode in ['daily_ugx_1500', 'weekend_ugx_4000', 'monthly_ugx_12000'] &&
+             data.planLabel is string && data.planLabel.size() >= 1 && data.planLabel.size() <= 80 &&
+             data.amountUgx is int && data.amountUgx >= 500 && data.amountUgx <= 500000 &&
+             data.network is string && data.network in ['mtn_momo', 'airtel_money'] &&
+             data.phoneNumber is string && data.phoneNumber.matches('^\\+2567[0-9]{8}$') &&
+             data.status is string && data.status in ['pending_gateway', 'cancelled'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidKibandaMessage(data, roomId) {
+      return data.roomId is string && data.roomId == roomId &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 60 &&
+             data.reactionType is string &&
+             data.reactionType in ['CHAT', 'GOAL', 'FIRE', 'VJ_CLASSIC', 'LAUGH', 'CLAP'] &&
+             data.message is string && data.message.size() >= 1 && data.message.size() <= 280 &&
+             data.cheersCount is int && data.cheersCount >= 0 &&
+             data.isPublic is bool && data.isPublic == true &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
     match /admins/{adminId} {
       allow get: if isSignedIn() && request.auth.uid == adminId && isValidId(adminId);
       allow list, create, update, delete: if false;
@@ -346,9 +372,74 @@ service cloud.firestore {
                        incoming().keys().hasOnly(['userId', 'planStatus', 'trialStartedAt', 'updatedAt']) &&
                        isValidMembershipStatus(incoming(), userId);
 
-      // Immutable from client SDKs so users cannot reset their 30-day clock or forge paid status.
+      // Immutable from client SDKs so users cannot reset their 7-day clock or forge paid status.
       // Future payment gateway webhooks / Admin SDK bypass rules to write active_paid & paidUntil.
       allow update, delete: if false;
+    }
+
+    match /users/{userId}/passRequests/{requestId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(requestId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(requestId) &&
+                       incoming().userId == userId &&
+                       incoming().status == 'pending_gateway' &&
+                       incoming().keys().hasAll([
+                         'userId', 'planCode', 'planLabel', 'amountUgx',
+                         'network', 'phoneNumber', 'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'planCode', 'planLabel', 'amountUgx',
+                         'network', 'phoneNumber', 'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidPassIntent(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(requestId) &&
+                       existing().status == 'pending_gateway' &&
+                       incoming().status == 'cancelled' &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+                       isValidPassIntent(incoming(), userId);
+
+      allow delete: if false;
+    }
+
+    match /kibandaRooms/{roomId}/messages/{messageId} {
+      allow get: if isSignedIn() && isValidId(roomId) && isValidId(messageId) &&
+                    (resource == null || existing().isPublic == true);
+      allow list: if isSignedIn() && isValidId(roomId) && existing().isPublic == true;
+
+      allow create: if isSignedIn() &&
+                       isValidId(roomId) &&
+                       isValidId(messageId) &&
+                       incoming().roomId == roomId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().cheersCount == 0 &&
+                       incoming().keys().hasAll([
+                         'roomId', 'userId', 'senderName', 'reactionType',
+                         'message', 'cheersCount', 'isPublic', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'roomId', 'userId', 'senderName', 'reactionType',
+                         'message', 'cheersCount', 'isPublic', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidKibandaMessage(incoming(), roomId);
+
+      allow update: if isSignedIn() &&
+                       isValidId(roomId) &&
+                       isValidId(messageId) &&
+                       existing().isPublic == true &&
+                       isValidKibandaMessage(incoming(), roomId) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['cheersCount', 'updatedAt']) &&
+                       incoming().cheersCount == existing().cheersCount + 1;
+
+      allow delete: if isSignedIn() &&
+                       isValidId(roomId) &&
+                       isValidId(messageId) &&
+                       (isOwner(existing().userId) || isCuratorAdmin());
     }
 
     match /liveMatchChannels/{channelId} {

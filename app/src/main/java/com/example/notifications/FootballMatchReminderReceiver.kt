@@ -76,6 +76,10 @@ class FootballBootReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 FootballMatchReminderScheduler.scheduleAlarmsFromSavedMatches(appContext)
+                val dlManager = com.example.data.download.MovieDownloadManager(appContext)
+                if (dlManager.hasScheduledNightDownloads()) {
+                    com.example.data.download.NightDownloadScheduler.schedule(appContext)
+                }
             } finally {
                 pendingResult.finish()
             }

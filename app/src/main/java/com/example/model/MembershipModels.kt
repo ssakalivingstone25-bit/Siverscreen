@@ -93,8 +93,8 @@ sealed interface TrialEntitlementState {
 }
 
 object TrialEntitlementCalculator {
-    const val TRIAL_DURATION_DAYS = 30
-    const val EXPIRING_SOON_THRESHOLD_DAYS = 5
+    const val TRIAL_DURATION_DAYS = 7
+    const val EXPIRING_SOON_THRESHOLD_DAYS = 2
     const val DAY_MILLIS = 24L * 60L * 60L * 1000L
     const val TRIAL_DURATION_MILLIS = TRIAL_DURATION_DAYS * DAY_MILLIS
 

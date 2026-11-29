@@ -60,6 +60,8 @@ import com.example.data.download.DownloadStartResult
 import com.example.data.download.MovieDownloadManager
 import com.example.data.download.MovieDownloadState
 import androidx.compose.foundation.layout.Column
+import com.example.data.local.DataSaverStore
+import com.example.data.local.DownloadScheduleMode
 import com.example.data.local.OriginalBookmarksStore
 import com.example.data.local.WatchProgressStore
 import com.example.data.remote.ApkMetadataInspector
@@ -67,6 +69,7 @@ import com.example.data.repository.AppUpdateRepository
 import com.example.data.repository.FavoritesRepository
 import com.example.data.repository.FootballHighlightsRepository
 import com.example.data.repository.FootballRepository
+import com.example.data.repository.KibandaRepository
 import com.example.data.repository.LiveMatchChannelRepository
 import com.example.data.repository.LiveNewsBroadcastRepository
 import com.example.data.repository.LiveRadioRepository
@@ -98,7 +101,6 @@ import com.example.ui.components.AppUpdateDialog
 import com.example.ui.components.CastDeviceDialog
 import com.example.ui.components.FestiveSplashAnimationOverlay
 import com.example.ui.components.ParentalControlSettingsDialog
-import com.example.ui.components.PrivacyPolicyDialog
 import com.example.ui.components.SignInPromptSheet
 import com.example.ui.components.SilverScreenBottomBar
 import com.example.ui.components.SilverScreenNavRail
@@ -137,6 +139,7 @@ import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -380,9 +383,11 @@ fun SilverScreenRoot(
     val appUpdateRepository = remember(firestore) { AppUpdateRepository(firestore) }
     val liveMatchChannelRepository = remember(firestore) { LiveMatchChannelRepository(firestore) }
     val liveNewsBroadcastRepository = remember(firestore) { LiveNewsBroadcastRepository(firestore) }
+    val kibandaRepository = remember(firestore) { KibandaRepository(firestore) }
     val membershipRepository = remember(firestore, appContext) {
         MembershipRepository(firestore, appContext)
     }
+    val dataSaverStore = remember(appContext) { DataSaverStore(appContext) }
     val newsRepository = remember { NewsRepository() }
     val untranslatedCinemaRepository = remember { UntranslatedCinemaRepository() }
     val originalBookmarksStore = remember(appContext) { OriginalBookmarksStore(appContext) }
@@ -429,6 +434,14 @@ fun SilverScreenRoot(
         }
     )
 
+    val passIntentFlow = remember(membershipRepository, currentUser?.uid) {
+        val uid = currentUser?.uid.orEmpty()
+        if (uid.isBlank()) flowOf(null) else membershipRepository.observeLatestPassIntent(uid)
+    }
+    val activePassIntent by passIntentFlow.collectAsStateWithLifecycle(initialValue = null)
+    var isSubmittingPassIntent by remember { mutableStateOf(false) }
+    var passFeedbackMessage by remember { mutableStateOf<String?>(null) }
+
     var signInPrompt by remember { mutableStateOf<SignInPromptRequest?>(null) }
     var paywallFeatureLabel by remember { mutableStateOf<String?>(null) }
     var pendingDownloadAfterAuth by remember { mutableStateOf<PublishedMovie?>(null) }
@@ -466,6 +479,11 @@ fun SilverScreenRoot(
     }
 
 
+    // Process any Night-Bundle scheduled downloads when app opens inside 12 AM–6 AM or on Wi-Fi
+    LaunchedEffect(Unit) {
+        downloadManager.processScheduledNightDownloads()
+    }
+
     // Poll Android DownloadManager while any movie download is active
     LaunchedEffect(downloads) {
         if (downloadManager.hasActiveDownloads()) {
@@ -476,17 +494,23 @@ fun SilverScreenRoot(
         }
     }
 
-    val startMovieDownload: (PublishedMovie) -> String = { movie ->
-        when (val result = downloadManager.startDownload(movie)) {
+    val formatDownloadResultMessage: (String, DownloadStartResult) -> String = { title, result ->
+        when (result) {
             is DownloadStartResult.Started ->
-                "Downloading \"${movie.title}\" — track progress in Favorites → Downloads."
+                "Downloading \"$title\" — track progress in Favorites → Downloads."
+            is DownloadStartResult.ScheduledForNight ->
+                "\"$title\" scheduled for 12:00 AM–6:00 AM Night Bundle or Wi-Fi (Favorites → Downloads)."
             is DownloadStartResult.AlreadyDownloaded ->
-                "\"${movie.title}\" is already downloaded for offline viewing."
+                "\"$title\" is already downloaded for offline viewing."
             is DownloadStartResult.AlreadyInProgress ->
-                "\"${movie.title}\" is currently downloading (${result.state.progressPercent}%)."
+                "\"$title\" is currently downloading (${result.state.progressPercent}%)."
             is DownloadStartResult.UnsupportedStream -> result.message
             is DownloadStartResult.Failed -> result.message
         }
+    }
+
+    val startMovieDownload: (PublishedMovie) -> String = { movie ->
+        formatDownloadResultMessage(movie.title, downloadManager.startDownload(movie))
     }
 
     // Automatically execute any queued download / premium playback / favorite / rating right after Google Sign-In & cloud entitlement check
@@ -602,6 +626,8 @@ fun SilverScreenRoot(
                     appUpdateRepository = appUpdateRepository,
                     liveMatchChannelRepository = liveMatchChannelRepository,
                     liveNewsBroadcastRepository = liveNewsBroadcastRepository,
+                    kibandaRepository = kibandaRepository,
+                    dataSaverStore = dataSaverStore,
                     newsRepository = newsRepository,
                     untranslatedCinemaRepository = untranslatedCinemaRepository,
                     originalBookmarksStore = originalBookmarksStore,
@@ -618,8 +644,19 @@ fun SilverScreenRoot(
                     onConsumeFreeHubTab = { pendingFreeHubTab = null },
                     onConsumeBannerMessage = { pendingBannerMessage = null },
                     onRequestSignIn = { request -> signInPrompt = request },
-                    onShowTrialPaywall = { feature -> paywallFeatureLabel = feature },
+                    onShowTrialPaywall = { feature ->
+                        passFeedbackMessage = null
+                        paywallFeatureLabel = feature
+                    },
                     onStartDownload = startMovieDownload,
+                    onDownloadNowOverride = { movieId ->
+                        val dlTitle = downloads[movieId]?.title ?: "Movie"
+                        val msg = formatDownloadResultMessage(dlTitle, downloadManager.enqueueNowOverride(movieId))
+                        pendingBannerMessage = msg
+                    },
+                    onProcessNightDownloads = {
+                        downloadManager.processScheduledNightDownloads()
+                    },
                     onRemoveDownload = { movieId ->
                         downloadManager.removeDownload(movieId)
                         pendingBannerMessage = "Removed downloaded file."
@@ -674,10 +711,56 @@ fun SilverScreenRoot(
         TrialPaywallSheet(
             featureLabel = activePaywallFeature,
             entitlementState = entitlementState,
+            isSignedIn = currentUser != null,
+            activePassIntent = activePassIntent,
+            isSubmittingPassIntent = isSubmittingPassIntent,
+            passFeedbackMessage = passFeedbackMessage,
+            onSubmitPassIntent = { plan, network, phone ->
+                if (!isSubmittingPassIntent) {
+                    rootScope.launch {
+                        isSubmittingPassIntent = true
+                        passFeedbackMessage = null
+                        membershipRepository.submitPassIntent(plan, network, phone)
+                            .onSuccess { intent ->
+                                passFeedbackMessage = "Saved ${intent.planLabel} (${network.displayName}) reservation. Instant Mobile Money checkout is coming soon!"
+                            }
+                            .onFailure { err ->
+                                passFeedbackMessage = err.localizedMessage ?: "Unable to save Mobile Money pass reservation."
+                            }
+                        isSubmittingPassIntent = false
+                    }
+                }
+            },
+            onCancelPassIntent = { requestId ->
+                if (!isSubmittingPassIntent) {
+                    rootScope.launch {
+                        isSubmittingPassIntent = true
+                        passFeedbackMessage = null
+                        membershipRepository.cancelPassIntent(requestId)
+                            .onSuccess {
+                                passFeedbackMessage = "Reservation cancelled."
+                            }
+                            .onFailure { err ->
+                                passFeedbackMessage = err.localizedMessage ?: "Unable to cancel reservation right now."
+                            }
+                        isSubmittingPassIntent = false
+                    }
+                }
+            },
+            onRequestSignInForPass = {
+                paywallFeatureLabel = null
+                signInPrompt = SignInPromptRequest(
+                    headline = "Sign in to Reserve Pass",
+                    subtitle = "Sign in with Google to save your MTN MoMo or Airtel Money pass reservation to your account."
+                )
+            },
             onOpenFreeRadio = { pendingFreeHubTab = PulseHubTab.RADIO },
             onOpenFreeNews = { pendingFreeHubTab = PulseHubTab.HEADLINES },
             onOpenFreeFootballScores = { pendingFreeHubTab = PulseHubTab.FOOTBALL },
-            onDismiss = { paywallFeatureLabel = null }
+            onDismiss = {
+                passFeedbackMessage = null
+                paywallFeatureLabel = null
+            }
         )
     }
 
@@ -745,6 +828,8 @@ private fun SilverScreenAppShell(
     appUpdateRepository: AppUpdateRepository,
     liveMatchChannelRepository: LiveMatchChannelRepository,
     liveNewsBroadcastRepository: LiveNewsBroadcastRepository,
+    kibandaRepository: KibandaRepository,
+    dataSaverStore: DataSaverStore,
     newsRepository: NewsRepository,
     untranslatedCinemaRepository: UntranslatedCinemaRepository,
     originalBookmarksStore: OriginalBookmarksStore,
@@ -760,6 +845,8 @@ private fun SilverScreenAppShell(
     onRequestSignIn: (SignInPromptRequest) -> Unit,
     onShowTrialPaywall: (String) -> Unit,
     onStartDownload: (PublishedMovie) -> String,
+    onDownloadNowOverride: (String) -> Unit,
+    onProcessNightDownloads: () -> Int,
     onRemoveDownload: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -775,7 +862,6 @@ private fun SilverScreenAppShell(
     var pulseHubTab by remember { mutableStateOf(PulseHubTab.HEADLINES) }
     var showParentalDialog by remember { mutableStateOf(false) }
     var showCastDialog by remember { mutableStateOf(false) }
-    var showPrivacyPolicyDialog by remember { mutableStateOf(false) }
 
     val discoverViewModel: DiscoverViewModel = viewModel(
         key = "discover_$shellKey",
@@ -916,6 +1002,8 @@ private fun SilverScreenAppShell(
     val discoverUiState by discoverViewModel.uiState.collectAsStateWithLifecycle()
     val originalBookmarks by originalBookmarksStore.bookmarks.collectAsStateWithLifecycle()
     val continueWatching by watchProgressStore.entries.collectAsStateWithLifecycle()
+    val autoDataSaverOnMobileData by dataSaverStore.autoDataSaverOnMobileData.collectAsStateWithLifecycle()
+    val downloadScheduleMode by dataSaverStore.downloadScheduleMode.collectAsStateWithLifecycle()
     val radioPlaybackState by RadioAudioManager.state.collectAsStateWithLifecycle()
     val discoverSuccess = (discoverUiState as? UiState.Success)?.data
     val allRawLiveMovies = discoverSuccess?.allLiveMovies.orEmpty()
@@ -941,12 +1029,14 @@ private fun SilverScreenAppShell(
         currentRoute == DetailRoutes.CURATOR_STUDIO
 
     val navigateToTopDestination: (TopDestination) -> Unit = { dest ->
-        navController.navigate(dest.route) {
-            popUpTo(navController.graph.findStartDestination().id) {
-                saveState = true
+        runCatching {
+            navController.navigate(dest.route) {
+                popUpTo(navController.graph.findStartDestination().id) {
+                    saveState = true
+                }
+                launchSingleTop = true
+                restoreState = true
             }
-            launchSingleTop = true
-            restoreState = true
         }
     }
 
@@ -956,8 +1046,8 @@ private fun SilverScreenAppShell(
             !isSignedIn || entitlementState is TrialEntitlementState.Guest -> {
                 onRequestSignIn(
                     SignInPromptRequest(
-                        headline = "Start Your 30-Day Free Trial",
-                        subtitle = "Sign in with Google to activate your 30-day free trial for $featureLabel. Radio, Live News & Football Scores remain free anytime.",
+                        headline = "Start Your 7-Day Free Trial",
+                        subtitle = "Sign in with Google to activate your 7-day free trial for $featureLabel. Radio, Live News & Football Scores remain free anytime.",
                         pendingPremiumAction = pendingAction
                     )
                 )
@@ -978,8 +1068,8 @@ private fun SilverScreenAppShell(
             !isSignedIn || entitlementState is TrialEntitlementState.Guest -> {
                 onRequestSignIn(
                     SignInPromptRequest(
-                        headline = "Start 30-Day Trial to Download",
-                        subtitle = "Sign in with Google to activate your 30-day free trial and download \"${movie.title}\" for offline viewing. Radio, News & Scores stay free anytime.",
+                        headline = "Start 7-Day Trial to Download",
+                        subtitle = "Sign in with Google to activate your 7-day free trial and download \"${movie.title}\" for offline viewing. Radio, News & Scores stay free anytime.",
                         pendingDownloadMovie = movie
                     )
                 )
@@ -1030,8 +1120,8 @@ private fun SilverScreenAppShell(
     val promptAccountSignIn: () -> Unit = {
         onRequestSignIn(
             SignInPromptRequest(
-                headline = "Sign in for Your 30-Day Trial",
-                subtitle = "Sign in with Google to start your 30-day free trial for movies, offline downloads, and live football. Radio, Live News & Scores remain free anytime."
+                headline = "Sign in for Your 7-Day Trial",
+                subtitle = "Sign in with Google to start your 7-day free trial for movies, offline downloads, and live football. Radio, Live News & Scores remain free anytime."
             )
         )
     }
@@ -1062,8 +1152,10 @@ private fun SilverScreenAppShell(
                     promptAccountSignIn()
                 }
                 else -> {
-                    navController.navigate(route) {
-                        launchSingleTop = true
+                    runCatching {
+                        navController.navigate(route) {
+                            launchSingleTop = true
+                        }
                     }
                 }
             }
@@ -1152,7 +1244,11 @@ private fun SilverScreenAppShell(
                         entitlementState = entitlementState,
                         onOpenStudioClick = {
                             if (isSignedIn) {
-                                navController.navigate(DetailRoutes.CURATOR_STUDIO)
+                                runCatching {
+                                    navController.navigate(DetailRoutes.CURATOR_STUDIO) {
+                                        launchSingleTop = true
+                                    }
+                                }
                             } else {
                                 promptAccountSignIn()
                             }
@@ -1160,7 +1256,6 @@ private fun SilverScreenAppShell(
                         onOpenMembershipDetails = { onShowTrialPaywall("") },
                         onOpenParentalControls = { showParentalDialog = true },
                         onOpenCast = { showCastDialog = true },
-                        onOpenPrivacyPolicy = { showPrivacyPolicyDialog = true },
                         onSignInClick = promptAccountSignIn,
                         onSignOutClick = {
                             signOut(
@@ -1203,9 +1298,6 @@ private fun SilverScreenAppShell(
                     mediaTitle = ActivePlaybackBridge.title.ifBlank { "SilverScreen Live" },
                     onDismiss = { showCastDialog = false }
                 )
-            }
-            if (showPrivacyPolicyDialog) {
-                PrivacyPolicyDialog(onDismiss = { showPrivacyPolicyDialog = false })
             }
             Row(
                 modifier = Modifier
@@ -1258,13 +1350,15 @@ private fun SilverScreenAppShell(
                                         resolvedMovie.title.ifBlank { "Continue Watching" },
                                         PendingPremiumAction.WatchMovie(resolvedMovie, entry.positionMs)
                                     ) {
-                                        navController.navigate(
-                                            DetailRoutes.moviePlayer(
-                                                movie = resolvedMovie,
-                                                startPositionMs = entry.positionMs
-                                            )
-                                        ) {
-                                            launchSingleTop = true
+                                        runCatching {
+                                            navController.navigate(
+                                                DetailRoutes.moviePlayer(
+                                                    movie = resolvedMovie,
+                                                    startPositionMs = entry.positionMs
+                                                )
+                                            ) {
+                                                launchSingleTop = true
+                                            }
                                         }
                                     }
                                 },
@@ -1291,8 +1385,10 @@ private fun SilverScreenAppShell(
                                     }
                                 },
                                 onOpenMovieDetail = { movie ->
-                                    navController.navigate(DetailRoutes.movieDetail(movie)) {
-                                        launchSingleTop = true
+                                    runCatching {
+                                        navController.navigate(DetailRoutes.movieDetail(movie)) {
+                                            launchSingleTop = true
+                                        }
                                     }
                                 },
                                 onWatchMovie = handleWatchMovie,
@@ -1305,8 +1401,10 @@ private fun SilverScreenAppShell(
                                 },
                                 onOpenCuratorStudio = {
                                     if (isSignedIn) {
-                                        navController.navigate(DetailRoutes.CURATOR_STUDIO) {
-                                            launchSingleTop = true
+                                        runCatching {
+                                            navController.navigate(DetailRoutes.CURATOR_STUDIO) {
+                                                launchSingleTop = true
+                                            }
                                         }
                                     } else {
                                         promptAccountSignIn()
@@ -1350,8 +1448,10 @@ private fun SilverScreenAppShell(
                                 onApplyFilters = searchViewModel::applyFilters,
                                 onClearFilters = searchViewModel::clearFilters,
                                 onMovieClick = { movie ->
-                                    navController.navigate(DetailRoutes.movieDetail(movie)) {
-                                        launchSingleTop = true
+                                    runCatching {
+                                        navController.navigate(DetailRoutes.movieDetail(movie)) {
+                                            launchSingleTop = true
+                                        }
                                     }
                                 },
                                 onToggleFavorite = { movie, isCurrentlyFav ->
@@ -1398,8 +1498,10 @@ private fun SilverScreenAppShell(
                                 onWatchHighlight = handleWatchHighlight,
                                 onOpenManageChannels = {
                                     if (isSignedIn) {
-                                        navController.navigate(DetailRoutes.CURATOR_STUDIO) {
-                                            launchSingleTop = true
+                                        runCatching {
+                                            navController.navigate(DetailRoutes.CURATOR_STUDIO) {
+                                                launchSingleTop = true
+                                            }
                                         }
                                     } else {
                                         promptAccountSignIn()
@@ -1422,8 +1524,10 @@ private fun SilverScreenAppShell(
                                 downloads = downloads,
                                 onSelectVj = vjHubViewModel::selectVj,
                                 onOpenMovieDetail = { movie ->
-                                    navController.navigate(DetailRoutes.movieDetail(movie)) {
-                                        launchSingleTop = true
+                                    runCatching {
+                                        navController.navigate(DetailRoutes.movieDetail(movie)) {
+                                            launchSingleTop = true
+                                        }
                                     }
                                 },
                                 onWatchMovie = handleWatchMovie,
@@ -1445,9 +1549,34 @@ private fun SilverScreenAppShell(
                                 isSignedIn = isSignedIn,
                                 downloads = downloads,
                                 originalBookmarks = originalBookmarks,
+                                autoDataSaverOnMobileData = autoDataSaverOnMobileData,
+                                downloadScheduleMode = downloadScheduleMode,
+                                onToggleAutoDataSaver = { enabled ->
+                                    dataSaverStore.setAutoDataSaverOnMobileData(enabled)
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar(
+                                            if (enabled) "Mobile Data Saver enabled (360p start on cellular)"
+                                            else "Mobile Data Saver turned off"
+                                        )
+                                    }
+                                },
+                                onSelectDownloadScheduleMode = { mode ->
+                                    dataSaverStore.setDownloadScheduleMode(mode)
+                                    if (mode != DownloadScheduleMode.NIGHT_BUNDLE_OR_WIFI) {
+                                        onProcessNightDownloads()
+                                    }
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar("Download mode: ${mode.shortLabel}")
+                                    }
+                                },
+                                onDownloadNowOverride = onDownloadNowOverride,
                                 onSignInClick = promptAccountSignIn,
                                 onOpenMovieDetail = { movie ->
-                                    navController.navigate(DetailRoutes.movieDetail(movie))
+                                    runCatching {
+                                        navController.navigate(DetailRoutes.movieDetail(movie)) {
+                                            launchSingleTop = true
+                                        }
+                                    }
                                 },
                                 onWatchMovie = handleWatchMovie,
                                 onDownloadMovie = promptDownloadSignIn,
@@ -1506,13 +1635,18 @@ private fun SilverScreenAppShell(
                             MovieDetailScreen(
                                 uiState = detailUiState,
                                 downloads = downloads,
+                                downloadScheduleMode = downloadScheduleMode,
                                 onBack = { navController.popBackStack() },
                                 onWatchMovie = handleWatchMovie,
                                 onDownloadMovie = promptDownloadSignIn,
                                 onPlayDownloadedMovie = handlePlayDownloadedMovie,
                                 onRemoveDownload = onRemoveDownload,
                                 onOpenMovieDetail = { related ->
-                                    navController.navigate(DetailRoutes.movieDetail(related))
+                                    runCatching {
+                                        navController.navigate(DetailRoutes.movieDetail(related)) {
+                                            launchSingleTop = true
+                                        }
+                                    }
                                 },
                                 onToggleFavorite = { movie, isCurrentlyFav ->
                                     promptFavoriteSignIn(movie, isCurrentlyFav) {
@@ -1571,14 +1705,22 @@ private fun SilverScreenAppShell(
                                 onTogglePublished = studioViewModel::togglePublished,
                                 onDeleteMovie = studioViewModel::deleteMovie,
                                 onTestPlay = { movie ->
-                                    navController.navigate(DetailRoutes.moviePlayer(movie))
+                                    runCatching {
+                                        navController.navigate(DetailRoutes.moviePlayer(movie)) {
+                                            launchSingleTop = true
+                                        }
+                                    }
                                 },
                                 onPublishAppUpdate = studioViewModel::publishAppUpdate,
                                 onSaveLiveChannel = studioViewModel::saveLiveMatchChannel,
                                 onToggleLiveChannelActive = studioViewModel::toggleLiveChannelActive,
                                 onDeleteLiveChannel = studioViewModel::deleteLiveChannel,
                                 onTestPlayLiveChannel = { channel ->
-                                    navController.navigate(DetailRoutes.liveFootballPlayer(channel))
+                                    runCatching {
+                                        navController.navigate(DetailRoutes.liveFootballPlayer(channel)) {
+                                            launchSingleTop = true
+                                        }
+                                    }
                                 }
                             )
                         }
@@ -1633,17 +1775,17 @@ private fun SilverScreenAppShell(
                             )
                         ) { entry ->
                             val mode = PlayerMode.fromRoute(
-                                Uri.decode(entry.arguments?.getString("mode").orEmpty())
+                                entry.arguments?.getString("mode").orEmpty()
                             )
-                            val title = Uri.decode(entry.arguments?.getString("title").orEmpty())
-                            val subtitle = Uri.decode(entry.arguments?.getString("subtitle").orEmpty())
-                            val streamUrl = Uri.decode(entry.arguments?.getString("streamUrl").orEmpty())
-                            val overview = Uri.decode(entry.arguments?.getString("overview").orEmpty())
-                            val competition = Uri.decode(entry.arguments?.getString("competition").orEmpty())
-                            val qualityLabel = Uri.decode(entry.arguments?.getString("qualityLabel").orEmpty())
-                            val channelId = Uri.decode(entry.arguments?.getString("channelId").orEmpty())
-                            val movieId = Uri.decode(entry.arguments?.getString("movieId").orEmpty())
-                            val posterUrl = Uri.decode(entry.arguments?.getString("posterUrl").orEmpty())
+                            val title = entry.arguments?.getString("title").orEmpty()
+                            val subtitle = entry.arguments?.getString("subtitle").orEmpty()
+                            val streamUrl = entry.arguments?.getString("streamUrl").orEmpty()
+                            val overview = entry.arguments?.getString("overview").orEmpty()
+                            val competition = entry.arguments?.getString("competition").orEmpty()
+                            val qualityLabel = entry.arguments?.getString("qualityLabel").orEmpty()
+                            val channelId = entry.arguments?.getString("channelId").orEmpty()
+                            val movieId = entry.arguments?.getString("movieId").orEmpty()
+                            val posterUrl = entry.arguments?.getString("posterUrl").orEmpty()
                             val routeStartPosMs = entry.arguments?.getLong("startPosMs") ?: 0L
 
                             val effectiveStartPosMs = remember(movieId, streamUrl, routeStartPosMs) {
@@ -1689,6 +1831,7 @@ private fun SilverScreenAppShell(
 
                             MoviePlayerScreen(
                                 mode = mode,
+                                movieId = movieId,
                                 title = title,
                                 subtitle = subtitle,
                                 streamUrl = streamUrl,
@@ -1696,8 +1839,15 @@ private fun SilverScreenAppShell(
                                 competition = competition,
                                 qualityLabel = qualityLabel,
                                 channelId = channelId,
+                                runtimeMinutes = currentMovie?.runtimeMinutes ?: 0L,
                                 startPositionMs = effectiveStartPosMs,
                                 nextEpisode = nextEpisode,
+                                kibandaRepository = kibandaRepository,
+                                currentUserId = uid,
+                                currentUserDisplayName = user?.displayName.orEmpty(),
+                                isCuratorAdmin = isCuratorAdmin,
+                                isSignedIn = isSignedIn,
+                                onRequestSignIn = promptAccountSignIn,
                                 onSaveWatchProgress = { posMs, durMs ->
                                     if (mode == PlayerMode.CINEMA || mode == PlayerMode.ORIGINAL) {
                                         watchProgressStore.saveProgress(
@@ -1724,8 +1874,11 @@ private fun SilverScreenAppShell(
                                 },
                                 onPlayNextEpisode = { nextEp ->
                                     val nextStartPos = watchProgressStore.getSavedPositionMs(nextEp.id, nextEp.streamUrl)
-                                    navController.navigate(DetailRoutes.moviePlayer(nextEp, startPositionMs = nextStartPos)) {
-                                        popUpTo(DetailRoutes.MOVIE_PLAYER) { inclusive = true }
+                                    runCatching {
+                                        navController.navigate(DetailRoutes.moviePlayer(nextEp, startPositionMs = nextStartPos)) {
+                                            popUpTo(DetailRoutes.MOVIE_PLAYER) { inclusive = true }
+                                            launchSingleTop = true
+                                        }
                                     }
                                 },
                                 liveChannels = footballUiState.liveChannels,
@@ -1758,7 +1911,7 @@ private fun SilverScreenAppShell(
                                     }
                                 }
                             }
-                            val highlightId = Uri.decode(entry.arguments?.getString("highlightId").orEmpty())
+                            val highlightId = entry.arguments?.getString("highlightId").orEmpty()
                             val targetHighlight = remember(highlightId, footballUiState.highlights) {
                                 footballUiState.highlights.firstOrNull { it.id == highlightId }
                                     ?: FootballHighlightsRepository.SEED_HIGHLIGHTS.firstOrNull { it.id == highlightId }

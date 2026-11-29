@@ -5,6 +5,9 @@ import android.content.Context
 import android.net.Uri
 import android.os.Environment
 import android.util.Log
+import com.example.data.local.DataSaverStore
+import com.example.data.local.DownloadScheduleMode
+import com.example.data.local.NightBundleScheduleCalculator
 import com.example.model.PublishedMovie
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -15,6 +18,7 @@ import java.io.File
 enum class DownloadPhase {
     IDLE,
     QUEUED,
+    SCHEDULED_NIGHT,
     DOWNLOADING,
     COMPLETED,
     FAILED
@@ -29,11 +33,13 @@ data class MovieDownloadState(
     val phase: DownloadPhase = DownloadPhase.IDLE,
     val progressPercent: Int = 0,
     val localUri: String? = null,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val runtimeMinutes: Long = 0L
 )
 
 sealed interface DownloadStartResult {
     data class Started(val state: MovieDownloadState) : DownloadStartResult
+    data class ScheduledForNight(val state: MovieDownloadState) : DownloadStartResult
     data class AlreadyDownloaded(val state: MovieDownloadState) : DownloadStartResult
     data class AlreadyInProgress(val state: MovieDownloadState) : DownloadStartResult
     data class UnsupportedStream(val message: String) : DownloadStartResult
@@ -46,6 +52,7 @@ class MovieDownloadManager(context: Context) {
         appContext.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager
     private val prefs =
         appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val dataSaverStore = DataSaverStore(appContext)
 
     private val _downloads = MutableStateFlow<Map<String, MovieDownloadState>>(emptyMap())
     val downloads: StateFlow<Map<String, MovieDownloadState>> = _downloads.asStateFlow()
@@ -59,7 +66,14 @@ class MovieDownloadManager(context: Context) {
         it.phase == DownloadPhase.QUEUED || it.phase == DownloadPhase.DOWNLOADING
     }
 
-    fun startDownload(movie: PublishedMovie): DownloadStartResult {
+    fun hasScheduledNightDownloads(): Boolean = _downloads.value.values.any {
+        it.phase == DownloadPhase.SCHEDULED_NIGHT
+    }
+
+    fun startDownload(
+        movie: PublishedMovie,
+        bypassSchedule: Boolean = false
+    ): DownloadStartResult {
         refreshStatuses()
         val existing = _downloads.value[movie.id]
         if (existing != null) {
@@ -72,6 +86,11 @@ class MovieDownloadManager(context: Context) {
                 }
                 DownloadPhase.QUEUED, DownloadPhase.DOWNLOADING -> {
                     return DownloadStartResult.AlreadyInProgress(existing)
+                }
+                DownloadPhase.SCHEDULED_NIGHT -> {
+                    if (!bypassSchedule) {
+                        return DownloadStartResult.ScheduledForNight(existing)
+                    }
                 }
                 DownloadPhase.IDLE, DownloadPhase.FAILED -> Unit
             }
@@ -91,6 +110,31 @@ class MovieDownloadManager(context: Context) {
             )
         }
 
+        val scheduleMode = dataSaverStore.getDownloadScheduleMode()
+        val canStartNightNow = dataSaverStore.isOnUnmeteredWifi() ||
+            NightBundleScheduleCalculator.isWithinNightWindow()
+
+        if (!bypassSchedule &&
+            scheduleMode == DownloadScheduleMode.NIGHT_BUNDLE_OR_WIFI &&
+            !canStartNightNow
+        ) {
+            val scheduledState = MovieDownloadState(
+                movieId = movie.id,
+                title = movie.title,
+                posterUrl = movie.posterUrl.ifBlank { movie.backdropUrl },
+                streamUrl = streamUrl,
+                downloadId = -1L,
+                phase = DownloadPhase.SCHEDULED_NIGHT,
+                progressPercent = 0,
+                localUri = null,
+                errorMessage = "Scheduled for 12:00 AM–6:00 AM Night Bundle or Wi-Fi",
+                runtimeMinutes = movie.runtimeMinutes
+            )
+            updateEntry(scheduledState)
+            NightDownloadScheduler.schedule(appContext)
+            return DownloadStartResult.ScheduledForNight(scheduledState)
+        }
+
         val dm = downloadManager
             ?: return DownloadStartResult.Failed("System Download Manager is unavailable on this device.")
 
@@ -101,14 +145,18 @@ class MovieDownloadManager(context: Context) {
             .take(40)
             .ifBlank { "movie" }
         val fileName = "SilverScreen_${safeTitle}_${movie.id.take(8)}.$extension"
+        val allowMetered = bypassSchedule || scheduleMode != DownloadScheduleMode.WIFI_ONLY
 
         return try {
             val request = DownloadManager.Request(parsedUri)
                 .setTitle(movie.title.ifBlank { "SilverScreen Movie" })
-                .setDescription("Downloading for offline playback")
+                .setDescription(
+                    if (allowMetered) "Downloading for offline playback"
+                    else "Waiting for Wi-Fi (Data Saver)"
+                )
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                .setAllowedOverMetered(true)
-                .setAllowedOverRoaming(true)
+                .setAllowedOverMetered(allowMetered)
+                .setAllowedOverRoaming(allowMetered)
                 .setDestinationInExternalFilesDir(
                     appContext,
                     Environment.DIRECTORY_DOWNLOADS,
@@ -125,9 +173,17 @@ class MovieDownloadManager(context: Context) {
                 phase = DownloadPhase.QUEUED,
                 progressPercent = 0,
                 localUri = null,
-                errorMessage = null
+                errorMessage = if (!allowMetered && dataSaverStore.isOnMeteredMobileData()) {
+                    "Paused on mobile data — will start automatically on Wi-Fi"
+                } else {
+                    null
+                },
+                runtimeMinutes = movie.runtimeMinutes
             )
             updateEntry(newState)
+            if (!hasScheduledNightDownloads()) {
+                NightDownloadScheduler.cancel(appContext)
+            }
             DownloadStartResult.Started(newState)
         } catch (e: Exception) {
             Log.e(TAG, "Failed to enqueue movie download for ${movie.id}", e)
@@ -135,6 +191,54 @@ class MovieDownloadManager(context: Context) {
                 e.localizedMessage ?: "Unable to start download. Check storage space and URL."
             )
         }
+    }
+
+    fun enqueueNowOverride(movieId: String): DownloadStartResult {
+        val current = _downloads.value[movieId]
+            ?: return DownloadStartResult.Failed("Scheduled download entry was not found.")
+        val syntheticMovie = PublishedMovie(
+            id = current.movieId,
+            title = current.title,
+            posterUrl = current.posterUrl,
+            streamUrl = current.streamUrl,
+            runtimeMinutes = current.runtimeMinutes
+        )
+        return startDownload(syntheticMovie, bypassSchedule = true)
+    }
+
+    fun processScheduledNightDownloads(): Int {
+        loadFromPrefs()
+        val scheduled = _downloads.value.values.filter { it.phase == DownloadPhase.SCHEDULED_NIGHT }
+        if (scheduled.isEmpty()) {
+            NightDownloadScheduler.cancel(appContext)
+            return 0
+        }
+        val canStart = dataSaverStore.isOnUnmeteredWifi() ||
+            NightBundleScheduleCalculator.isWithinNightWindow()
+        if (!canStart) {
+            NightDownloadScheduler.schedule(appContext)
+            return 0
+        }
+
+        var startedCount = 0
+        scheduled.forEach { state ->
+            val movie = PublishedMovie(
+                id = state.movieId,
+                title = state.title,
+                posterUrl = state.posterUrl,
+                streamUrl = state.streamUrl,
+                runtimeMinutes = state.runtimeMinutes
+            )
+            if (startDownload(movie, bypassSchedule = true) is DownloadStartResult.Started) {
+                startedCount++
+            }
+        }
+        if (hasScheduledNightDownloads()) {
+            NightDownloadScheduler.schedule(appContext)
+        } else {
+            NightDownloadScheduler.cancel(appContext)
+        }
+        return startedCount
     }
 
     fun removeDownload(movieId: String) {
@@ -154,6 +258,9 @@ class MovieDownloadManager(context: Context) {
         next.remove(movieId)
         _downloads.value = next
         persistAll(next)
+        if (!hasScheduledNightDownloads()) {
+            NightDownloadScheduler.cancel(appContext)
+        }
     }
 
     fun refreshStatuses() {
@@ -211,7 +318,14 @@ class MovieDownloadManager(context: Context) {
                         DownloadManager.STATUS_RUNNING, DownloadManager.STATUS_PAUSED -> prev.copy(
                             phase = DownloadPhase.DOWNLOADING,
                             progressPercent = progress,
-                            errorMessage = null
+                            errorMessage = if (dmStatus == DownloadManager.STATUS_PAUSED &&
+                                reason == DownloadManager.PAUSED_WAITING_FOR_NETWORK ||
+                                reason == DownloadManager.PAUSED_QUEUED_FOR_WIFI
+                            ) {
+                                "Waiting for Wi-Fi connection"
+                            } else {
+                                null
+                            }
                         )
                         DownloadManager.STATUS_SUCCESSFUL -> prev.copy(
                             phase = DownloadPhase.COMPLETED,
@@ -295,7 +409,8 @@ class MovieDownloadManager(context: Context) {
                     phase = phase,
                     progressPercent = obj.optInt("progressPercent", 0),
                     localUri = obj.optString("localUri", "").takeIf { it.isNotBlank() },
-                    errorMessage = obj.optString("errorMessage", "").takeIf { it.isNotBlank() }
+                    errorMessage = obj.optString("errorMessage", "").takeIf { it.isNotBlank() },
+                    runtimeMinutes = obj.optLong("runtimeMinutes", 0L)
                 )
             }
         }
@@ -315,6 +430,7 @@ class MovieDownloadManager(context: Context) {
                 put("progressPercent", state.progressPercent)
                 put("localUri", state.localUri.orEmpty())
                 put("errorMessage", state.errorMessage.orEmpty())
+                put("runtimeMinutes", state.runtimeMinutes)
             }
             root.put(key, obj)
         }

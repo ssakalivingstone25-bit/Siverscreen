@@ -2,6 +2,7 @@ package com.example.data.repository
 
 import com.example.model.LiveMatchChannel
 import com.example.model.LiveNewsBroadcast
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -180,6 +181,8 @@ class LiveTvStreamVerifier(
                     bodySnippet = snippet
                 )
             }
+        }.onFailure { err ->
+            if (err is CancellationException) throw err
         }.getOrDefault(false)
     }
 

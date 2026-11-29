@@ -46,7 +46,10 @@ class PlaybackBackgroundService : Service() {
                     )
                 }
                 ActivePlaybackBridge.triggerTogglePlayPause()
-                if (!ActivePlaybackBridge.isPlayerActive || pendingStopRequested.getAndSet(false)) {
+                if (!ActivePlaybackBridge.isPlayerActive ||
+                    !isServiceInstanceActive.get() ||
+                    pendingStopRequested.getAndSet(false)
+                ) {
                     stopSelfCleanly()
                     return START_NOT_STICKY
                 }

@@ -2,6 +2,7 @@ package com.example.data.repository
 
 import com.example.model.RadioCategory
 import com.example.model.RadioStation
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -484,7 +485,9 @@ class LiveRadioRepository(
 
         val probe = customStreamProbe
         val ok = if (probe != null) {
-            runCatching { probe.invoke(normalized) }.getOrDefault(false)
+            runCatching { probe.invoke(normalized) }
+                .onFailure { if (it is CancellationException) throw it }
+                .getOrDefault(false)
         } else {
             runCatching {
                 val req = Request.Builder()
@@ -510,6 +513,8 @@ class LiveRadioRepository(
                         contentType.contains("aac") ||
                         resp.header("icy-name") != null
                 }
+            }.onFailure {
+                if (it is CancellationException) throw it
             }.getOrDefault(false)
         }
 

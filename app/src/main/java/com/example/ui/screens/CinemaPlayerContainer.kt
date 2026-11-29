@@ -61,11 +61,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.rememberCoroutineScope
+import com.example.data.local.DataUsageEstimator
+import com.example.data.repository.KibandaRepository
+import com.example.model.KibandaReactionType
+import com.example.model.KibandaRoomIds
 import com.example.model.PlayerMode
 import com.example.model.formatMediaTimestamp
 import com.example.player.PipWindowHelper
 import com.example.player.SilverScreenCastManager
 import com.example.ui.components.CastDeviceDialog
+import com.example.ui.components.KibandaChatBottomSheet
+import com.example.ui.components.KibandaReactionStrip
 import com.example.ui.components.SilverScreenVideoSurface
 import com.example.ui.components.SystemImmersiveFullscreenEffect
 import com.example.ui.components.findPlayerActivity
@@ -83,6 +90,7 @@ import compose.icons.fontawesomeicons.solid.CheckCircle
 import compose.icons.fontawesomeicons.solid.Compress
 import compose.icons.fontawesomeicons.solid.Expand
 import compose.icons.fontawesomeicons.solid.Film
+import compose.icons.fontawesomeicons.solid.Headphones
 import compose.icons.fontawesomeicons.solid.Lock
 import compose.icons.fontawesomeicons.solid.MicrophoneAlt
 import compose.icons.fontawesomeicons.solid.Pause
@@ -97,22 +105,31 @@ import compose.icons.fontawesomeicons.solid.Video
 import compose.icons.fontawesomeicons.solid.VolumeMute
 import compose.icons.fontawesomeicons.solid.VolumeUp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberUpdatedState
 import com.example.model.PublishedMovie
 import compose.icons.fontawesomeicons.solid.Times
-import androidx.compose.material3.LinearProgressIndicator
 
 @Composable
 fun CinemaPlayerContainer(
     mode: PlayerMode,
+    movieId: String = "",
     title: String,
     subtitle: String,
     streamUrl: String,
     overview: String,
+    runtimeMinutes: Long = 0L,
     startPositionMs: Long = 0L,
     nextEpisode: PublishedMovie? = null,
+    kibandaRepository: KibandaRepository? = null,
+    currentUserId: String = "",
+    currentUserDisplayName: String = "",
+    isCuratorAdmin: Boolean = false,
+    isSignedIn: Boolean = false,
+    onRequestSignIn: () -> Unit = {},
     onSaveWatchProgress: (positionMs: Long, durationMs: Long) -> Unit = { _, _ -> },
     onPlayNextEpisode: (PublishedMovie) -> Unit = {},
     onBack: () -> Unit,
@@ -193,6 +210,10 @@ fun CinemaPlayerContainer(
     var isScrubbing by remember { mutableStateOf(false) }
     var scrubPositionFraction by remember { mutableFloatStateOf(0f) }
     var showCastSheet by remember { mutableStateOf(false) }
+    var showKibandaSheet by remember { mutableStateOf(false) }
+    var isPostingKibanda by remember { mutableStateOf(false) }
+    var kibandaError by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     val castState by SilverScreenCastManager.state.collectAsStateWithLifecycle()
 
     val effectiveFullscreen = isFullscreen || isLandscape
@@ -201,6 +222,38 @@ fun CinemaPlayerContainer(
         isOffline -> "OFFLINE COPY"
         mode == PlayerMode.ORIGINAL -> "ORIGINAL AUDIO"
         else -> "VJ TRANSLATED"
+    }
+
+    val kibandaRoomId = remember(movieId, title) {
+        KibandaRoomIds.forCinemaMovie(movieId, title)
+    }
+    val kibandaFlow = remember(kibandaRepository, kibandaRoomId, isSignedIn, isOffline) {
+        if (kibandaRepository != null && isSignedIn && !isOffline) {
+            kibandaRepository.observeMessages(kibandaRoomId)
+        } else {
+            flowOf(emptyList())
+        }
+    }
+    val kibandaMessages by kibandaFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+
+    val postKibandaMessage: (KibandaReactionType, String) -> Unit = { reaction, text ->
+        if (!isSignedIn || kibandaRepository == null) {
+            onRequestSignIn()
+        } else if (!isPostingKibanda) {
+            scope.launch {
+                isPostingKibanda = true
+                kibandaError = null
+                kibandaRepository.postMessage(
+                    roomId = kibandaRoomId,
+                    senderName = currentUserDisplayName,
+                    reactionType = reaction,
+                    messageText = text
+                ).onFailure { err ->
+                    kibandaError = err.localizedMessage ?: "Unable to post reaction right now."
+                }
+                isPostingKibanda = false
+            }
+        }
     }
 
     SystemImmersiveFullscreenEffect(isFullscreen = effectiveFullscreen && !isInPipMode)
@@ -266,6 +319,33 @@ fun CinemaPlayerContainer(
         )
     }
 
+    if (showKibandaSheet && !isOffline) {
+        KibandaChatBottomSheet(
+            roomTitle = title.ifBlank { "SilverScreen Cinema" },
+            roomSubtitle = subtitle,
+            messages = kibandaMessages,
+            currentUserId = currentUserId,
+            isCuratorAdmin = isCuratorAdmin,
+            accentColor = AmberPrimary,
+            isPosting = isPostingKibanda,
+            errorMessage = kibandaError,
+            onPostMessage = postKibandaMessage,
+            onCheerMessage = { msg ->
+                if (!isSignedIn || kibandaRepository == null) {
+                    onRequestSignIn()
+                } else {
+                    scope.launch { kibandaRepository.cheerMessage(kibandaRoomId, msg.id) }
+                }
+            },
+            onDeleteMessage = { msg ->
+                if (kibandaRepository != null && isSignedIn) {
+                    scope.launch { kibandaRepository.deleteMessage(kibandaRoomId, msg.id) }
+                }
+            },
+            onDismiss = { showKibandaSheet = false }
+        )
+    }
+
     val videoViewport: @Composable (Modifier) -> Unit = { viewportMod ->
         SilverScreenVideoSurface(
             controller = controller,
@@ -277,7 +357,8 @@ fun CinemaPlayerContainer(
                 controlsVisible = !controlsVisible
                 interactionTick++
             },
-            modifier = viewportMod.trackPipVideoBounds(enabled = !isInPipMode)
+            modifier = viewportMod.trackPipVideoBounds(enabled = !isInPipMode),
+            isControlsOverlayVisible = controlsVisible
         ) {
             AnimatedVisibility(
                 visible = controlsVisible,
@@ -588,6 +669,15 @@ fun CinemaPlayerContainer(
                                 ) {
                                     if (!isOffline) {
                                         HudActionChip(
+                                            label = if (controller.isAudioOnly) "Audio" else "Video",
+                                            onClick = {
+                                                controller.toggleAudioOnly()
+                                                interactionTick++
+                                            },
+                                            testTag = "cinema_audio_only_chip",
+                                            accentColor = if (controller.isAudioOnly) AmberPrimary else Color.White
+                                        )
+                                        HudActionChip(
                                             label = controller.qualityPreset.shortLabel,
                                             onClick = {
                                                 controller.cycleQualityPreset()
@@ -619,7 +709,7 @@ fun CinemaPlayerContainer(
                                             interactionTick++
                                         },
                                         modifier = Modifier
-                                            .size(36.dp)
+                                            .minimumInteractiveComponentSize()
                                             .testTag("player_mute_button")
                                     ) {
                                         Icon(
@@ -1026,7 +1116,88 @@ fun CinemaPlayerContainer(
                             )
                         }
                     }
+
+                    if (!isOffline) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedButton(
+                                onClick = { controller.toggleAudioOnly() },
+                                contentPadding = PaddingValues(horizontal = 10.dp),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (controller.isAudioOnly) AmberPrimary else MaterialTheme.colorScheme.outlineVariant
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("cinema_player_audio_only_toggle")
+                            ) {
+                                Icon(
+                                    imageVector = FontAwesomeIcons.Solid.Headphones,
+                                    contentDescription = null,
+                                    tint = if (controller.isAudioOnly) AmberPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (controller.isAudioOnly) "Audio-Only: ON" else "Audio-Only Mode",
+                                    color = if (controller.isAudioOnly) AmberPrimary else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1
+                                )
+                            }
+
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                            ) {
+                                val usageLabel = buildString {
+                                    append(
+                                        DataUsageEstimator.formatHourlyEstimate(
+                                            controller.qualityPreset,
+                                            controller.isAudioOnly
+                                        )
+                                    )
+                                    if (runtimeMinutes > 0L && !controller.isAudioOnly) {
+                                        append(" • ${DataUsageEstimator.formatMovieEstimate(runtimeMinutes, controller.qualityPreset)}")
+                                    }
+                                }
+                                Text(
+                                    text = usageLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (controller.isAudioOnly || controller.autoDataSaverApplied) {
+                                        EmeraldMatch
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 14.dp)
+                                )
+                            }
+                        }
+                    }
                 }
+            }
+
+            if (!isOffline && kibandaRepository != null) {
+                KibandaReactionStrip(
+                    title = title.ifBlank { "this film" },
+                    messages = kibandaMessages,
+                    accentColor = AmberPrimary,
+                    isSignedIn = isSignedIn,
+                    isPosting = isPostingKibanda,
+                    onQuickReact = { reaction -> postKibandaMessage(reaction, "") },
+                    onOpenLoungeSheet = {
+                        if (!isSignedIn) {
+                            onRequestSignIn()
+                        } else {
+                            showKibandaSheet = true
+                        }
+                    }
+                )
             }
 
             if (nextEpisode != null) {

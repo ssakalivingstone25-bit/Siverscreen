@@ -50,7 +50,7 @@ class TrialEntitlementTest {
     }
 
     @Test
-    fun `day zero trial grants full 30 days and is not expiring soon`() {
+    fun `day zero trial grants full 7 days and is not expiring soon`() {
         val state = TrialEntitlementCalculator.evaluateFields(
             planStatus = MembershipStatusDocument.PLAN_TRIAL,
             trialStartedAtMillis = baseStartMs,
@@ -61,52 +61,53 @@ class TrialEntitlementTest {
         )
         assertTrue(state is TrialEntitlementState.ActiveTrial)
         val active = state as TrialEntitlementState.ActiveTrial
-        assertEquals(30, active.daysRemaining)
+        assertEquals(7, active.daysRemaining)
+        assertEquals(7, active.totalTrialDays)
         assertFalse(active.isExpiringSoon)
         assertTrue(active.hasPremiumAccess)
     }
 
     @Test
-    fun `day 15 trial shows 15 days remaining and is not expiring soon`() {
+    fun `day 3 trial shows 4 days remaining and is not expiring soon`() {
         val state = TrialEntitlementCalculator.evaluateFields(
             planStatus = MembershipStatusDocument.PLAN_TRIAL,
             trialStartedAtMillis = baseStartMs,
             paidUntilMillis = null,
             isCuratorAdmin = false,
             isSignedIn = true,
-            nowMillis = baseStartMs + 15L * dayMs
-        )
-        val active = state as TrialEntitlementState.ActiveTrial
-        assertEquals(15, active.daysRemaining)
-        assertFalse(active.isExpiringSoon)
-        assertTrue(active.hasPremiumAccess)
-    }
-
-    @Test
-    fun `day 26 trial triggers expiring soon reminder with 4 days remaining`() {
-        val state = TrialEntitlementCalculator.evaluateFields(
-            planStatus = MembershipStatusDocument.PLAN_TRIAL,
-            trialStartedAtMillis = baseStartMs,
-            paidUntilMillis = null,
-            isCuratorAdmin = false,
-            isSignedIn = true,
-            nowMillis = baseStartMs + 26L * dayMs
+            nowMillis = baseStartMs + 3L * dayMs
         )
         val active = state as TrialEntitlementState.ActiveTrial
         assertEquals(4, active.daysRemaining)
+        assertFalse(active.isExpiringSoon)
+        assertTrue(active.hasPremiumAccess)
+    }
+
+    @Test
+    fun `day 5 trial triggers expiring soon reminder with 2 days remaining`() {
+        val state = TrialEntitlementCalculator.evaluateFields(
+            planStatus = MembershipStatusDocument.PLAN_TRIAL,
+            trialStartedAtMillis = baseStartMs,
+            paidUntilMillis = null,
+            isCuratorAdmin = false,
+            isSignedIn = true,
+            nowMillis = baseStartMs + 5L * dayMs
+        )
+        val active = state as TrialEntitlementState.ActiveTrial
+        assertEquals(2, active.daysRemaining)
         assertTrue(active.isExpiringSoon)
         assertTrue(active.hasPremiumAccess)
     }
 
     @Test
-    fun `exact 30 day boundary transitions to TrialExpired`() {
+    fun `exact 7 day boundary transitions to TrialExpired`() {
         val state = TrialEntitlementCalculator.evaluateFields(
             planStatus = MembershipStatusDocument.PLAN_TRIAL,
             trialStartedAtMillis = baseStartMs,
             paidUntilMillis = null,
             isCuratorAdmin = false,
             isSignedIn = true,
-            nowMillis = baseStartMs + 30L * dayMs
+            nowMillis = baseStartMs + 7L * dayMs
         )
         assertTrue(state is TrialEntitlementState.TrialExpired)
         val expired = state as TrialEntitlementState.TrialExpired
@@ -115,22 +116,22 @@ class TrialEntitlementTest {
     }
 
     @Test
-    fun `day 35 trial shows expired 5 days ago`() {
+    fun `day 10 trial shows expired 3 days ago`() {
         val state = TrialEntitlementCalculator.evaluateFields(
             planStatus = MembershipStatusDocument.PLAN_TRIAL,
             trialStartedAtMillis = baseStartMs,
             paidUntilMillis = null,
             isCuratorAdmin = false,
             isSignedIn = true,
-            nowMillis = baseStartMs + 35L * dayMs
+            nowMillis = baseStartMs + 10L * dayMs
         )
         val expired = state as TrialEntitlementState.TrialExpired
-        assertEquals(5, expired.endedDaysAgo)
+        assertEquals(3, expired.endedDaysAgo)
         assertFalse(expired.hasPremiumAccess)
     }
 
     @Test
-    fun `clock rollback before trial start cannot inflate trial beyond 30 days`() {
+    fun `clock rollback before trial start cannot inflate trial beyond 7 days`() {
         val state = TrialEntitlementCalculator.evaluateFields(
             planStatus = MembershipStatusDocument.PLAN_TRIAL,
             trialStartedAtMillis = baseStartMs,
@@ -140,7 +141,7 @@ class TrialEntitlementTest {
             nowMillis = baseStartMs - 10L * dayMs
         )
         val active = state as TrialEntitlementState.ActiveTrial
-        assertEquals(30, active.daysRemaining)
+        assertEquals(7, active.daysRemaining)
         assertTrue(active.hasPremiumAccess)
     }
 

@@ -825,7 +825,7 @@ fun R2BucketBrowserDialog(
                         contentPadding = PaddingValues(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        items(filteredObjects, key = { it.key }) { obj ->
+                        items(filteredObjects.distinctBy { it.key }, key = { it.key }) { obj ->
                             Card(
                                 shape = MaterialTheme.shapes.medium,
                                 colors = CardDefaults.cardColors(

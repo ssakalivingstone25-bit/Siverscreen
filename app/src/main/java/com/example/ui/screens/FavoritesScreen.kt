@@ -44,6 +44,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
 import com.example.R
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.ui.text.font.FontWeight
+import com.example.data.local.DataUsageEstimator
+import com.example.data.local.DownloadScheduleMode
+import compose.icons.fontawesomeicons.solid.Clock
+import compose.icons.fontawesomeicons.solid.Wifi
 import com.example.data.download.DownloadPhase
 import com.example.data.download.MovieDownloadState
 import com.example.model.MovieRatingStats
@@ -53,6 +63,7 @@ import com.example.model.UiState
 import com.example.ui.components.ErrorStateCard
 import com.example.ui.components.PosterFallback
 import com.example.ui.components.ShimmerBox
+import com.example.ui.theme.AmberPrimary
 import com.example.ui.theme.EmeraldMatch
 import com.example.ui.viewmodel.FavoritesUiModel
 import compose.icons.FontAwesomeIcons
@@ -75,6 +86,11 @@ fun FavoritesScreen(
     isSignedIn: Boolean,
     downloads: Map<String, MovieDownloadState>,
     originalBookmarks: List<OriginalCinemaFilm> = emptyList(),
+    autoDataSaverOnMobileData: Boolean = true,
+    downloadScheduleMode: DownloadScheduleMode = DownloadScheduleMode.ANY_NETWORK,
+    onToggleAutoDataSaver: (Boolean) -> Unit = {},
+    onSelectDownloadScheduleMode: (DownloadScheduleMode) -> Unit = {},
+    onDownloadNowOverride: (String) -> Unit = {},
     onSignInClick: () -> Unit,
     onOpenMovieDetail: (PublishedMovie) -> Unit,
     onWatchMovie: (PublishedMovie) -> Unit,
@@ -205,12 +221,21 @@ fun FavoritesScreen(
         }
 
         if (selectedTab == 2) {
-            if (downloadList.isEmpty()) {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item(key = "data_saver_settings_card") {
+                    DataSaverSettingsCard(
+                        autoDataSaverOnMobileData = autoDataSaverOnMobileData,
+                        downloadScheduleMode = downloadScheduleMode,
+                        onToggleAutoDataSaver = onToggleAutoDataSaver,
+                        onSelectDownloadScheduleMode = onSelectDownloadScheduleMode
+                    )
+                }
+
+                if (downloadList.isEmpty()) {
                     item(key = "empty_downloads") {
                         Card(
                             shape = MaterialTheme.shapes.large,
@@ -271,17 +296,12 @@ fun FavoritesScreen(
                             }
                         }
                     }
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
+                } else {
                     items(downloadList.distinctBy { it.movieId }, key = { "dl_${it.movieId}" }) { dl ->
                         DownloadRowCard(
                             download = dl,
                             onPlay = { onPlayDownloadedMovie(dl) },
+                            onDownloadNow = { onDownloadNowOverride(dl.movieId) },
                             onRemove = { onRemoveDownload(dl.movieId) }
                         )
                     }
@@ -461,12 +481,109 @@ fun FavoritesScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DataSaverSettingsCard(
+    autoDataSaverOnMobileData: Boolean,
+    downloadScheduleMode: DownloadScheduleMode,
+    onToggleAutoDataSaver: (Boolean) -> Unit,
+    onSelectDownloadScheduleMode: (DownloadScheduleMode) -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.45f))
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Uganda Data Saver & Night Bundle",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Auto-start mobile streams at 360p (~234 MB/hr) & schedule offline downloads",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = autoDataSaverOnMobileData,
+                    onCheckedChange = onToggleAutoDataSaver,
+                    modifier = Modifier.testTag("auto_data_saver_switch")
+                )
+            }
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                DownloadScheduleMode.entries.forEach { mode ->
+                    val selected = mode == downloadScheduleMode
+                    FilterChip(
+                        selected = selected,
+                        onClick = { onSelectDownloadScheduleMode(mode) },
+                        label = {
+                            Text(
+                                text = mode.shortLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = when (mode) {
+                                    DownloadScheduleMode.NIGHT_BUNDLE_OR_WIFI -> FontAwesomeIcons.Solid.Clock
+                                    DownloadScheduleMode.WIFI_ONLY -> FontAwesomeIcons.Solid.Wifi
+                                    DownloadScheduleMode.ANY_NETWORK -> FontAwesomeIcons.Solid.Download
+                                },
+                                contentDescription = null,
+                                modifier = Modifier.size(12.dp)
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                            selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
+                        ),
+                        modifier = Modifier.testTag("schedule_mode_${mode.code}")
+                    )
+                }
+            }
+
+            Text(
+                text = downloadScheduleMode.description,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+    }
+}
+
 @Composable
 private fun DownloadRowCard(
     download: MovieDownloadState,
     onPlay: () -> Unit,
+    onDownloadNow: () -> Unit,
     onRemove: () -> Unit
 ) {
+    val isNightScheduled = download.phase == DownloadPhase.SCHEDULED_NIGHT
+    val isDone = download.phase == DownloadPhase.COMPLETED
+    val sizeEstimate = if (download.runtimeMinutes > 0L) {
+        " • ${DataUsageEstimator.formatMovieEstimate(download.runtimeMinutes)}"
+    } else {
+        ""
+    }
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
@@ -475,8 +592,11 @@ private fun DownloadRowCard(
         ),
         border = BorderStroke(
             1.dp,
-            if (download.phase == DownloadPhase.COMPLETED) EmeraldMatch.copy(alpha = 0.55f)
-            else MaterialTheme.colorScheme.outlineVariant
+            when {
+                isDone -> EmeraldMatch.copy(alpha = 0.55f)
+                isNightScheduled -> AmberPrimary.copy(alpha = 0.55f)
+                else -> MaterialTheme.colorScheme.outlineVariant
+            }
         )
     ) {
         Row(
@@ -487,11 +607,17 @@ private fun DownloadRowCard(
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Icon(
-                imageVector = if (download.phase == DownloadPhase.COMPLETED) FontAwesomeIcons.Solid.CheckCircle
-                else FontAwesomeIcons.Solid.Download,
+                imageVector = when {
+                    isDone -> FontAwesomeIcons.Solid.CheckCircle
+                    isNightScheduled -> FontAwesomeIcons.Solid.Clock
+                    else -> FontAwesomeIcons.Solid.Download
+                },
                 contentDescription = null,
-                tint = if (download.phase == DownloadPhase.COMPLETED) EmeraldMatch
-                else MaterialTheme.colorScheme.primary,
+                tint = when {
+                    isDone -> EmeraldMatch
+                    isNightScheduled -> AmberPrimary
+                    else -> MaterialTheme.colorScheme.primary
+                },
                 modifier = Modifier.size(20.dp)
             )
             Column(modifier = Modifier.weight(1f)) {
@@ -504,15 +630,33 @@ private fun DownloadRowCard(
                 )
                 Text(
                     text = when (download.phase) {
-                        DownloadPhase.COMPLETED -> "Ready to play offline"
-                        DownloadPhase.DOWNLOADING -> "Downloading (${download.progressPercent}%)"
-                        DownloadPhase.QUEUED -> "Queued..."
+                        DownloadPhase.COMPLETED -> "Ready to play offline$sizeEstimate"
+                        DownloadPhase.DOWNLOADING -> "Downloading (${download.progressPercent}%)$sizeEstimate"
+                        DownloadPhase.QUEUED -> (download.errorMessage ?: "Queued...") + sizeEstimate
+                        DownloadPhase.SCHEDULED_NIGHT -> "Scheduled 12–6 AM / Wi-Fi$sizeEstimate"
                         DownloadPhase.FAILED -> download.errorMessage ?: "Download failed"
-                        DownloadPhase.IDLE -> "Pending"
+                        DownloadPhase.IDLE -> "Pending$sizeEstimate"
                     },
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (isNightScheduled) AmberPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+            if (isNightScheduled) {
+                OutlinedButton(
+                    onClick = onDownloadNow,
+                    contentPadding = PaddingValues(horizontal = 10.dp),
+                    border = BorderStroke(1.dp, AmberPrimary),
+                    modifier = Modifier
+                        .height(40.dp)
+                        .testTag("download_now_${download.movieId}")
+                ) {
+                    Text(
+                        text = "Now",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = AmberPrimary
+                    )
+                }
             }
             if (download.phase == DownloadPhase.COMPLETED && !download.localUri.isNullOrBlank()) {
                 IconButton(
@@ -555,6 +699,7 @@ private fun FavoriteMovieRowCard(
     val hasRatings = (ratingStats?.ratingCount ?: 0) > 0
     val isDlDone = downloadState?.phase == DownloadPhase.COMPLETED && !downloadState.localUri.isNullOrBlank()
     val isDlBusy = downloadState?.phase == DownloadPhase.QUEUED || downloadState?.phase == DownloadPhase.DOWNLOADING
+    val isDlNight = downloadState?.phase == DownloadPhase.SCHEDULED_NIGHT
     val posterUrl = movie.effectivePosterUrl
 
     Card(
@@ -701,7 +846,8 @@ private fun FavoriteMovieRowCard(
                         Text(
                             text = when {
                                 isDlDone -> "Offline"
-                                isDlBusy -> "${downloadState.progressPercent}%"
+                                isDlBusy -> "${downloadState?.progressPercent ?: 0}%"
+                                isDlNight -> "Night"
                                 else -> stringResource(R.string.action_download_movie)
                             },
                             color = if (isDlDone) EmeraldMatch else MaterialTheme.colorScheme.primary,
@@ -725,6 +871,7 @@ private fun OriginalBookmarkRowCard(
 ) {
     val isDlDone = downloadState?.phase == DownloadPhase.COMPLETED && !downloadState.localUri.isNullOrBlank()
     val isDlBusy = downloadState?.phase == DownloadPhase.QUEUED || downloadState?.phase == DownloadPhase.DOWNLOADING
+    val isDlNight = downloadState?.phase == DownloadPhase.SCHEDULED_NIGHT
 
     Card(
         modifier = Modifier
@@ -850,7 +997,8 @@ private fun OriginalBookmarkRowCard(
                         Text(
                             text = when {
                                 isDlDone -> "Offline"
-                                isDlBusy -> "${downloadState.progressPercent}%"
+                                isDlBusy -> "${downloadState?.progressPercent ?: 0}%"
+                                isDlNight -> "Night"
                                 else -> stringResource(R.string.action_download_movie)
                             },
                             color = if (isDlDone) EmeraldMatch else MaterialTheme.colorScheme.primary,

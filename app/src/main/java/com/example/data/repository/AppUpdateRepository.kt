@@ -3,6 +3,7 @@ package com.example.data.repository
 import android.util.Log
 import com.example.model.AppUpdateInfo
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -34,6 +35,8 @@ class AppUpdateRepository(
         return runCatching {
             val snapshot = updateDoc.get().await()
             if (snapshot.exists()) snapshot.toObject(AppUpdateInfo::class.java) else null
+        }.onFailure { err ->
+            if (err is CancellationException) throw err
         }.getOrNull()
     }
 
@@ -55,7 +58,9 @@ class AppUpdateRepository(
         )
         return runCatching {
             updateDoc.set(payload).await()
-            return@runCatching
+            Unit
+        }.onFailure { err ->
+            if (err is CancellationException) throw err
         }
     }
 

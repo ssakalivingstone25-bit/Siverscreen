@@ -61,6 +61,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.local.DataUsageEstimator
 import com.example.data.repository.LiveNewsBroadcastRepository
 import com.example.model.LiveNewsBroadcast
 import com.example.player.PipWindowHelper
@@ -83,6 +84,7 @@ import compose.icons.fontawesomeicons.solid.BroadcastTower
 import compose.icons.fontawesomeicons.solid.Compress
 import compose.icons.fontawesomeicons.solid.Expand
 import compose.icons.fontawesomeicons.solid.GlobeAfrica
+import compose.icons.fontawesomeicons.solid.Headphones
 import compose.icons.fontawesomeicons.solid.Lock
 import compose.icons.fontawesomeicons.solid.Pause
 import compose.icons.fontawesomeicons.solid.Play
@@ -240,7 +242,8 @@ fun LiveNewsPlayerContainer(
                 controlsVisible = !controlsVisible
                 interactionTick++
             },
-            modifier = stageMod.trackPipVideoBounds(enabled = !isInPipMode)
+            modifier = stageMod.trackPipVideoBounds(enabled = !isInPipMode),
+            isControlsOverlayVisible = controlsVisible
         ) {
             if (!controlsVisible && !controller.isBuffering && controller.playbackError == null) {
                 Surface(
@@ -263,13 +266,7 @@ fun LiveNewsPlayerContainer(
                             modifier = Modifier
                                 .size(7.dp)
                                 .background(AmberPrimary, CircleShape)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .background(AmberPrimary, CircleShape)
-                            )
-                        }
+                        )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = "LIVE NEWS • $liveResolutionLabel",
@@ -561,6 +558,15 @@ fun LiveNewsPlayerContainer(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 HudActionChip(
+                                    label = if (controller.isAudioOnly) "Audio" else "Video",
+                                    onClick = {
+                                        controller.toggleAudioOnly()
+                                        interactionTick++
+                                    },
+                                    testTag = "news_audio_only_chip",
+                                    accentColor = if (controller.isAudioOnly) AmberPrimary else Color.White
+                                )
+                                HudActionChip(
                                     label = qualityHudText,
                                     onClick = {
                                         controller.cycleQualityPreset()
@@ -583,7 +589,7 @@ fun LiveNewsPlayerContainer(
                                         interactionTick++
                                     },
                                     modifier = Modifier
-                                        .size(36.dp)
+                                        .minimumInteractiveComponentSize()
                                         .testTag("news_mute_button")
                                 ) {
                                     Icon(
@@ -821,6 +827,59 @@ fun LiveNewsPlayerContainer(
                                 text = if (controller.backgroundPlayEnabled) "Bg: ON" else "Bg: OFF",
                                 color = if (controller.backgroundPlayEnabled) AmberPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedButton(
+                            onClick = { controller.toggleAudioOnly() },
+                            contentPadding = PaddingValues(horizontal = 10.dp),
+                            border = BorderStroke(
+                                1.dp,
+                                if (controller.isAudioOnly) AmberPrimary else MaterialTheme.colorScheme.outlineVariant
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("news_player_audio_only_toggle")
+                        ) {
+                            Icon(
+                                imageVector = FontAwesomeIcons.Solid.Headphones,
+                                contentDescription = null,
+                                tint = if (controller.isAudioOnly) AmberPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (controller.isAudioOnly) "Audio-Only: ON" else "Audio-Only Mode",
+                                color = if (controller.isAudioOnly) AmberPrimary else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1
+                            )
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        ) {
+                            Text(
+                                text = DataUsageEstimator.formatHourlyEstimate(
+                                    controller.qualityPreset,
+                                    controller.isAudioOnly
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (controller.isAudioOnly || controller.autoDataSaverApplied) {
+                                    EmeraldMatch
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 14.dp)
                             )
                         }
                     }

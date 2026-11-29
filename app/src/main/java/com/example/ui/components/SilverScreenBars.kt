@@ -147,7 +147,6 @@ fun SilverScreenTopBar(
     onOpenMembershipDetails: () -> Unit = {},
     onOpenParentalControls: () -> Unit = {},
     onOpenCast: () -> Unit = {},
-    onOpenPrivacyPolicy: () -> Unit = {},
     onSignInClick: () -> Unit,
     onSignOutClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -251,19 +250,6 @@ fun SilverScreenTopBar(
                         contentDescription = "Parental Controls & Kids Mode",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp)
-                    )
-                }
-                IconButton(
-                    onClick = onOpenPrivacyPolicy,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("top_bar_privacy_policy_button")
-                ) {
-                    Icon(
-                        imageVector = FontAwesomeIcons.Solid.ShieldAlt,
-                        contentDescription = "Privacy Policy",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(17.dp)
                     )
                 }
                 if (!isSignedIn) {
@@ -382,24 +368,6 @@ fun SilverScreenTopBar(
                                 )
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             }
-                            DropdownMenuItem(
-                                text = {
-                                    Text(text = stringResource(R.string.action_privacy_policy))
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = FontAwesomeIcons.Solid.ShieldAlt,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                },
-                                onClick = {
-                                    showProfileMenu = false
-                                    onOpenPrivacyPolicy()
-                                }
-                            )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             DropdownMenuItem(
                                 text = {
                                     Text(

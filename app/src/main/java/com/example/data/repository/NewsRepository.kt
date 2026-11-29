@@ -4,6 +4,7 @@ import android.util.Log
 import com.example.model.NewsArticle
 import com.example.model.NewsCategory
 import com.example.model.NewsFeedSource
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -63,6 +64,7 @@ class NewsRepository(
                     async {
                         runCatching { fetchSingleFeed(source) }
                             .onFailure { err ->
+                                if (err is CancellationException) throw err
                                 failures += 1
                                 Log.w(TAG, "Failed to load news feed ${source.id}: ${err.message}")
                             }
@@ -148,6 +150,7 @@ class NewsRepository(
                 }
                 bestText
             }.recoverCatching { err ->
+                if (err is CancellationException) throw err
                 Log.w(TAG, "Full article fetch fallback for ${article.link}: ${err.message}")
                 article.fullText.ifBlank { article.summary }.ifBlank { throw err }
             }

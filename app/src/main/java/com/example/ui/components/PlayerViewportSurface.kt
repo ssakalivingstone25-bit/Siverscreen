@@ -78,6 +78,10 @@ import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.OutlinedButton
+import com.example.data.local.DataSaverStore
+import com.example.data.local.DataUsageEstimator
 import com.example.model.LowBandwidthAbrConfig
 import com.example.model.VideoQualityPreset
 import com.example.model.VideoResizeOption
@@ -87,7 +91,9 @@ import com.example.player.RadioAudioManager
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.ExclamationTriangle
+import compose.icons.fontawesomeicons.solid.Headphones
 import compose.icons.fontawesomeicons.solid.SyncAlt
+import compose.icons.fontawesomeicons.solid.Video
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -110,6 +116,9 @@ class PlayerPlaybackController(
     var playbackSpeed by mutableStateOf(1.0f)
     var resizeOption by mutableStateOf(VideoResizeOption.FIT)
     var qualityPreset by mutableStateOf(VideoQualityPreset.AUTO_HD)
+    var isAudioOnly by mutableStateOf(false)
+        private set
+    var autoDataSaverApplied by mutableStateOf(false)
     var detectedResolutionLabel by mutableStateOf("")
     var backgroundPlayEnabled by mutableStateOf(true)
     var isLiveWindow by mutableStateOf(isLiveStream)
@@ -198,17 +207,46 @@ class PlayerPlaybackController(
     fun selectQualityPreset(preset: VideoQualityPreset) {
         if (isReleased) return
         qualityPreset = preset
+        isAudioOnly = false
         runCatching {
             trackSelector.parameters = trackSelector.buildUponParameters()
                 .setAllowVideoMixedMimeTypeAdaptiveness(true)
                 .setAllowAudioMixedMimeTypeAdaptiveness(true)
                 .setAllowVideoNonSeamlessAdaptiveness(true)
                 .setExceedVideoConstraintsIfNecessary(true)
+                .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false)
                 .setForceLowestBitrate(preset == VideoQualityPreset.DATA_SAVER_360P)
                 .setMaxVideoSize(preset.maxWidth, preset.maxHeight)
                 .setMaxVideoBitrate(preset.maxBitrateBps)
                 .setForceHighestSupportedBitrate(preset.preferHighestBitrate)
                 .build()
+        }
+    }
+
+    fun toggleAudioOnly() {
+        applyAudioOnly(!isAudioOnly)
+    }
+
+    fun applyAudioOnly(enabled: Boolean) {
+        if (isReleased) return
+        isAudioOnly = enabled
+        runCatching {
+            val builder = trackSelector.buildUponParameters()
+                .setAllowVideoMixedMimeTypeAdaptiveness(true)
+                .setAllowAudioMixedMimeTypeAdaptiveness(true)
+                .setAllowVideoNonSeamlessAdaptiveness(true)
+                .setExceedVideoConstraintsIfNecessary(true)
+                .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, enabled)
+            if (enabled) {
+                builder.setForceLowestBitrate(true)
+            } else {
+                builder
+                    .setForceLowestBitrate(qualityPreset == VideoQualityPreset.DATA_SAVER_360P)
+                    .setMaxVideoSize(qualityPreset.maxWidth, qualityPreset.maxHeight)
+                    .setMaxVideoBitrate(qualityPreset.maxBitrateBps)
+                    .setForceHighestSupportedBitrate(qualityPreset.preferHighestBitrate)
+            }
+            trackSelector.parameters = builder.build()
         }
     }
 
@@ -286,14 +324,21 @@ fun rememberSilverScreenPlayerController(
             LowBandwidthAbrConfig.MIN_DURATION_TO_RETAIN_AFTER_DISCARD_MS,
             LowBandwidthAbrConfig.BANDWIDTH_FRACTION
         )
-        val defaultPreset = VideoQualityPreset.AUTO_HD
+        val dataSaverStore = DataSaverStore(appContext)
+        val shouldAutoDataSaver =
+            dataSaverStore.isAutoDataSaverOnMobileData() && dataSaverStore.isOnMeteredMobileData()
+        val defaultPreset = if (shouldAutoDataSaver) {
+            VideoQualityPreset.DATA_SAVER_360P
+        } else {
+            VideoQualityPreset.AUTO_HD
+        }
         val trackSelector = DefaultTrackSelector(context, adaptiveSelectionFactory).apply {
             parameters = buildUponParameters()
                 .setAllowVideoMixedMimeTypeAdaptiveness(true)
                 .setAllowAudioMixedMimeTypeAdaptiveness(true)
                 .setAllowVideoNonSeamlessAdaptiveness(true)
                 .setExceedVideoConstraintsIfNecessary(true)
-                .setForceLowestBitrate(false)
+                .setForceLowestBitrate(shouldAutoDataSaver)
                 .setMaxVideoSize(defaultPreset.maxWidth, defaultPreset.maxHeight)
                 .setMaxVideoBitrate(defaultPreset.maxBitrateBps)
                 .setForceHighestSupportedBitrate(defaultPreset.preferHighestBitrate)
@@ -351,7 +396,10 @@ fun rememberSilverScreenPlayerController(
             trackSelector = trackSelector,
             streamUrl = trimmedUrl,
             isLiveStream = isLiveStream
-        )
+        ).apply {
+            qualityPreset = defaultPreset
+            autoDataSaverApplied = shouldAutoDataSaver
+        }
     }
 
     // Automatic recovery for transient live/cinema stream drops (up to 2 attempts)
@@ -652,6 +700,7 @@ fun SilverScreenVideoSurface(
     accentColor: Color,
     onSurfaceTap: () -> Unit,
     modifier: Modifier = Modifier,
+    isControlsOverlayVisible: Boolean = false,
     overlayContent: @Composable BoxScope.() -> Unit
 ) {
     val targetResizeMode = when (controller.resizeOption) {
@@ -700,6 +749,68 @@ fun SilverScreenVideoSurface(
                 .fillMaxSize()
                 .testTag("movie_player_view")
         )
+
+        if (controller.isAudioOnly && controller.playbackError == null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.92f))
+                    .padding(16.dp)
+            ) {
+                if (!isControlsOverlayVisible && !controller.isBuffering) {
+                    Surface(
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f),
+                        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.55f)),
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .widthIn(max = 320.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = FontAwesomeIcons.Solid.Headphones,
+                                contentDescription = null,
+                                tint = accentColor,
+                                modifier = Modifier.size(26.dp)
+                            )
+                            Text(
+                                text = "Audio-Only Data Saver",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "${DataUsageEstimator.formatHourlyEstimate(controller.qualityPreset, true)} • Video track paused",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            OutlinedButton(
+                                onClick = { controller.applyAudioOnly(false) },
+                                border = BorderStroke(1.dp, accentColor),
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("player_restore_video_button")
+                            ) {
+                                Icon(
+                                    imageVector = FontAwesomeIcons.Solid.Video,
+                                    contentDescription = null,
+                                    tint = accentColor,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Restore Video",
+                                    color = accentColor
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
 
         overlayContent()
 

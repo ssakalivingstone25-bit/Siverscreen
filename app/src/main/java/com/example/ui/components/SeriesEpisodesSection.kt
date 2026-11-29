@@ -128,6 +128,7 @@ private fun EpisodeMovieCard(
     val thumbUrl = episode.effectiveBackdropUrl ?: episode.effectivePosterUrl
     val isDlDone = downloadState?.phase == DownloadPhase.COMPLETED && !downloadState.localUri.isNullOrBlank()
     val isDlBusy = downloadState?.phase == DownloadPhase.QUEUED || downloadState?.phase == DownloadPhase.DOWNLOADING
+    val isDlNight = downloadState?.phase == DownloadPhase.SCHEDULED_NIGHT
 
     Card(
         modifier = Modifier
@@ -292,6 +293,7 @@ private fun EpisodeMovieCard(
                         text = when {
                             isDlDone -> "Play Offline"
                             isDlBusy -> "${downloadState?.progressPercent ?: 0}%"
+                            isDlNight -> "Night"
                             else -> "Download"
                         },
                         color = if (isDlDone) EmeraldMatch else MaterialTheme.colorScheme.onSurface,
