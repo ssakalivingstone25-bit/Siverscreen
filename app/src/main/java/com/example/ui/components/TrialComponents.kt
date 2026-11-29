@@ -39,7 +39,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import com.example.util.PrivacyPolicyHelper
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -264,6 +266,7 @@ fun TrialPaywallSheet(
     onOpenFreeFootballScores: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val expiredState = entitlementState as? TrialEntitlementState.TrialExpired
     val activeTrialState = entitlementState as? TrialEntitlementState.ActiveTrial
@@ -566,8 +569,26 @@ fun TrialPaywallSheet(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                TextButton(
+                    onClick = { PrivacyPolicyHelper.openPrivacyPolicy(context) },
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("trial_paywall_privacy_policy_button")
+                ) {
+                    Text(
+                        text = "Privacy Policy",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "•",
+                    color = MaterialTheme.colorScheme.outlineVariant
+                )
+                Spacer(modifier = Modifier.width(8.dp))
                 TextButton(
                     onClick = onDismiss,
                     modifier = Modifier.minimumInteractiveComponentSize()

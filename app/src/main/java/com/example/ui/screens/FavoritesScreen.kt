@@ -26,6 +26,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import com.example.ui.components.SilverScreenModeTab
 import com.example.ui.components.SilverScreenModeTabs
@@ -77,7 +78,10 @@ import compose.icons.fontawesomeicons.solid.Film
 import compose.icons.fontawesomeicons.solid.Heart
 import compose.icons.fontawesomeicons.solid.Play
 import compose.icons.fontawesomeicons.solid.SignInAlt
+import compose.icons.fontawesomeicons.solid.ShieldAlt
 import compose.icons.fontawesomeicons.solid.Star
+import androidx.compose.ui.platform.LocalContext
+import com.example.util.PrivacyPolicyHelper
 import java.util.Locale
 
 @Composable
@@ -105,6 +109,7 @@ fun FavoritesScreen(
     onExploreClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     var selectedTab by remember { mutableIntStateOf(0) }
     val downloadList = remember(downloads) { downloads.values.toList() }
     val favoritesCount = ((uiState as? UiState.Success)?.data?.favorites?.size ?: 0)
@@ -367,6 +372,30 @@ fun FavoritesScreen(
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text("Sign In with Google")
                             }
+
+                            OutlinedButton(
+                                onClick = { PrivacyPolicyHelper.openPrivacyPolicy(context) },
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(44.dp)
+                                    .testTag("favorites_guest_privacy_policy")
+                            ) {
+                                Icon(
+                                    imageVector = FontAwesomeIcons.Solid.ShieldAlt,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = stringResource(R.string.action_privacy_policy),
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            }
                         }
                     }
                 }
@@ -473,6 +502,34 @@ fun FavoritesScreen(
                                 },
                                 onRemoveFavorite = { onRemoveFavorite(movie) }
                             )
+                        }
+
+                        item(key = "favorites_privacy_policy_footer") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 12.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                TextButton(
+                                    onClick = { PrivacyPolicyHelper.openPrivacyPolicy(context) },
+                                    modifier = Modifier.testTag("favorites_privacy_policy_footer_button")
+                                ) {
+                                    Icon(
+                                        imageVector = FontAwesomeIcons.Solid.ShieldAlt,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = stringResource(R.string.action_privacy_policy),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
                         }
                     }
                 }

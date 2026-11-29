@@ -32,7 +32,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import com.example.util.PrivacyPolicyHelper
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -54,6 +56,7 @@ fun SignInPromptSheet(
     onDismiss: () -> Unit,
     onAuthSuccess: () -> Unit
 ) {
+    val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
@@ -177,13 +180,31 @@ fun SignInPromptSheet(
                 TextButton(
                     onClick = onDismiss,
                     modifier = Modifier
-                        .height(48.dp)
+                        .height(44.dp)
                         .testTag("sign_in_prompt_continue_guest")
                 ) {
                     Text(
                         text = stringResource(R.string.action_continue_watching_free),
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center
+            ) {
+                TextButton(
+                    onClick = { PrivacyPolicyHelper.openPrivacyPolicy(context) },
+                    modifier = Modifier
+                        .height(38.dp)
+                        .testTag("sign_in_sheet_privacy_policy")
+                ) {
+                    Text(
+                        text = stringResource(R.string.action_privacy_policy),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
             }

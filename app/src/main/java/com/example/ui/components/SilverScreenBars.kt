@@ -89,6 +89,7 @@ import compose.icons.fontawesomeicons.solid.SignOutAlt
 import compose.icons.fontawesomeicons.solid.Lock
 import compose.icons.fontawesomeicons.solid.ShieldAlt
 import compose.icons.fontawesomeicons.solid.Video
+import com.example.util.PrivacyPolicyHelper
 
 enum class TopDestination(
     val route: String,
@@ -261,9 +262,9 @@ fun SilverScreenTopBar(
                             containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
                             contentColor = MaterialTheme.colorScheme.primary
                         ),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                         modifier = Modifier
-                            .height(38.dp)
+                            .height(36.dp)
                             .minimumInteractiveComponentSize()
                             .testTag("top_bar_sign_in_button")
                     ) {
@@ -272,43 +273,47 @@ fun SilverScreenTopBar(
                             contentDescription = null,
                             modifier = Modifier.size(13.dp)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
                         Text(
                             text = stringResource(R.string.action_sign_in),
                             style = MaterialTheme.typography.labelMedium,
                             maxLines = 1
                         )
                     }
-                    Spacer(modifier = Modifier.width(8.dp))
-                } else {
-                    Box {
-                        IconButton(
-                            onClick = { showProfileMenu = true },
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("profile_menu_button")
-                        ) {
-                            if (!userPhotoUrl.isNullOrBlank()) {
-                                SubcomposeAsyncImage(
-                                    model = userPhotoUrl,
-                                    contentDescription = "User profile",
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .clip(CircleShape),
-                                    error = {
-                                        UserInitialAvatar(userDisplayName = userDisplayName)
-                                    }
-                                )
-                            } else {
-                                UserInitialAvatar(userDisplayName = userDisplayName)
-                            }
-                        }
+                    Spacer(modifier = Modifier.width(4.dp))
+                }
 
-                        DropdownMenu(
-                            expanded = showProfileMenu,
-                            onDismissRequest = { showProfileMenu = false }
-                        ) {
+                Box {
+                    IconButton(
+                        onClick = { showProfileMenu = true },
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("profile_menu_button")
+                    ) {
+                        if (isSignedIn && !userPhotoUrl.isNullOrBlank()) {
+                            SubcomposeAsyncImage(
+                                model = userPhotoUrl,
+                                contentDescription = "User profile",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape),
+                                error = {
+                                    UserInitialAvatar(userDisplayName = userDisplayName)
+                                }
+                            )
+                        } else if (isSignedIn) {
+                            UserInitialAvatar(userDisplayName = userDisplayName)
+                        } else {
+                            UserInitialAvatar(userDisplayName = "Guest")
+                        }
+                    }
+
+                    DropdownMenu(
+                        expanded = showProfileMenu,
+                        onDismissRequest = { showProfileMenu = false }
+                    ) {
+                        if (isSignedIn) {
                             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
                                 Text(
                                     text = userDisplayName?.takeIf { it.isNotBlank() } ?: "SilverScreen Member",
@@ -343,6 +348,28 @@ fun SilverScreenTopBar(
                                     showProfileMenu = false
                                     onOpenMembershipDetails()
                                 }
+                            )
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = stringResource(R.string.action_privacy_policy),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = FontAwesomeIcons.Solid.ShieldAlt,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                onClick = {
+                                    showProfileMenu = false
+                                    PrivacyPolicyHelper.openPrivacyPolicy(context)
+                                },
+                                modifier = Modifier.testTag("profile_privacy_policy_item")
                             )
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             if (isCuratorAdmin) {
@@ -387,6 +414,83 @@ fun SilverScreenTopBar(
                                     showProfileMenu = false
                                     onSignOutClick()
                                 }
+                            )
+                        } else {
+                            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                                Text(
+                                    text = "SilverScreen Visitor",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Guest Mode",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                MembershipStatusPill(
+                                    entitlementState = entitlementState,
+                                    modifier = Modifier.testTag("profile_membership_pill")
+                                )
+                            }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = stringResource(R.string.action_sign_in),
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = FontAwesomeIcons.Solid.SignInAlt,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                onClick = {
+                                    showProfileMenu = false
+                                    onSignInClick()
+                                }
+                            )
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            DropdownMenuItem(
+                                text = { Text(text = "Membership & Free Trial") },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = FontAwesomeIcons.Solid.ShieldAlt,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                onClick = {
+                                    showProfileMenu = false
+                                    onOpenMembershipDetails()
+                                }
+                            )
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = stringResource(R.string.action_privacy_policy),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = FontAwesomeIcons.Solid.ShieldAlt,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                onClick = {
+                                    showProfileMenu = false
+                                    PrivacyPolicyHelper.openPrivacyPolicy(context)
+                                },
+                                modifier = Modifier.testTag("profile_privacy_policy_item")
                             )
                         }
                     }
