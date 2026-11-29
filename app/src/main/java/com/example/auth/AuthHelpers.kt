@@ -100,6 +100,7 @@ private fun isDiagnosticCancellation(detail: String): Boolean {
 }
 
 private suspend fun exchangeGoogleCredentialForFirebase(
+    context: Context,
     cred: Credential,
     onAuthSuccess: () -> Unit,
     onAuthError: (String) -> Unit
@@ -110,6 +111,7 @@ private suspend fun exchangeGoogleCredentialForFirebase(
             GoogleAuthProvider.getCredential(token, null)
         ).await()
         if (result.user != null || Firebase.auth.currentUser != null) {
+            WelcomeEmailService.dispatchForSignInResult(context, result)
             onAuthSuccess()
         } else {
             onAuthError("Google sign-in completed, but Firebase session was not created. Please try again.")
@@ -153,6 +155,7 @@ fun attemptAutoSignIn(
                     GoogleAuthProvider.getCredential(token, null)
                 ).await()
                 if (result.user != null || Firebase.auth.currentUser != null) {
+                    WelcomeEmailService.dispatchForSignInResult(context, result)
                     onAuthSuccess()
                 } else {
                     onUnauthenticated()
@@ -189,7 +192,7 @@ fun onGoogleSignInClicked(
         val activityContext = context.findActivity() ?: context
         try {
             val cred = credentialManager.getCredential(activityContext, request).credential
-            exchangeGoogleCredentialForFirebase(cred, onAuthSuccess, onAuthError)
+            exchangeGoogleCredentialForFirebase(context, cred, onAuthSuccess, onAuthError)
         } catch (e: GetCredentialCancellationException) {
             val detail = e.errorMessage?.toString()?.trim().orEmpty()
             Log.w("Auth", "Google Sign-In flow cancelled or dismissed: $detail (${e.message})", e)
@@ -204,7 +207,7 @@ fun onGoogleSignInClicked(
                         .addCredentialOption(fallbackOption)
                         .build()
                     val fallbackCred = credentialManager.getCredential(activityContext, fallbackRequest).credential
-                    exchangeGoogleCredentialForFirebase(fallbackCred, onAuthSuccess, onAuthError)
+                    exchangeGoogleCredentialForFirebase(context, fallbackCred, onAuthSuccess, onAuthError)
                     return@launch
                 } catch (fallbackEx: GetCredentialCancellationException) {
                     val fbDetail = fallbackEx.errorMessage?.toString()?.trim().orEmpty()

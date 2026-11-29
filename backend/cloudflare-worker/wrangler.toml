@@ -1,0 +1,6 @@
+name = "silverscreen-welcome-email"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+FIREBASE_PROJECT_ID = "filmox-6620b"

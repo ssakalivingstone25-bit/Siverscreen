@@ -489,6 +489,42 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["roomId", "userId", "senderName", "reactionType", "message", "cheersCount", "isPublic", "createdAt", "updatedAt"]
+    },
+    "WelcomeEmailRecord": {
+      "title": "WelcomeEmailRecord",
+      "description": "One-time onboarding record confirming a welcome email was sent after a user's first Google Sign-In.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID."
+        },
+        "recipientEmail": {
+          "type": "string",
+          "description": "Email address that received the welcome message."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["sent"],
+          "description": "Delivery status recorded once EmailJS accepts the welcome email."
+        },
+        "provider": {
+          "type": "string",
+          "enum": ["backend_proxy", "emailjs"],
+          "description": "Email delivery mechanism (authenticated server proxy)."
+        },
+        "sentAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the welcome email was sent (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the record was created (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "recipientEmail", "status", "provider", "sentAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -515,6 +551,10 @@
     "/users/{userId}/passRequests/{requestId}": {
       "schema": { "$ref": "#/entities/MembershipPassIntent" },
       "description": "Pre-gateway Ugandan Mobile Money pass reservation intents owned by the user."
+    },
+    "/users/{userId}/onboarding/{docId}": {
+      "schema": { "$ref": "#/entities/WelcomeEmailRecord" },
+      "description": "Owner-only onboarding marker ('welcome_email') preventing duplicate welcome emails across devices or reinstalls."
     },
     "/kibandaRooms/{roomId}/messages/{messageId}": {
       "schema": { "$ref": "#/entities/KibandaMessage" },

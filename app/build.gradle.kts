@@ -19,6 +19,12 @@ android {
     versionCode = 2
     versionName = "1.1"
 
+    buildConfigField(
+      "String",
+      "WELCOME_EMAIL_BACKEND_URL",
+      "\"https://dry-lake-3e0d.sakalundinternational.workers.dev/\""
+    )
+
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 

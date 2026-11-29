@@ -182,6 +182,17 @@ service cloud.firestore {
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
+    function isValidWelcomeEmailRecord(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.recipientEmail is string &&
+             data.recipientEmail.size() >= 3 && data.recipientEmail.size() <= 320 &&
+             data.recipientEmail.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$') &&
+             data.status is string && data.status == 'sent' &&
+             data.provider is string && data.provider in ['backend_proxy', 'emailjs'] &&
+             data.sentAt is timestamp && data.sentAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
     match /admins/{adminId} {
       allow get: if isSignedIn() && request.auth.uid == adminId && isValidId(adminId);
       allow list, create, update, delete: if false;
@@ -405,6 +416,26 @@ service cloud.firestore {
                        isValidPassIntent(incoming(), userId);
 
       allow delete: if false;
+    }
+
+    match /users/{userId}/onboarding/{docId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(docId);
+
+      // Client creates 'welcome_email' once after EmailJS accepts the welcome email; immutable afterward.
+      allow create: if isOwner(userId) &&
+                       isValidId(docId) &&
+                       docId == 'welcome_email' &&
+                       incoming().userId == userId &&
+                       incoming().keys().hasAll([
+                         'userId', 'recipientEmail', 'status', 'provider', 'sentAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'recipientEmail', 'status', 'provider', 'sentAt', 'updatedAt'
+                       ]) &&
+                       isValidWelcomeEmailRecord(incoming(), userId);
+
+      allow update, delete: if false;
     }
 
     match /kibandaRooms/{roomId}/messages/{messageId} {

@@ -54,6 +54,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.auth.WelcomeEmailService
 import com.example.auth.attemptAutoSignIn
 import com.example.auth.signOut
 import com.example.data.download.DownloadStartResult
@@ -476,6 +477,10 @@ fun SilverScreenRoot(
                 scope = this
             )
         }
+    }
+
+    LaunchedEffect(currentUser?.uid) {
+        WelcomeEmailService.retryPendingIfNeeded(appContext, currentUser)
     }
 
 

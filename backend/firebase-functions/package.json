@@ -1,0 +1,13 @@
+{
+  "name": "silverscreen-welcome-email-functions",
+  "version": "1.0.0",
+  "description": "Authenticated Firebase Cloud Function proxy for sending SilverScreen welcome emails via EmailJS without exposing secrets in the Android APK.",
+  "main": "index.js",
+  "engines": {
+    "node": "20"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.0",
+    "firebase-functions": "^6.1.0"
+  }
+}

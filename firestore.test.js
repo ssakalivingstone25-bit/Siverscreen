@@ -948,5 +948,74 @@ test("KibandaRooms: signed-in public room reads, reaction create, +1-only cheers
   );
 });
 
+test("WelcomeEmailRecord: owner-only create once for 'welcome_email', strict schema, immutable, cross-user isolated", async () => {
+  const aliceDb = dbFor(ALICE_UID);
+  const bobDb = dbFor(BOB_UID);
+  const unauthDb = dbFor(null);
+  const ts = new Date(Date.now() - 5000);
+
+  const validRecord = {
+    userId: ALICE_UID,
+    recipientEmail: "alice@example.com",
+    status: "sent",
+    provider: "backend_proxy",
+    sentAt: ts,
+    updatedAt: ts,
+  };
+
+  const aliceWelcomeRef = aliceDb.collection("users").doc(ALICE_UID).collection("onboarding").doc("welcome_email");
+
+  // Unauthenticated cannot read or write
+  await assertFails(unauthDb.collection("users").doc(ALICE_UID).collection("onboarding").doc("welcome_email").get());
+  await assertFails(
+    unauthDb.collection("users").doc(ALICE_UID).collection("onboarding").doc("welcome_email").set(validRecord)
+  );
+
+  // Wrong doc ID, invalid email, wrong status/provider, extra ghost field, and future timestamp rejected
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("onboarding").doc("other_doc").set(validRecord)
+  );
+  await assertFails(
+    aliceWelcomeRef.set({ ...validRecord, recipientEmail: "not-an-email" })
+  );
+  await assertFails(
+    aliceWelcomeRef.set({ ...validRecord, status: "pending" })
+  );
+  await assertFails(
+    aliceWelcomeRef.set({ ...validRecord, provider: "smtp" })
+  );
+  await assertFails(
+    aliceWelcomeRef.set({ ...validRecord, extraField: "ghost" })
+  );
+  await assertFails(
+    aliceWelcomeRef.set({ ...validRecord, sentAt: new Date(Date.now() + 60000) })
+  );
+
+  // Valid create & read succeed
+  await assertSucceeds(aliceWelcomeRef.set(validRecord));
+  await assertSucceeds(aliceWelcomeRef.get());
+  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).collection("onboarding").get());
+
+  // Cross-user isolation: Bob cannot read or write Alice's onboarding doc (PII email protection)
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("onboarding").doc("welcome_email").get());
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("onboarding").get());
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("onboarding").doc("welcome_email").set({
+      ...validRecord,
+      userId: ALICE_UID,
+    })
+  );
+
+  // Immutability: Alice cannot update or delete once recorded
+  await assertFails(
+    aliceWelcomeRef.update({
+      recipientEmail: "changed@example.com",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertFails(aliceWelcomeRef.delete());
+});
+
+
 
 
