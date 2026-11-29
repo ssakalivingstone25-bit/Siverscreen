@@ -182,7 +182,9 @@ class WelcomeEmailService(
                 }
 
                 is BackendHttpResult.HttpFailure -> {
-                    val isTransient = dispatchOutcome.statusCode in 500..599 || dispatchOutcome.statusCode == 429
+                    val isTransient = dispatchOutcome.statusCode in 500..599 ||
+                        dispatchOutcome.statusCode == 429 ||
+                        dispatchOutcome.statusCode in 200..299
                     if (!isTransient) {
                         prefs.edit().remove(pendingKey(uid)).apply()
                     }
@@ -222,10 +224,17 @@ class WelcomeEmailService(
             httpClient.newCall(request).execute().use { response ->
                 val rawBody = response.body?.string()?.trim().orEmpty()
                 if (response.isSuccessful) {
-                    val alreadySent = runCatching {
-                        JSONObject(rawBody).optString("status").equals("already_sent", ignoreCase = true)
-                    }.getOrDefault(false)
-                    BackendHttpResult.Success(alreadySent = alreadySent)
+                    val status = runCatching { JSONObject(rawBody).optString("status") }.getOrNull().orEmpty()
+                    when {
+                        status.equals("sent", ignoreCase = true) ->
+                            BackendHttpResult.Success(alreadySent = false)
+                        status.equals("already_sent", ignoreCase = true) ->
+                            BackendHttpResult.Success(alreadySent = true)
+                        else -> BackendHttpResult.HttpFailure(
+                            statusCode = response.code,
+                            detail = "Unexpected backend response (expected JSON status='sent'): ${rawBody.take(120)}"
+                        )
+                    }
                 } else {
                     BackendHttpResult.HttpFailure(
                         statusCode = response.code,

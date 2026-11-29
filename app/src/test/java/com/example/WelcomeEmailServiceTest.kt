@@ -221,6 +221,56 @@ class WelcomeEmailServiceTest {
     }
 
     @Test
+    fun `sendWelcomeEmailIfNeeded rejects non-JSON 200 response such as Hello World starter worker`() = runBlocking {
+        val callCount = AtomicInteger(0)
+        val client = mockHttpClient { request ->
+            val attempt = callCount.incrementAndGet()
+            if (attempt == 1) {
+                Response.Builder()
+                    .request(request)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body("Hello World!".toResponseBody("text/plain".toMediaType()))
+                    .build()
+            } else {
+                Response.Builder()
+                    .request(request)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body("""{"status":"sent"}""".toResponseBody("application/json".toMediaType()))
+                    .build()
+            }
+        }
+
+        val service = WelcomeEmailService(
+            appContext = context,
+            db = null,
+            httpClient = client,
+            endpointUrlProvider = { "https://dry-lake-3e0d.sakalundinternational.workers.dev/" },
+            idTokenProvider = { "firebase_id_token_abc" }
+        )
+
+        val starterResult = service.sendWelcomeEmailIfNeeded(
+            uid = "uid_starter_check",
+            email = "starter@example.com",
+            displayName = "Starter",
+            isNewUser = true
+        )
+        assertTrue(starterResult is WelcomeEmailDispatchResult.Failed)
+
+        val retriedResult = service.sendWelcomeEmailIfNeeded(
+            uid = "uid_starter_check",
+            email = "starter@example.com",
+            displayName = "Starter",
+            isNewUser = false
+        )
+        assertEquals(WelcomeEmailDispatchResult.Sent, retriedResult)
+        assertEquals(2, callCount.get())
+    }
+
+    @Test
     fun `WelcomeEmailRecord payload matches Firestore security rules schema`() {
         assertNotNull(WelcomeEmailRecord())
         val payload = WelcomeEmailRecord.createPayload("user_123", "fan@example.com")

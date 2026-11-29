@@ -142,14 +142,28 @@ export default {
       (typeof claims.name === "string" ? claims.name : "");
     const displayName = rawDisplayName.trim() || "SilverScreen Fan";
 
+    const serviceId = (env.EMAILJS_SERVICE_ID || "").trim();
+    const templateId = (env.EMAILJS_TEMPLATE_ID || "").trim();
+    const publicKey = (env.EMAILJS_PUBLIC_KEY || "").trim();
+    const privateKey = (env.EMAILJS_PRIVATE_KEY || "").trim();
+    if (!serviceId || !templateId || !publicKey || !privateKey) {
+      return Response.json(
+        { error: "Missing EmailJS secrets in Cloudflare Worker Variables and Secrets" },
+        { status: 500 }
+      );
+    }
+
     const emailResp = await fetch(EMAILJS_ENDPOINT, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "User-Agent": "SilverScreen-Worker/1.0",
+      },
       body: JSON.stringify({
-        service_id: (env.EMAILJS_SERVICE_ID || "").trim(),
-        template_id: (env.EMAILJS_TEMPLATE_ID || "").trim(),
-        user_id: (env.EMAILJS_PUBLIC_KEY || "").trim(),
-        accessToken: (env.EMAILJS_PRIVATE_KEY || "").trim(),
+        service_id: serviceId,
+        template_id: templateId,
+        user_id: publicKey,
+        accessToken: privateKey,
         template_params: {
           to_email: recipientEmail,
           user_name: displayName,
