@@ -8,6 +8,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import com.example.model.FootballMatch
+import com.example.model.MatchStatusPhase
 
 object FootballMatchReminderScheduler {
 
@@ -50,6 +51,7 @@ object FootballMatchReminderScheduler {
     ) {
         val appContext = context.applicationContext
         val store = FootballMatchReminderStore(appContext)
+        val prevEntries = store.getSavedMatches(nowMillis).associateBy { it.matchKey }
         val entries = store.upsertMatches(matches, nowMillis)
         if (entries.isEmpty()) return
 
@@ -58,6 +60,8 @@ object FootballMatchReminderScheduler {
             context = appContext,
             store = store,
             entries = entries,
+            prevEntries = prevEntries,
+            incomingMatches = matches,
             nowMillis = nowMillis,
             allowNetworkForImmediate = true,
             allowImmediateDispatch = allowImmediateDispatch
@@ -81,6 +85,8 @@ object FootballMatchReminderScheduler {
             context = appContext,
             store = store,
             entries = entries,
+            prevEntries = emptyMap(),
+            incomingMatches = emptyList(),
             nowMillis = nowMillis,
             allowNetworkForImmediate = false,
             allowImmediateDispatch = true
@@ -108,6 +114,8 @@ object FootballMatchReminderScheduler {
         context: Context,
         store: FootballMatchReminderStore,
         entries: List<MatchReminderEntry>,
+        prevEntries: Map<String, MatchReminderEntry>,
+        incomingMatches: List<FootballMatch>,
         nowMillis: Long,
         allowNetworkForImmediate: Boolean,
         allowImmediateDispatch: Boolean
@@ -116,7 +124,34 @@ object FootballMatchReminderScheduler {
         var immediatePostedCount = 0
 
         entries.forEach { entry ->
+            val match = incomingMatches.firstOrNull { FootballMatchReminderStore.stableMatchKey(it) == entry.matchKey }
             val millisUntilKickoff = entry.kickoffEpochMillis - nowMillis
+
+            // 1. Detect live goal / score updates during ongoing matches (Google sports score style)
+            if (match != null && match.phase == MatchStatusPhase.LIVE && allowImmediateDispatch && immediatePostedCount < 2) {
+                val currentScoreKey = "${match.homeScore}-${match.awayScore}"
+                val prevStored = prevEntries[entry.matchKey]
+                val prevScoreKey = if (prevStored != null) "${prevStored.lastHomeScore}-${prevStored.lastAwayScore}" else ""
+                val lastNotified = prevStored?.lastNotifiedScore.orEmpty()
+
+                val isGoalOrScoreChange = match.homeScore.isNotBlank() && match.awayScore.isNotBlank() &&
+                    match.homeScore != "-" && match.awayScore != "-" &&
+                    currentScoreKey != prevScoreKey && currentScoreKey != lastNotified &&
+                    prevScoreKey.isNotBlank() && prevScoreKey != "- -"
+
+                if (isGoalOrScoreChange) {
+                    dispatchGoalUpdateNotification(
+                        context = context,
+                        store = store,
+                        entry = entry,
+                        match = match,
+                        allowNetwork = allowNetworkForImmediate,
+                        nowMillis = nowMillis
+                    )
+                    store.updateLastNotifiedScore(entry.matchKey, currentScoreKey, nowMillis)
+                    immediatePostedCount++
+                }
+            }
 
             // 1. Check if an urgent window (-60m, -15m, or live kickoff) is already open right now
             if (allowImmediateDispatch && immediatePostedCount < 2) {
@@ -213,6 +248,35 @@ object FootballMatchReminderScheduler {
         } else if (stage == MatchReminderStage.FIFTEEN_MINUTES) {
             store.markStageSent(entry.matchKey, MatchReminderStage.ONE_HOUR, nowMillis)
         }
+    }
+
+    internal fun dispatchGoalUpdateNotification(
+        context: Context,
+        store: FootballMatchReminderStore,
+        entry: MatchReminderEntry,
+        match: FootballMatch,
+        allowNetwork: Boolean,
+        nowMillis: Long = System.currentTimeMillis()
+    ) {
+        val homeBitmap = MatchupBitmapRenderer.loadCrestBitmapOfflineSafe(
+            context = context,
+            logoUrl = entry.homeLogoUrl,
+            shortCode = entry.homeShort,
+            allowNetwork = allowNetwork
+        )
+        val awayBitmap = MatchupBitmapRenderer.loadCrestBitmapOfflineSafe(
+            context = context,
+            logoUrl = entry.awayLogoUrl,
+            shortCode = entry.awayShort,
+            allowNetwork = allowNetwork
+        )
+        SilverScreenNotifications.showFootballGoalUpdateNotification(
+            context = context,
+            entry = entry,
+            match = match,
+            homeBitmap = homeBitmap,
+            awayBitmap = awayBitmap
+        )
     }
 
     private fun buildAlarmPendingIntent(

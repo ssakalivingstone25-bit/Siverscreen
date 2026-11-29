@@ -19,6 +19,7 @@ import com.example.R
 import com.example.data.remote.R2UploadService
 import com.example.data.remote.R2UploadTarget
 import com.example.data.remote.formatByteCount
+import com.example.model.FootballMatch
 import com.example.model.PublishedMovie
 import com.example.player.PlaybackBackgroundService
 import java.text.SimpleDateFormat
@@ -461,4 +462,73 @@ object SilverScreenNotifications {
             NotificationManagerCompat.from(context).notify(requestCode, notification)
         }
     }
+
+    fun showFootballGoalUpdateNotification(
+        context: Context,
+        entry: MatchReminderEntry,
+        match: FootballMatch,
+        homeBitmap: Bitmap,
+        awayBitmap: Bitmap
+    ) {
+        ensureChannels(context)
+        if (!hasNotificationPermission(context)) return
+
+        val openFootballIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_OPEN_FOOTBALL_HUB, true)
+            putExtra(EXTRA_MATCH_LEAGUE_CODE, entry.leagueCode)
+        }
+        val requestCode = NOTIFICATION_ID_FOOTBALL_BASE + 2000 + (entry.matchKey.hashCode() and 0x3FFF)
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            requestCode,
+            openFootballIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val headline = "GOAL! ${match.homeName} ${match.homeScore} - ${match.awayScore} ${match.awayName}"
+        val clockInfo = match.clockLabel.ifBlank { match.statusLabel }.ifBlank { "LIVE" }
+        val collapsedSummary = "${match.leagueName} • ($clockInfo) Tap to view live updates on SilverScreen"
+
+        val dualCrestIcon = MatchupBitmapRenderer.createDualCrestLargeIcon(homeBitmap, awayBitmap)
+
+        val expandedViews = RemoteViews(context.packageName, R.layout.notification_match_vs).apply {
+            setTextViewText(R.id.tv_match_league, match.leagueName.ifBlank { entry.leagueName })
+            setTextViewText(R.id.tv_match_status_pill, "GOAL UPDATE • $clockInfo")
+            setImageViewBitmap(R.id.iv_home_crest, homeBitmap)
+            setTextViewText(R.id.tv_home_name, "${match.homeName}\n(${match.homeScore})")
+            setImageViewBitmap(R.id.iv_away_crest, awayBitmap)
+            setTextViewText(R.id.tv_away_name, "${match.awayName}\n(${match.awayScore})")
+            setTextViewText(R.id.tv_center_vs, "${match.homeScore} - ${match.awayScore}")
+            setTextViewText(R.id.tv_kickoff_clock, clockInfo)
+            setTextViewText(
+                R.id.tv_match_cta_hint,
+                "Live match update • Tap to open SilverScreen match center"
+            )
+        }
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_FOOTBALL_ALERTS)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setLargeIcon(dualCrestIcon)
+            .setContentTitle(headline)
+            .setContentText(collapsedSummary)
+            .setCustomBigContentView(expandedViews)
+            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_EVENT)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setAutoCancel(true)
+            .setContentIntent(pendingIntent)
+            .addAction(
+                android.R.drawable.ic_media_play,
+                "View Live",
+                pendingIntent
+            )
+            .build()
+
+        runCatching {
+            NotificationManagerCompat.from(context).notify(requestCode, notification)
+        }
+    }
 }
+

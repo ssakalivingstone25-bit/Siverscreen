@@ -34,7 +34,10 @@ data class MatchReminderEntry(
     val broadcastLabel: String,
     val sent60m: Boolean = false,
     val sent15m: Boolean = false,
-    val sentKickoff: Boolean = false
+    val sentKickoff: Boolean = false,
+    val lastHomeScore: String = "",
+    val lastAwayScore: String = "",
+    val lastNotifiedScore: String = ""
 ) {
     fun hasSent(stage: MatchReminderStage): Boolean = when (stage) {
         MatchReminderStage.ONE_HOUR -> sent60m
@@ -65,6 +68,9 @@ data class MatchReminderEntry(
         put("sent60m", sent60m)
         put("sent15m", sent15m)
         put("sentKickoff", sentKickoff)
+        put("lastHomeScore", lastHomeScore)
+        put("lastAwayScore", lastAwayScore)
+        put("lastNotifiedScore", lastNotifiedScore)
     }
 
     companion object {
@@ -88,7 +94,10 @@ data class MatchReminderEntry(
                 broadcastLabel = obj.optString("broadcastLabel"),
                 sent60m = obj.optBoolean("sent60m", false),
                 sent15m = obj.optBoolean("sent15m", false),
-                sentKickoff = obj.optBoolean("sentKickoff", false)
+                sentKickoff = obj.optBoolean("sentKickoff", false),
+                lastHomeScore = obj.optString("lastHomeScore"),
+                lastAwayScore = obj.optString("lastAwayScore"),
+                lastNotifiedScore = obj.optString("lastNotifiedScore")
             )
         }
     }
@@ -186,7 +195,10 @@ class FootballMatchReminderStore(context: Context) {
                 broadcastLabel = match.broadcastLabel,
                 sent60m = prev?.sent60m ?: false,
                 sent15m = prev?.sent15m ?: false,
-                sentKickoff = prev?.sentKickoff ?: false
+                sentKickoff = prev?.sentKickoff ?: false,
+                lastHomeScore = match.homeScore.ifBlank { prev?.lastHomeScore.orEmpty() },
+                lastAwayScore = match.awayScore.ifBlank { prev?.lastAwayScore.orEmpty() },
+                lastNotifiedScore = prev?.lastNotifiedScore.orEmpty()
             )
         }
 
@@ -197,6 +209,16 @@ class FootballMatchReminderStore(context: Context) {
 
         saveEntries(pruned)
         return pruned
+    }
+
+    @Synchronized
+    fun updateLastNotifiedScore(matchKey: String, scoreKey: String, nowMillis: Long = System.currentTimeMillis()) {
+        val list = getSavedMatches(nowMillis).toMutableList()
+        val idx = list.indexOfFirst { it.matchKey == matchKey }
+        if (idx < 0) return
+        val current = list[idx]
+        list[idx] = current.copy(lastNotifiedScore = scoreKey)
+        saveEntries(list)
     }
 
     @Synchronized
