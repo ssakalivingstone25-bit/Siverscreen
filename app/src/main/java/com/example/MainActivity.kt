@@ -376,7 +376,17 @@ fun SilverScreenRoot(
     val downloads by downloadManager.downloads.collectAsStateWithLifecycle()
 
     val firestore = remember(appContext) {
-        FirebaseFirestore.getInstance(appContext.getString(R.string.firestore_database_id))
+        runCatching {
+            val dbId = appContext.getString(R.string.firestore_database_id)
+            if (dbId.isNotBlank()) {
+                FirebaseFirestore.getInstance(dbId)
+            } else {
+                FirebaseFirestore.getInstance()
+            }
+        }.getOrElse {
+            runCatching { FirebaseFirestore.getInstance() }.getOrNull()
+                ?: FirebaseFirestore.getInstance()
+        }
     }
     val publishedMovieRepository = remember(firestore) { PublishedMovieRepository(firestore) }
     val movieRatingsRepository = remember(firestore) { MovieRatingsRepository(firestore) }

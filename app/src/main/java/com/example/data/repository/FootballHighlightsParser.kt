@@ -299,12 +299,15 @@ object FootballHighlightsParser {
                   height:100%;
                   background:transparent;
                   overflow:hidden;
+                  user-select:none;
+                  -webkit-user-select:none;
                 }
                 .video-container {
                   position:relative;
                   width:100%;
                   height:100%;
                   background:transparent;
+                  overflow:hidden;
                 }
                 iframe {
                   position:absolute;
@@ -314,6 +317,7 @@ object FootballHighlightsParser {
                   height:100%;
                   border:0;
                   display:block;
+                  pointer-events:none;
                 }
               </style>
             </head>
@@ -321,7 +325,7 @@ object FootballHighlightsParser {
               <div class="video-container">
                 <iframe
                   id="yt_player_frame"
-                  src="https://www.youtube-nocookie.com/embed/$ytVideoId?autoplay=1&playsinline=1&enablejsapi=1&origin=https://localhost&rel=0&modestbranding=1&controls=1&fs=1"
+                  src="https://www.youtube-nocookie.com/embed/$ytVideoId?autoplay=1&playsinline=1&enablejsapi=1&origin=https://localhost&rel=0&modestbranding=1&controls=0&fs=0&iv_load_policy=3&disablekb=1"
                   referrerpolicy="strict-origin-when-cross-origin"
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                   allowfullscreen>
@@ -333,6 +337,8 @@ object FootballHighlightsParser {
                   var frame = document.getElementById('yt_player_frame');
                   var acked = false;
                   var lastState = -999;
+                  var knownDuration = 0;
+
                   function sendListening() {
                     try {
                       if (frame && frame.contentWindow) {
@@ -340,6 +346,32 @@ object FootballHighlightsParser {
                       }
                     } catch (e) {}
                   }
+
+                  function sendCommand(func, args) {
+                    try {
+                      if (frame && frame.contentWindow) {
+                        frame.contentWindow.postMessage(JSON.stringify({
+                          event: 'command',
+                          func: func,
+                          args: args || []
+                        }), '*');
+                      }
+                    } catch (e) {}
+                  }
+
+                  window.silverscreenPlay = function() {
+                    sendCommand('playVideo');
+                  };
+                  window.silverscreenPause = function() {
+                    sendCommand('pauseVideo');
+                  };
+                  window.silverscreenSeek = function(seconds) {
+                    sendCommand('seekTo', [seconds, true]);
+                  };
+                  window.silverscreenMute = function(isMuted) {
+                    sendCommand(isMuted ? 'mute' : 'unMute');
+                  };
+
                   window.addEventListener('message', function(ev) {
                     try {
                       if (!ev || !ev.data) return;
@@ -350,8 +382,17 @@ object FootballHighlightsParser {
                         if (bridge && bridge.onPlayerReady) bridge.onPlayerReady();
                       } else if (data.event === 'infoDelivery' && data.info) {
                         acked = true;
-                        if (typeof data.info.playerState === 'number' && data.info.playerState !== lastState) {
-                          lastState = data.info.playerState;
+                        var info = data.info;
+                        if (typeof info.duration === 'number' && info.duration > 0) {
+                          knownDuration = info.duration;
+                        }
+                        if (typeof info.currentTime === 'number') {
+                          if (bridge && bridge.onTimeUpdate) {
+                            bridge.onTimeUpdate(info.currentTime, knownDuration || info.duration || 0);
+                          }
+                        }
+                        if (typeof info.playerState === 'number' && info.playerState !== lastState) {
+                          lastState = info.playerState;
                           if (bridge && bridge.onPlayerStateChange) bridge.onPlayerStateChange(lastState);
                         }
                       } else if (data.event === 'onStateChange' && typeof data.info === 'number') {
@@ -365,12 +406,20 @@ object FootballHighlightsParser {
                       }
                     } catch (e) {}
                   }, false);
+
                   if (frame) {
                     frame.addEventListener('load', function() {
                       if (bridge && bridge.onIframeLoaded) bridge.onIframeLoaded();
                       sendListening();
                     });
                   }
+
+                  setInterval(function() {
+                    if (lastState === 1) {
+                      sendListening();
+                    }
+                  }, 500);
+
                   var tries = 0;
                   var timer = setInterval(function() {
                     if (acked || tries > 20) { clearInterval(timer); return; }
@@ -395,7 +444,13 @@ object FootballHighlightsParser {
               </style>
             </head>
             <body>
-              <iframe src="${highlight.embedUrl}" allowfullscreen allow="autoplay; encrypted-media; picture-in-picture"></iframe>
+              <iframe id="ext_frame" src="${highlight.embedUrl}" allowfullscreen allow="autoplay; encrypted-media; picture-in-picture"></iframe>
+              <script>
+                window.silverscreenPlay = function() { var v = document.querySelector('video'); if (v) v.play(); };
+                window.silverscreenPause = function() { var v = document.querySelector('video'); if (v) v.pause(); };
+                window.silverscreenSeek = function(s) { var v = document.querySelector('video'); if (v) v.currentTime = s; };
+                window.silverscreenMute = function(m) { var v = document.querySelector('video'); if (v) v.muted = m; };
+              </script>
             </body>
             </html>
             """.trimIndent()
@@ -411,7 +466,15 @@ object FootballHighlightsParser {
                 iframe, div { width:100% !important; height:100% !important; }
               </style>
             </head>
-            <body>${highlight.embedHtml}</body>
+            <body>
+              ${highlight.embedHtml}
+              <script>
+                window.silverscreenPlay = function() { var v = document.querySelector('video'); if (v) v.play(); };
+                window.silverscreenPause = function() { var v = document.querySelector('video'); if (v) v.pause(); };
+                window.silverscreenSeek = function(s) { var v = document.querySelector('video'); if (v) v.currentTime = s; };
+                window.silverscreenMute = function(m) { var v = document.querySelector('video'); if (v) v.muted = m; };
+              </script>
+            </body>
             </html>
             """.trimIndent()
         } else {

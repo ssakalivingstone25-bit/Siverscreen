@@ -202,6 +202,8 @@ fun HighlightPlayerScreen(
                 highlight = activeHighlight,
                 reloadToken = reloadToken,
                 onRetry = { reloadToken++ },
+                isFullscreen = true,
+                onToggleFullscreen = { isFullscreen = false },
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
@@ -281,6 +283,8 @@ fun HighlightPlayerScreen(
                 highlight = activeHighlight,
                 reloadToken = reloadToken,
                 onRetry = { reloadToken++ },
+                isFullscreen = false,
+                onToggleFullscreen = { isFullscreen = true },
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(16f / 9f)

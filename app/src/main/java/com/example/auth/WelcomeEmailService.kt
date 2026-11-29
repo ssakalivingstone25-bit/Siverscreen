@@ -273,8 +273,15 @@ class WelcomeEmailService(
                 cachedInstance ?: run {
                     val appCtx = context.applicationContext
                     val db = runCatching {
-                        FirebaseFirestore.getInstance(appCtx.getString(R.string.firestore_database_id))
-                    }.getOrNull()
+                        val dbId = appCtx.getString(R.string.firestore_database_id)
+                        if (dbId.isNotBlank()) {
+                            FirebaseFirestore.getInstance(dbId)
+                        } else {
+                            FirebaseFirestore.getInstance()
+                        }
+                    }.getOrElse {
+                        runCatching { FirebaseFirestore.getInstance() }.getOrNull()
+                    }
                     WelcomeEmailService(appContext = appCtx, db = db).also {
                         cachedInstance = it
                     }

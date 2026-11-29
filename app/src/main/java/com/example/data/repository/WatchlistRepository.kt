@@ -30,9 +30,17 @@ class WatchlistRepository(
     private val auth: FirebaseAuth = Firebase.auth
 ) {
     constructor(context: Context) : this(
-        FirebaseFirestore.getInstance(
-            context.applicationContext.getString(R.string.firestore_database_id)
-        )
+        runCatching {
+            val dbId = context.applicationContext.getString(R.string.firestore_database_id)
+            if (dbId.isNotBlank()) {
+                FirebaseFirestore.getInstance(dbId)
+            } else {
+                FirebaseFirestore.getInstance()
+            }
+        }.getOrElse {
+            runCatching { FirebaseFirestore.getInstance() }.getOrNull()
+                ?: FirebaseFirestore.getInstance()
+        }
     )
 
     private fun requireUserId(expectedUserId: String? = null): String {

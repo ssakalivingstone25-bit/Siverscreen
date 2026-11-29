@@ -36,7 +36,16 @@ class NewMovieCheckJobService : JobService() {
             try {
                 val liveMovies = withTimeoutOrNull(15_000L) {
                     val dbId = appContext.getString(R.string.firestore_database_id)
-                    val firestore = FirebaseFirestore.getInstance(dbId)
+                    val firestore = runCatching {
+                        if (dbId.isNotBlank()) {
+                            FirebaseFirestore.getInstance(dbId)
+                        } else {
+                            FirebaseFirestore.getInstance()
+                        }
+                    }.getOrElse {
+                        runCatching { FirebaseFirestore.getInstance() }.getOrNull()
+                            ?: FirebaseFirestore.getInstance()
+                    }
                     val snapshot = firestore
                         .collection(PublishedMovieRepository.COLLECTION_PUBLISHED_MOVIES)
                         .whereEqualTo("isPublished", true)
