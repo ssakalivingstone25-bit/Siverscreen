@@ -2,7 +2,6 @@ package com.example.ui.screens
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import com.example.data.repository.KibandaRepository
 import com.example.model.FootballMatch
 import com.example.model.LiveMatchChannel
 import com.example.model.LiveNewsBroadcast
@@ -23,7 +22,6 @@ fun MoviePlayerScreen(
     runtimeMinutes: Long = 0L,
     startPositionMs: Long = 0L,
     nextEpisode: PublishedMovie? = null,
-    kibandaRepository: KibandaRepository? = null,
     currentUserId: String = "",
     currentUserDisplayName: String = "",
     isCuratorAdmin: Boolean = false,
@@ -47,7 +45,6 @@ fun MoviePlayerScreen(
                 initialChannelId = channelId,
                 liveChannels = liveChannels,
                 liveMatches = liveMatches,
-                kibandaRepository = kibandaRepository,
                 currentUserId = currentUserId,
                 currentUserDisplayName = currentUserDisplayName,
                 isCuratorAdmin = isCuratorAdmin,
@@ -81,7 +78,6 @@ fun MoviePlayerScreen(
                 runtimeMinutes = runtimeMinutes,
                 startPositionMs = startPositionMs,
                 nextEpisode = nextEpisode,
-                kibandaRepository = kibandaRepository,
                 currentUserId = currentUserId,
                 currentUserDisplayName = currentUserDisplayName,
                 isCuratorAdmin = isCuratorAdmin,

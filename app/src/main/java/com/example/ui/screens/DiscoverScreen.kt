@@ -60,8 +60,6 @@ import com.example.data.download.DownloadPhase
 import com.example.data.download.MovieDownloadState
 import com.example.model.AppUpdateInfo
 import com.example.model.MovieRatingStats
-import com.example.model.OriginalCinemaCategory
-import com.example.model.OriginalCinemaFilm
 import com.example.model.PublishedMovie
 import com.example.model.SeriesSummary
 import com.example.model.TrialEntitlementState
@@ -86,9 +84,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import com.example.model.WatchProgressEntry
-import compose.icons.fontawesomeicons.solid.Times
 import com.example.ui.viewmodel.DiscoverUiModel
-import com.example.ui.viewmodel.OriginalCinemaUiState
+import compose.icons.fontawesomeicons.solid.Times
+
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Regular
 import compose.icons.fontawesomeicons.Solid
@@ -108,17 +106,9 @@ import compose.icons.fontawesomeicons.solid.Star
 import compose.icons.fontawesomeicons.solid.Video
 import java.util.Locale
 
-enum class DiscoverCatalogMode(val id: String, val label: String) {
-    VJ_TRANSLATED("vj", "VJ Translated"),
-    ORIGINAL_CINEMA("original", "Original Cinema")
-}
-
 @Composable
 fun DiscoverScreen(
-    catalogMode: DiscoverCatalogMode,
-    onSelectCatalogMode: (DiscoverCatalogMode) -> Unit,
     uiState: UiState<DiscoverUiModel>,
-    originalCinemaUiState: OriginalCinemaUiState,
     downloads: Map<String, MovieDownloadState>,
     continueWatching: List<WatchProgressEntry> = emptyList(),
     onResumeWatching: (WatchProgressEntry) -> Unit = {},
@@ -136,64 +126,21 @@ fun DiscoverScreen(
     onOpenNews: () -> Unit = {},
     onOpenFootballHub: () -> Unit = {},
     onOpenRadioHub: () -> Unit = {},
-    onSelectOriginalCategory: (OriginalCinemaCategory) -> Unit = {},
-    onOriginalSearchQueryChange: (String) -> Unit = {},
-    onRefreshOriginalCinema: () -> Unit = {},
-    onToggleOriginalBookmark: (OriginalCinemaFilm) -> Unit = {},
     entitlementState: TrialEntitlementState = TrialEntitlementState.Guest,
     onOpenMembershipDetails: () -> Unit = {},
     onRetry: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val vjCount = (uiState as? UiState.Success)?.data?.publishedMovies?.size ?: 0
-    val origCount = originalCinemaUiState.films.size
     var dismissedTrialBanner by rememberSaveable { mutableStateOf(false) }
 
     Column(modifier = modifier.fillMaxSize()) {
         val currentFestiveSeason = remember { FestiveSeasonHelper.getCurrentSeason() }
         FestiveEntryCelebrationDialog(season = currentFestiveSeason, onDismiss = {})
 
-        SilverScreenModeTabs(
-            tabs = listOf(
-                SilverScreenModeTab(
-                    id = DiscoverCatalogMode.VJ_TRANSLATED.id,
-                    label = DiscoverCatalogMode.VJ_TRANSLATED.label,
-                    icon = FontAwesomeIcons.Solid.MicrophoneAlt,
-                    badgeText = vjCount.takeIf { it > 0 }?.toString(),
-                    testTag = "discover_tab_vj"
-                ),
-                SilverScreenModeTab(
-                    id = DiscoverCatalogMode.ORIGINAL_CINEMA.id,
-                    label = DiscoverCatalogMode.ORIGINAL_CINEMA.label,
-                    icon = FontAwesomeIcons.Solid.Film,
-                    badgeText = origCount.takeIf { it > 0 }?.toString(),
-                    testTag = "discover_tab_original"
-                )
-            ),
-            selectedTabId = catalogMode.id,
-            onSelectTab = { id ->
-                val next = DiscoverCatalogMode.entries.firstOrNull { it.id == id }
-                    ?: DiscoverCatalogMode.VJ_TRANSLATED
-                onSelectCatalogMode(next)
-            },
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)
-        )
 
-        if (catalogMode == DiscoverCatalogMode.ORIGINAL_CINEMA) {
-            OriginalCinemaSection(
-                uiState = originalCinemaUiState,
-                downloads = downloads,
-                onSelectCategory = onSelectOriginalCategory,
-                onSearchQueryChange = onOriginalSearchQueryChange,
-                onRefresh = onRefreshOriginalCinema,
-                onWatchFilm = onWatchMovie,
-                onDownloadFilm = onDownloadMovie,
-                onPlayDownloadedMovie = onPlayDownloadedMovie,
-                onToggleBookmark = onToggleOriginalBookmark,
-                modifier = Modifier.weight(1f)
-            )
-            return@Column
-        }
+
+
 
         when (uiState) {
             is UiState.Loading -> DiscoverSkeleton(modifier = Modifier.weight(1f))
@@ -214,6 +161,42 @@ fun DiscoverScreen(
                     FestiveHolidayBanner(
                         season = FestiveSeasonHelper.getCurrentSeason()
                     )
+                }
+
+                if (data.isKidsMode) {
+                    item(key = "kids_mode_active_banner") {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.tertiaryContainer,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "👶",
+                                    fontSize = 24.sp,
+                                    modifier = Modifier.padding(end = 12.dp)
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Kids Mode Active",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onTertiaryContainer
+                                    )
+                                    Text(
+                                        text = "Displaying family-friendly animation & comedy titles. Mature ratings restricted.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
 
                 if (availableAppUpdate != null) {

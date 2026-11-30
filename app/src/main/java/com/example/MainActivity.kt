@@ -63,14 +63,12 @@ import com.example.data.download.MovieDownloadState
 import androidx.compose.foundation.layout.Column
 import com.example.data.local.DataSaverStore
 import com.example.data.local.DownloadScheduleMode
-import com.example.data.local.OriginalBookmarksStore
 import com.example.data.local.WatchProgressStore
 import com.example.data.remote.ApkMetadataInspector
 import com.example.data.repository.AppUpdateRepository
 import com.example.data.repository.FavoritesRepository
 import com.example.data.repository.FootballHighlightsRepository
 import com.example.data.repository.FootballRepository
-import com.example.data.repository.KibandaRepository
 import com.example.data.repository.LiveMatchChannelRepository
 import com.example.data.repository.LiveNewsBroadcastRepository
 import com.example.data.repository.LiveRadioRepository
@@ -78,7 +76,6 @@ import com.example.data.repository.MembershipRepository
 import com.example.data.repository.MovieRatingsRepository
 import com.example.data.repository.NewsRepository
 import com.example.data.repository.PublishedMovieRepository
-import com.example.data.repository.UntranslatedCinemaRepository
 import com.example.model.AppUpdateInfo
 import com.example.model.FootballHighlight
 import com.example.model.LiveMatchChannel
@@ -116,7 +113,6 @@ import com.example.ui.components.findActivity
 import com.example.util.FestiveSeasonHelper
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.CuratorStudioScreen
-import com.example.ui.screens.DiscoverCatalogMode
 import com.example.ui.screens.DiscoverScreen
 import com.example.ui.screens.FavoritesScreen
 import com.example.ui.screens.HighlightPlayerScreen
@@ -134,7 +130,6 @@ import com.example.ui.viewmodel.FavoritesViewModel
 import com.example.ui.viewmodel.FootballViewModel
 import com.example.ui.viewmodel.MovieDetailViewModel
 import com.example.ui.viewmodel.NewsViewModel
-import com.example.ui.viewmodel.OriginalCinemaViewModel
 import com.example.ui.viewmodel.RadioViewModel
 import com.example.ui.viewmodel.SearchFilterViewModel
 import com.example.ui.viewmodel.VjHubViewModel
@@ -408,14 +403,9 @@ fun SilverScreenRoot(
     val appUpdateRepository = remember(firestore) { AppUpdateRepository(firestore) }
     val liveMatchChannelRepository = remember(firestore) { LiveMatchChannelRepository(firestore) }
     val liveNewsBroadcastRepository = remember(firestore) { LiveNewsBroadcastRepository(firestore) }
-    val kibandaRepository = remember(firestore) { KibandaRepository(firestore) }
-    val membershipRepository = remember(firestore, appContext) {
-        MembershipRepository(firestore, appContext)
-    }
-    val dataSaverStore = remember(appContext) { DataSaverStore(appContext) }
+    val membershipRepository = remember(firestore, appContext) { MembershipRepository(firestore, appContext) }
     val newsRepository = remember { NewsRepository() }
-    val untranslatedCinemaRepository = remember { UntranslatedCinemaRepository() }
-    val originalBookmarksStore = remember(appContext) { OriginalBookmarksStore(appContext) }
+    val dataSaverStore = remember(appContext) { DataSaverStore(appContext) }
     val footballRepository = remember { FootballRepository() }
     val appUpdateInfo by appUpdateRepository.observeUpdateInfo().collectAsStateWithLifecycle(initialValue = null)
     val updatePrefs = remember(appContext) {
@@ -663,11 +653,8 @@ fun SilverScreenRoot(
                     appUpdateRepository = appUpdateRepository,
                     liveMatchChannelRepository = liveMatchChannelRepository,
                     liveNewsBroadcastRepository = liveNewsBroadcastRepository,
-                    kibandaRepository = kibandaRepository,
                     dataSaverStore = dataSaverStore,
                     newsRepository = newsRepository,
-                    untranslatedCinemaRepository = untranslatedCinemaRepository,
-                    originalBookmarksStore = originalBookmarksStore,
                     footballRepository = footballRepository,
                     availableAppUpdate = availableAppUpdate,
                     downloads = downloads,
@@ -880,11 +867,8 @@ private fun SilverScreenAppShell(
     appUpdateRepository: AppUpdateRepository,
     liveMatchChannelRepository: LiveMatchChannelRepository,
     liveNewsBroadcastRepository: LiveNewsBroadcastRepository,
-    kibandaRepository: KibandaRepository,
     dataSaverStore: DataSaverStore,
     newsRepository: NewsRepository,
-    untranslatedCinemaRepository: UntranslatedCinemaRepository,
-    originalBookmarksStore: OriginalBookmarksStore,
     footballRepository: FootballRepository,
     availableAppUpdate: AppUpdateInfo?,
     downloads: Map<String, MovieDownloadState>,
@@ -910,7 +894,6 @@ private fun SilverScreenAppShell(
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    var discoverCatalogMode by remember { mutableStateOf(DiscoverCatalogMode.VJ_TRANSLATED) }
     var pulseHubTab by remember { mutableStateOf(PulseHubTab.HEADLINES) }
     var showParentalDialog by remember { mutableStateOf(false) }
     var showCastDialog by remember { mutableStateOf(false) }
@@ -984,17 +967,7 @@ private fun SilverScreenAppShell(
         }
     )
 
-    val originalCinemaViewModel: OriginalCinemaViewModel = viewModel(
-        key = "original_cinema",
-        factory = viewModelFactory {
-            initializer {
-                OriginalCinemaViewModel(
-                    repository = untranslatedCinemaRepository,
-                    bookmarksStore = originalBookmarksStore
-                )
-            }
-        }
-    )
+
 
     val footballViewModel: FootballViewModel = viewModel(
         key = "football_hub",
@@ -1044,15 +1017,11 @@ private fun SilverScreenAppShell(
     LaunchedEffect(newsViewModel) {
         newsViewModel.events.collect { msg -> snackbarHostState.showSnackbar(msg) }
     }
-    LaunchedEffect(originalCinemaViewModel) {
-        originalCinemaViewModel.events.collect { msg -> snackbarHostState.showSnackbar(msg) }
-    }
     LaunchedEffect(footballViewModel) {
         footballViewModel.events.collect { msg -> snackbarHostState.showSnackbar(msg) }
     }
 
     val discoverUiState by discoverViewModel.uiState.collectAsStateWithLifecycle()
-    val originalBookmarks by originalBookmarksStore.bookmarks.collectAsStateWithLifecycle()
     val continueWatching by watchProgressStore.entries.collectAsStateWithLifecycle()
     val autoDataSaverOnMobileData by dataSaverStore.autoDataSaverOnMobileData.collectAsStateWithLifecycle()
     val downloadScheduleMode by dataSaverStore.downloadScheduleMode.collectAsStateWithLifecycle()
@@ -1386,17 +1355,8 @@ private fun SilverScreenAppShell(
                             }
                     ) {
                         composable(TopDestination.DISCOVER.route) {
-                            val originalCinemaUiState by originalCinemaViewModel.uiState.collectAsStateWithLifecycle()
-                            LaunchedEffect(discoverCatalogMode) {
-                                if (discoverCatalogMode == DiscoverCatalogMode.ORIGINAL_CINEMA) {
-                                    originalCinemaViewModel.ensureLoaded()
-                                }
-                            }
                             DiscoverScreen(
-                                catalogMode = discoverCatalogMode,
-                                onSelectCatalogMode = { discoverCatalogMode = it },
                                 uiState = discoverUiState,
-                                originalCinemaUiState = originalCinemaUiState,
                                 downloads = downloads,
                                 continueWatching = continueWatching,
                                 onResumeWatching = { entry ->
@@ -1481,10 +1441,6 @@ private fun SilverScreenAppShell(
                                     pulseHubTab = PulseHubTab.RADIO
                                     navigateToTopDestination(TopDestination.NEWS)
                                 },
-                                onSelectOriginalCategory = originalCinemaViewModel::selectCategory,
-                                onOriginalSearchQueryChange = originalCinemaViewModel::onSearchQueryChange,
-                                onRefreshOriginalCinema = originalCinemaViewModel::refresh,
-                                onToggleOriginalBookmark = originalCinemaViewModel::toggleBookmark,
                                 entitlementState = entitlementState,
                                 onOpenMembershipDetails = { onShowTrialPaywall("") },
                                 onRetry = discoverViewModel::retry
@@ -1602,7 +1558,6 @@ private fun SilverScreenAppShell(
                                 uiState = favUiState,
                                 isSignedIn = isSignedIn,
                                 downloads = downloads,
-                                originalBookmarks = originalBookmarks,
                                 autoDataSaverOnMobileData = autoDataSaverOnMobileData,
                                 downloadScheduleMode = downloadScheduleMode,
                                 onToggleAutoDataSaver = { enabled ->
@@ -1610,7 +1565,7 @@ private fun SilverScreenAppShell(
                                     scope.launch {
                                         snackbarHostState.showSnackbar(
                                             if (enabled) "Mobile Data Saver enabled (360p start on cellular)"
-                                            else "Mobile Data Saver turned off"
+                                             else "Mobile Data Saver turned off"
                                         )
                                     }
                                 },
@@ -1637,19 +1592,7 @@ private fun SilverScreenAppShell(
                                 onPlayDownloadedMovie = handlePlayDownloadedMovie,
                                 onRemoveDownload = onRemoveDownload,
                                 onRemoveFavorite = favoritesViewModel::removeFavorite,
-                                onWatchOriginalFilm = { film ->
-                                    handleWatchMovie(film.toPublishedMovie())
-                                },
-                                onDownloadOriginalFilm = { film ->
-                                    promptDownloadSignIn(film.toPublishedMovie())
-                                },
-                                onRemoveOriginalBookmark = originalCinemaViewModel::toggleBookmark,
-                                onExploreOriginalsClick = {
-                                    discoverCatalogMode = DiscoverCatalogMode.ORIGINAL_CINEMA
-                                    navigateToTopDestination(TopDestination.DISCOVER)
-                                },
                                 onExploreClick = {
-                                    discoverCatalogMode = DiscoverCatalogMode.VJ_TRANSLATED
                                     navigateToTopDestination(TopDestination.DISCOVER)
                                 }
                             )
@@ -1898,7 +1841,6 @@ private fun SilverScreenAppShell(
                                 runtimeMinutes = currentMovie?.runtimeMinutes ?: 0L,
                                 startPositionMs = effectiveStartPosMs,
                                 nextEpisode = nextEpisode,
-                                kibandaRepository = kibandaRepository,
                                 currentUserId = uid,
                                 currentUserDisplayName = user?.displayName.orEmpty(),
                                 isCuratorAdmin = isCuratorAdmin,

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.repository.FavoritesRepository
 import com.example.data.repository.MovieRatingsRepository
 import com.example.data.repository.PublishedMovieRepository
+import com.example.notifications.ParentalControlStore
 import com.example.model.GenreCatalog
 import com.example.model.GenreItem
 import com.example.model.MovieRatingStats
@@ -46,7 +47,8 @@ data class DiscoverUiModel(
     val favoriteMovieIds: Set<String>,
     val isCuratorAdmin: Boolean,
     val seriesSummariesByMovieId: Map<String, SeriesSummary> = emptyMap(),
-    val allLiveMovies: List<PublishedMovie> = emptyList()
+    val allLiveMovies: List<PublishedMovie> = emptyList(),
+    val isKidsMode: Boolean = false
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -102,18 +104,30 @@ class DiscoverViewModel(
         }
 
     val uiState: StateFlow<UiState<DiscoverUiModel>> = retryTick.flatMapLatest {
-        combine(
+        val moviesAndFiltersFlow = combine(
             safePublishedMoviesFlow(),
+            selectedQuickGenreId,
+            ParentalControlStore.isKidsModeFlow
+        ) { liveMovies, quickGenreId, isKidsMode ->
+            Triple(liveMovies, quickGenreId, isKidsMode)
+        }
+
+        combine(
+            moviesAndFiltersFlow,
             safeRatingsFlow(),
             safeFavoritesFlow(),
-            safeCuratorAccessFlow(),
-            selectedQuickGenreId
-        ) { liveMovies, rawRatings, favorites, isCurator, quickGenreId ->
+            safeCuratorAccessFlow()
+        ) { (liveMovies, quickGenreId, isKidsMode), rawRatings, favorites, isCurator ->
             val ratingStats = MovieRatingsRepository.aggregateRatings(rawRatings, currentUserId)
             val favIds = favorites.map { it.movieId.ifBlank { it.id } }.toSet()
 
             val grouped = SeriesGrouping.collapseForCatalog(liveMovies)
-            val catalogItems = grouped.catalogItems.distinctBy { it.id }
+            val rawCatalog = grouped.catalogItems.distinctBy { it.id }
+            val catalogItems = if (isKidsMode) {
+                rawCatalog.filter { ParentalControlStore.isKidsSafe(it) }
+            } else {
+                rawCatalog
+            }
 
             val activeGenreIds = catalogItems
                 .flatMap { it.genreIds }
@@ -162,7 +176,8 @@ class DiscoverViewModel(
                     favoriteMovieIds = favIds,
                     isCuratorAdmin = isCurator,
                     seriesSummariesByMovieId = grouped.seriesSummariesByMovieId,
-                    allLiveMovies = liveMovies
+                    allLiveMovies = liveMovies,
+                    isKidsMode = isKidsMode
                 )
             )
         }

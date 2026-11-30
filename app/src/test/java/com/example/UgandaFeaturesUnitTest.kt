@@ -2,9 +2,6 @@ package com.example
 
 import com.example.data.local.DataUsageEstimator
 import com.example.data.local.NightBundleScheduleCalculator
-import com.example.model.KibandaMessage
-import com.example.model.KibandaReactionType
-import com.example.model.KibandaRoomIds
 import com.example.model.MembershipPassIntent
 import com.example.model.MobileMoneyNetwork
 import com.example.model.UgandaPassPlan
@@ -101,40 +98,5 @@ class UgandaFeaturesUnitTest {
         val triggerCal = Calendar.getInstance(kampalaTz).apply { timeInMillis = eveningTrigger }
         assertEquals(0, triggerCal.get(Calendar.HOUR_OF_DAY))
         assertEquals(5, triggerCal.get(Calendar.MINUTE))
-    }
-
-    @Test
-    fun `kibanda room ids and message payload satisfy firestore validation rules`() {
-        val matchRoom = KibandaRoomIds.forLiveMatch("upl match#1!", "KCCA vs Vipers")
-        val movieRoom = KibandaRoomIds.forCinemaMovie("ab-12", "Neon Horizon")
-        assertTrue(Regex("^[a-zA-Z0-9_\\-]+$").matches(matchRoom))
-        assertTrue(Regex("^[a-zA-Z0-9_\\-]+$").matches(movieRoom))
-        assertTrue(matchRoom.startsWith("match_"))
-        assertTrue(movieRoom.startsWith("movie_"))
-
-        val payload = KibandaMessage.createPayload(
-            roomId = matchRoom,
-            userId = "uid_1",
-            senderName = "   ",
-            reactionType = KibandaReactionType.GOAL,
-            message = "GOOOAL!"
-        )
-        assertEquals(
-            setOf(
-                "roomId",
-                "userId",
-                "senderName",
-                "reactionType",
-                "message",
-                "cheersCount",
-                "isPublic",
-                "createdAt",
-                "updatedAt"
-            ),
-            payload.keys
-        )
-        assertEquals("SilverScreen Fan", payload["senderName"])
-        assertEquals(0L, payload["cheersCount"])
-        assertEquals(true, payload["isPublic"])
     }
 }

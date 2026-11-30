@@ -63,16 +63,11 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.rememberCoroutineScope
 import com.example.data.local.DataUsageEstimator
-import com.example.data.repository.KibandaRepository
-import com.example.model.KibandaReactionType
-import com.example.model.KibandaRoomIds
 import com.example.model.PlayerMode
 import com.example.model.formatMediaTimestamp
 import com.example.player.PipWindowHelper
 import com.example.player.SilverScreenCastManager
 import com.example.ui.components.CastDeviceDialog
-import com.example.ui.components.KibandaChatBottomSheet
-import com.example.ui.components.KibandaReactionStrip
 import com.example.ui.components.SilverScreenVideoSurface
 import com.example.ui.components.SystemImmersiveFullscreenEffect
 import com.example.ui.components.findPlayerActivity
@@ -124,7 +119,6 @@ fun CinemaPlayerContainer(
     runtimeMinutes: Long = 0L,
     startPositionMs: Long = 0L,
     nextEpisode: PublishedMovie? = null,
-    kibandaRepository: KibandaRepository? = null,
     currentUserId: String = "",
     currentUserDisplayName: String = "",
     isCuratorAdmin: Boolean = false,
@@ -210,9 +204,6 @@ fun CinemaPlayerContainer(
     var isScrubbing by remember { mutableStateOf(false) }
     var scrubPositionFraction by remember { mutableFloatStateOf(0f) }
     var showCastSheet by remember { mutableStateOf(false) }
-    var showKibandaSheet by remember { mutableStateOf(false) }
-    var isPostingKibanda by remember { mutableStateOf(false) }
-    var kibandaError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val castState by SilverScreenCastManager.state.collectAsStateWithLifecycle()
 
@@ -222,38 +213,6 @@ fun CinemaPlayerContainer(
         isOffline -> "OFFLINE COPY"
         mode == PlayerMode.ORIGINAL -> "ORIGINAL AUDIO"
         else -> "VJ TRANSLATED"
-    }
-
-    val kibandaRoomId = remember(movieId, title) {
-        KibandaRoomIds.forCinemaMovie(movieId, title)
-    }
-    val kibandaFlow = remember(kibandaRepository, kibandaRoomId, isSignedIn, isOffline) {
-        if (kibandaRepository != null && isSignedIn && !isOffline) {
-            kibandaRepository.observeMessages(kibandaRoomId)
-        } else {
-            flowOf(emptyList())
-        }
-    }
-    val kibandaMessages by kibandaFlow.collectAsStateWithLifecycle(initialValue = emptyList())
-
-    val postKibandaMessage: (KibandaReactionType, String) -> Unit = { reaction, text ->
-        if (!isSignedIn || kibandaRepository == null) {
-            onRequestSignIn()
-        } else if (!isPostingKibanda) {
-            scope.launch {
-                isPostingKibanda = true
-                kibandaError = null
-                kibandaRepository.postMessage(
-                    roomId = kibandaRoomId,
-                    senderName = currentUserDisplayName,
-                    reactionType = reaction,
-                    messageText = text
-                ).onFailure { err ->
-                    kibandaError = err.localizedMessage ?: "Unable to post reaction right now."
-                }
-                isPostingKibanda = false
-            }
-        }
     }
 
     SystemImmersiveFullscreenEffect(isFullscreen = effectiveFullscreen && !isInPipMode)
@@ -319,32 +278,7 @@ fun CinemaPlayerContainer(
         )
     }
 
-    if (showKibandaSheet && !isOffline) {
-        KibandaChatBottomSheet(
-            roomTitle = title.ifBlank { "SilverScreen Cinema" },
-            roomSubtitle = subtitle,
-            messages = kibandaMessages,
-            currentUserId = currentUserId,
-            isCuratorAdmin = isCuratorAdmin,
-            accentColor = AmberPrimary,
-            isPosting = isPostingKibanda,
-            errorMessage = kibandaError,
-            onPostMessage = postKibandaMessage,
-            onCheerMessage = { msg ->
-                if (!isSignedIn || kibandaRepository == null) {
-                    onRequestSignIn()
-                } else {
-                    scope.launch { kibandaRepository.cheerMessage(kibandaRoomId, msg.id) }
-                }
-            },
-            onDeleteMessage = { msg ->
-                if (kibandaRepository != null && isSignedIn) {
-                    scope.launch { kibandaRepository.deleteMessage(kibandaRoomId, msg.id) }
-                }
-            },
-            onDismiss = { showKibandaSheet = false }
-        )
-    }
+
 
     val videoViewport: @Composable (Modifier) -> Unit = { viewportMod ->
         SilverScreenVideoSurface(
@@ -1182,23 +1116,7 @@ fun CinemaPlayerContainer(
                 }
             }
 
-            if (!isOffline && kibandaRepository != null) {
-                KibandaReactionStrip(
-                    title = title.ifBlank { "this film" },
-                    messages = kibandaMessages,
-                    accentColor = AmberPrimary,
-                    isSignedIn = isSignedIn,
-                    isPosting = isPostingKibanda,
-                    onQuickReact = { reaction -> postKibandaMessage(reaction, "") },
-                    onOpenLoungeSheet = {
-                        if (!isSignedIn) {
-                            onRequestSignIn()
-                        } else {
-                            showKibandaSheet = true
-                        }
-                    }
-                )
-            }
+
 
             if (nextEpisode != null) {
                 Card(

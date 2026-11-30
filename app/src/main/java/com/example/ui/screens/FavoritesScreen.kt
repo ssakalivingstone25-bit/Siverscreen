@@ -58,7 +58,7 @@ import compose.icons.fontawesomeicons.solid.Wifi
 import com.example.data.download.DownloadPhase
 import com.example.data.download.MovieDownloadState
 import com.example.model.MovieRatingStats
-import com.example.model.OriginalCinemaFilm
+
 import com.example.model.PublishedMovie
 import com.example.model.UiState
 import com.example.ui.components.ErrorStateCard
@@ -89,7 +89,6 @@ fun FavoritesScreen(
     uiState: UiState<FavoritesUiModel>,
     isSignedIn: Boolean,
     downloads: Map<String, MovieDownloadState>,
-    originalBookmarks: List<OriginalCinemaFilm> = emptyList(),
     autoDataSaverOnMobileData: Boolean = true,
     downloadScheduleMode: DownloadScheduleMode = DownloadScheduleMode.ANY_NETWORK,
     onToggleAutoDataSaver: (Boolean) -> Unit = {},
@@ -102,10 +101,6 @@ fun FavoritesScreen(
     onPlayDownloadedMovie: (MovieDownloadState) -> Unit,
     onRemoveDownload: (String) -> Unit,
     onRemoveFavorite: (PublishedMovie) -> Unit,
-    onWatchOriginalFilm: (OriginalCinemaFilm) -> Unit = {},
-    onDownloadOriginalFilm: (OriginalCinemaFilm) -> Unit = {},
-    onRemoveOriginalBookmark: (OriginalCinemaFilm) -> Unit = {},
-    onExploreOriginalsClick: () -> Unit = {},
     onExploreClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -126,13 +121,6 @@ fun FavoritesScreen(
                 ),
                 SilverScreenModeTab(
                     id = "1",
-                    label = "Originals",
-                    icon = FontAwesomeIcons.Solid.Film,
-                    badgeText = originalBookmarks.size.takeIf { it > 0 }?.toString(),
-                    testTag = "tab_original_bookmarks"
-                ),
-                SilverScreenModeTab(
-                    id = "2",
                     label = "Downloads",
                     icon = FontAwesomeIcons.Solid.Download,
                     badgeText = downloadList.size.takeIf { it > 0 }?.toString(),
@@ -145,87 +133,6 @@ fun FavoritesScreen(
         )
 
         if (selectedTab == 1) {
-            if (originalBookmarks.isEmpty()) {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    item(key = "empty_original_bookmarks") {
-                        Card(
-                            shape = MaterialTheme.shapes.large,
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant
-                            ),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(24.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Icon(
-                                    imageVector = FontAwesomeIcons.Solid.Film,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(34.dp)
-                                )
-                                Text(
-                                    text = "No Saved Originals Yet",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = "Save full-length Original Cinema movies from Discover → Original Cinema to revisit or download them anytime.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Button(
-                                    onClick = onExploreOriginalsClick,
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = MaterialTheme.colorScheme.primary,
-                                        contentColor = MaterialTheme.colorScheme.onPrimary
-                                    ),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(48.dp)
-                                ) {
-                                    Text("Browse Original Cinema")
-                                }
-                            }
-                        }
-                    }
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    items(originalBookmarks.distinctBy { it.id }, key = { "orig_bm_${it.id}" }) { film ->
-                        val dlState = downloads["orig_${film.id}"]
-                        OriginalBookmarkRowCard(
-                            film = film,
-                            downloadState = dlState,
-                            onWatchNow = { onWatchOriginalFilm(film) },
-                            onDownloadOrPlayOffline = {
-                                if (dlState?.phase == DownloadPhase.COMPLETED && !dlState.localUri.isNullOrBlank()) {
-                                    onPlayDownloadedMovie(dlState)
-                                } else {
-                                    onDownloadOriginalFilm(film)
-                                }
-                            },
-                            onRemoveBookmark = { onRemoveOriginalBookmark(film) }
-                        )
-                    }
-                }
-            }
-            return@Column
-        }
-
-        if (selectedTab == 2) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(16.dp),
@@ -918,154 +825,5 @@ private fun FavoriteMovieRowCard(
     }
 }
 
-@Composable
-private fun OriginalBookmarkRowCard(
-    film: OriginalCinemaFilm,
-    downloadState: MovieDownloadState?,
-    onWatchNow: () -> Unit,
-    onDownloadOrPlayOffline: () -> Unit,
-    onRemoveBookmark: () -> Unit
-) {
-    val isDlDone = downloadState?.phase == DownloadPhase.COMPLETED && !downloadState.localUri.isNullOrBlank()
-    val isDlBusy = downloadState?.phase == DownloadPhase.QUEUED || downloadState?.phase == DownloadPhase.DOWNLOADING
-    val isDlNight = downloadState?.phase == DownloadPhase.SCHEDULED_NIGHT
 
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("original_bookmark_item_${film.id}")
-            .clickable { onWatchNow() },
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant
-        ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(76.dp)
-                    .height(112.dp)
-                    .clip(MaterialTheme.shapes.small)
-                    .background(MaterialTheme.colorScheme.surfaceContainer)
-            ) {
-                if (film.posterUrl.isNotBlank()) {
-                    SubcomposeAsyncImage(
-                        model = film.posterUrl,
-                        contentDescription = film.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                        loading = { ShimmerBox(Modifier.fillMaxSize()) },
-                        error = { PosterFallback(film.title) }
-                    )
-                } else {
-                    PosterFallback(film.title)
-                }
-            }
-
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Top
-                ) {
-                    Text(
-                        text = film.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconButton(
-                        onClick = onRemoveBookmark,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("remove_original_bookmark_${film.id}")
-                    ) {
-                        Icon(
-                            imageVector = FontAwesomeIcons.Solid.Bookmark,
-                            contentDescription = "Remove from Original Bookmarks",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
-
-                Text(
-                    text = listOfNotNull(
-                        film.releaseYear.takeIf { it.isNotBlank() },
-                        film.runtimeLabel.takeIf { it.isNotBlank() },
-                        "Original Audio"
-                    ).joinToString(" • "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = onWatchNow,
-                        contentPadding = PaddingValues(horizontal = 10.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                    ) {
-                        Icon(
-                            imageVector = FontAwesomeIcons.Solid.Play,
-                            contentDescription = null,
-                            modifier = Modifier.size(11.dp)
-                        )
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text("Watch", maxLines = 1, style = MaterialTheme.typography.labelMedium)
-                    }
-
-                    OutlinedButton(
-                        onClick = onDownloadOrPlayOffline,
-                        contentPadding = PaddingValues(horizontal = 10.dp),
-                        border = BorderStroke(
-                            1.dp,
-                            if (isDlDone) EmeraldMatch else MaterialTheme.colorScheme.primary
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (isDlDone) FontAwesomeIcons.Solid.CheckCircle else FontAwesomeIcons.Solid.Download,
-                            contentDescription = null,
-                            tint = if (isDlDone) EmeraldMatch else MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text(
-                            text = when {
-                                isDlDone -> "Offline"
-                                isDlBusy -> "${downloadState?.progressPercent ?: 0}%"
-                                isDlNight -> "Night"
-                                else -> stringResource(R.string.action_download_movie)
-                            },
-                            color = if (isDlDone) EmeraldMatch else MaterialTheme.colorScheme.primary,
-                            maxLines = 1,
-                            style = MaterialTheme.typography.labelMedium
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
 
