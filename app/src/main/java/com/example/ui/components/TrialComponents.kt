@@ -46,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ads.UnityAdsUiState
 import com.example.model.MembershipPassIntent
 import com.example.model.MobileMoneyNetwork
 import com.example.model.TrialEntitlementState
@@ -64,6 +65,7 @@ import compose.icons.fontawesomeicons.solid.Film
 import compose.icons.fontawesomeicons.solid.Futbol
 import compose.icons.fontawesomeicons.solid.Lock
 import compose.icons.fontawesomeicons.solid.Newspaper
+import compose.icons.fontawesomeicons.solid.PlayCircle
 import compose.icons.fontawesomeicons.solid.Times
 import java.text.DateFormat
 import java.util.Date
@@ -261,6 +263,8 @@ fun TrialPaywallSheet(
     onSubmitPassIntent: (UgandaPassPlan, MobileMoneyNetwork, String) -> Unit = { _, _, _ -> },
     onCancelPassIntent: (String) -> Unit = {},
     onRequestSignInForPass: () -> Unit = {},
+    adsUiState: UnityAdsUiState = UnityAdsUiState(),
+    onWatchRewardedAd: () -> Unit = {},
     onOpenFreeRadio: () -> Unit,
     onOpenFreeNews: () -> Unit,
     onOpenFreeFootballScores: () -> Unit,
@@ -437,6 +441,71 @@ fun TrialPaywallSheet(
                     onCancelPassIntent = onCancelPassIntent,
                     onRequestSignIn = onRequestSignInForPass
                 )
+            }
+
+            if (entitlementState !is TrialEntitlementState.ActiveSubscription) {
+                val rewardedRemaining = adsUiState.rewardedPassRemainingLabel()
+                Surface(
+                    shape = MaterialTheme.shapes.large,
+                    color = AmberPrimary.copy(alpha = 0.09f),
+                    border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = if (rewardedRemaining != null) {
+                                "REWARDED PASS ACTIVE • $rewardedRemaining"
+                            } else {
+                                "QUICK REWARDED ACCESS • UNITY ADS"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            letterSpacing = 1.1.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = AmberHighlight
+                        )
+                        Text(
+                            text = if (rewardedRemaining != null) {
+                                "Your 2-hour Rewarded Pass is active — enjoy ad-free movies, live football, and downloads."
+                            } else {
+                                "Watch one short rewarded video to unlock 2 hours of movies, live football, offline downloads, and ad-free browsing."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Button(
+                            onClick = onWatchRewardedAd,
+                            enabled = !adsUiState.isShowingFullScreenAd,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = AmberPrimary,
+                                contentColor = Color.Black
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("paywall_watch_rewarded_ad_button")
+                        ) {
+                            Icon(
+                                imageVector = FontAwesomeIcons.Solid.PlayCircle,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = when {
+                                    adsUiState.isShowingFullScreenAd -> "Playing Rewarded Ad..."
+                                    rewardedRemaining != null -> "Watch Ad to Extend 2h Pass"
+                                    adsUiState.isRewardedReady -> "Watch Short Ad • Unlock 2h Pass"
+                                    adsUiState.isLoadingRewarded -> "Loading Rewarded Ad..."
+                                    else -> "Watch Short Ad • Unlock 2h Pass"
+                                },
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
             }
 
             // Always-Free Features Card

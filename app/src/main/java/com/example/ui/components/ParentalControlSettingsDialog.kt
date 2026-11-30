@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.example.ads.SilverScreenAdsManager
 import com.example.notifications.ParentalControlStore
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
@@ -125,6 +126,7 @@ fun ParentalControlSettingsDialog(
                         onClick = {
                             if (pinInput == store.getPin()) {
                                 store.setKidsModeEnabled(pendingToggleState)
+                                SilverScreenAdsManager.setKidsMode(context, pendingToggleState)
                                 kidsMode = pendingToggleState
                                 isPinPrompt = false
                                 pinInput = ""

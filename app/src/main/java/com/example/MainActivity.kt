@@ -89,9 +89,12 @@ import com.example.model.TrialEntitlementState
 import com.example.model.UiState
 import com.example.model.WatchProgressEntry
 import com.example.model.WatchProgressRules
+import com.example.ads.SilverScreenAdsManager
+import com.example.ads.UnityAdsUiState
 import com.example.notifications.FootballMatchReminderScheduler
 import com.example.notifications.NewMovieAlertScheduler
 import com.example.notifications.NewMovieMonitorStore
+import com.example.notifications.ParentalControlStore
 import com.example.notifications.SilverScreenNotifications
 import com.example.player.ActivePlaybackBridge
 import com.example.player.PipWindowHelper
@@ -108,6 +111,8 @@ import com.example.ui.components.SilverScreenNavRail
 import com.example.ui.components.SilverScreenTopBar
 import com.example.ui.components.TopDestination
 import com.example.ui.components.TrialPaywallSheet
+import com.example.ui.components.UnityBannerAdBar
+import com.example.ui.components.findActivity
 import com.example.util.FestiveSeasonHelper
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.CuratorStudioScreen
@@ -280,6 +285,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         SilverScreenNotifications.ensureChannels(applicationContext)
+        SilverScreenAdsManager.initialize(
+            context = applicationContext,
+            testMode = BuildConfig.DEBUG,
+            isKidsMode = ParentalControlStore(applicationContext).isKidsModeEnabled()
+        )
         SilverScreenCastManager.initialize(applicationContext)
         NewMovieAlertScheduler.schedulePeriodicChecks(applicationContext)
         FootballMatchReminderScheduler.schedulePeriodicSync(applicationContext)
@@ -441,6 +451,7 @@ fun SilverScreenRoot(
             isCuratorAdmin = isAdminUser
         )
     }
+    val adsUiState by SilverScreenAdsManager.state.collectAsStateWithLifecycle()
     val entitlementState by membershipFlow.collectAsStateWithLifecycle(
         initialValue = when {
             currentUser == null -> TrialEntitlementState.Guest
@@ -448,6 +459,7 @@ fun SilverScreenRoot(
             else -> TrialEntitlementState.Loading
         }
     )
+    val hasEffectivePremiumAccess = entitlementState.hasPremiumAccess || adsUiState.hasActiveRewardedPass()
 
     val passIntentFlow = remember(membershipRepository, currentUser?.uid) {
         val uid = currentUser?.uid.orEmpty()
@@ -540,6 +552,7 @@ fun SilverScreenRoot(
     LaunchedEffect(
         currentUser?.uid,
         entitlementState,
+        adsUiState.rewardedUnlockUntilMs,
         pendingDownloadAfterAuth,
         pendingFavoriteAfterAuth,
         pendingRatingAfterAuth,
@@ -549,8 +562,8 @@ fun SilverScreenRoot(
 
         pendingDownloadAfterAuth?.let { queuedMovie ->
             when {
-                entitlementState is TrialEntitlementState.Loading -> Unit
-                entitlementState.hasPremiumAccess -> {
+                entitlementState is TrialEntitlementState.Loading && !adsUiState.hasActiveRewardedPass() -> Unit
+                hasEffectivePremiumAccess -> {
                     pendingBannerMessage = startMovieDownload(queuedMovie)
                     pendingDownloadAfterAuth = null
                 }
@@ -563,8 +576,8 @@ fun SilverScreenRoot(
 
         pendingPremiumActionAfterAuth?.let { queuedAction ->
             when {
-                entitlementState is TrialEntitlementState.Loading -> Unit
-                entitlementState.hasPremiumAccess -> {
+                entitlementState is TrialEntitlementState.Loading && !adsUiState.hasActiveRewardedPass() -> Unit
+                hasEffectivePremiumAccess -> {
                     pendingPostAuthRoute = when (queuedAction) {
                         is PendingPremiumAction.WatchMovie -> DetailRoutes.moviePlayer(
                             movie = queuedAction.movie,
@@ -642,6 +655,7 @@ fun SilverScreenRoot(
                     user = user,
                     isRootAdmin = isAdminUser,
                     entitlementState = entitlementState,
+                    adsUiState = adsUiState,
                     credentialManager = credentialManager,
                     publishedMovieRepository = publishedMovieRepository,
                     movieRatingsRepository = movieRatingsRepository,
@@ -777,6 +791,20 @@ fun SilverScreenRoot(
                     subtitle = "Sign in with Google to save your MTN MoMo or Airtel Money pass reservation to your account."
                 )
             },
+            adsUiState = adsUiState,
+            onWatchRewardedAd = {
+                SilverScreenAdsManager.showRewardedAd(
+                    activity = context.findActivity(),
+                    onRewardGranted = {
+                        passFeedbackMessage = null
+                        paywallFeatureLabel = null
+                        pendingBannerMessage = "2-hour Rewarded Pass unlocked! Enjoy ad-free movies, live football, and downloads."
+                    },
+                    onNotCompleted = { reason ->
+                        passFeedbackMessage = reason
+                    }
+                )
+            },
             onOpenFreeRadio = { pendingFreeHubTab = PulseHubTab.RADIO },
             onOpenFreeNews = { pendingFreeHubTab = PulseHubTab.HEADLINES },
             onOpenFreeFootballScores = { pendingFreeHubTab = PulseHubTab.FOOTBALL },
@@ -844,6 +872,7 @@ private fun SilverScreenAppShell(
     user: FirebaseUser?,
     isRootAdmin: Boolean,
     entitlementState: TrialEntitlementState,
+    adsUiState: UnityAdsUiState,
     credentialManager: CredentialManager,
     publishedMovieRepository: PublishedMovieRepository,
     movieRatingsRepository: MovieRatingsRepository,
@@ -1063,9 +1092,28 @@ private fun SilverScreenAppShell(
         }
     }
 
+    val hasEffectivePremiumAccess = entitlementState.hasPremiumAccess || adsUiState.hasActiveRewardedPass()
+    val hasPaidSubscription = entitlementState is TrialEntitlementState.ActiveSubscription
+    val hostActivity = remember(context) { context.findActivity() }
+
+    val navigateWithOptionalInterstitial: (String) -> Unit = { targetRoute ->
+        SilverScreenAdsManager.showInterstitialIfReady(
+            activity = hostActivity,
+            isKidsMode = adsUiState.isKidsMode,
+            hasPaidSubscription = hasPaidSubscription,
+            onProceed = {
+                runCatching {
+                    navController.navigate(targetRoute) {
+                        launchSingleTop = true
+                    }
+                }
+            }
+        )
+    }
+
     val requirePremiumAccess: (String, PendingPremiumAction?, () -> Unit) -> Unit = { featureLabel, pendingAction, onGranted ->
         when {
-            entitlementState.hasPremiumAccess -> onGranted()
+            hasEffectivePremiumAccess -> onGranted()
             !isSignedIn || entitlementState is TrialEntitlementState.Guest -> {
                 onRequestSignIn(
                     SignInPromptRequest(
@@ -1088,6 +1136,10 @@ private fun SilverScreenAppShell(
 
     val promptDownloadSignIn: (PublishedMovie) -> Unit = { movie ->
         when {
+            hasEffectivePremiumAccess -> {
+                val msg = onStartDownload(movie)
+                scope.launch { snackbarHostState.showSnackbar(msg) }
+            }
             !isSignedIn || entitlementState is TrialEntitlementState.Guest -> {
                 onRequestSignIn(
                     SignInPromptRequest(
@@ -1102,12 +1154,8 @@ private fun SilverScreenAppShell(
                     snackbarHostState.showSnackbar("Checking your SilverScreen membership...")
                 }
             }
-            !entitlementState.hasPremiumAccess -> {
-                onShowTrialPaywall("Offline Download • ${movie.title}")
-            }
             else -> {
-                val msg = onStartDownload(movie)
-                scope.launch { snackbarHostState.showSnackbar(msg) }
+                onShowTrialPaywall("Offline Download • ${movie.title}")
             }
         }
     }
@@ -1192,11 +1240,9 @@ private fun SilverScreenAppShell(
             label,
             PendingPremiumAction.WatchMovie(movie, savedStartPos)
         ) {
-            runCatching {
-                navController.navigate(DetailRoutes.moviePlayer(movie, startPositionMs = savedStartPos)) {
-                    launchSingleTop = true
-                }
-            }
+            navigateWithOptionalInterstitial(
+                DetailRoutes.moviePlayer(movie, startPositionMs = savedStartPos)
+            )
         }
     }
 
@@ -1207,11 +1253,9 @@ private fun SilverScreenAppShell(
             label,
             PendingPremiumAction.PlayOffline(dl, savedPos)
         ) {
-            runCatching {
-                navController.navigate(DetailRoutes.offlineMoviePlayer(dl, startPositionMs = savedPos)) {
-                    launchSingleTop = true
-                }
-            }
+            navigateWithOptionalInterstitial(
+                DetailRoutes.offlineMoviePlayer(dl, startPositionMs = savedPos)
+            )
         }
     }
 
@@ -1220,11 +1264,7 @@ private fun SilverScreenAppShell(
             "Live Football Channels",
             PendingPremiumAction.WatchLiveChannel(channel)
         ) {
-            runCatching {
-                navController.navigate(DetailRoutes.liveFootballPlayer(channel)) {
-                    launchSingleTop = true
-                }
-            }
+            navigateWithOptionalInterstitial(DetailRoutes.liveFootballPlayer(channel))
         }
     }
 
@@ -1233,21 +1273,13 @@ private fun SilverScreenAppShell(
             "Football Match Highlights",
             PendingPremiumAction.WatchHighlight(highlight)
         ) {
-            runCatching {
-                navController.navigate(DetailRoutes.highlightPlayer(highlight)) {
-                    launchSingleTop = true
-                }
-            }
+            navigateWithOptionalInterstitial(DetailRoutes.highlightPlayer(highlight))
         }
     }
 
     // Live News TV stays 100% Free Forever (Option 3.1 Freemium)
     val handleWatchLiveBroadcast: (LiveNewsBroadcast) -> Unit = { broadcast ->
-        runCatching {
-            navController.navigate(DetailRoutes.liveNewsPlayer(broadcast)) {
-                launchSingleTop = true
-            }
-        }
+        navigateWithOptionalInterstitial(DetailRoutes.liveNewsPlayer(broadcast))
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -1303,6 +1335,9 @@ private fun SilverScreenAppShell(
                                 onStop = { RadioAudioManager.stop() }
                             )
                         }
+                        UnityBannerAdBar(
+                            visible = !hasPaidSubscription && !adsUiState.hasActiveRewardedPass()
+                        )
                         if (!useNavRail) {
                             SilverScreenBottomBar(
                                 currentRoute = currentRoute,
@@ -1373,16 +1408,12 @@ private fun SilverScreenAppShell(
                                         resolvedMovie.title.ifBlank { "Continue Watching" },
                                         PendingPremiumAction.WatchMovie(resolvedMovie, entry.positionMs)
                                     ) {
-                                        runCatching {
-                                            navController.navigate(
-                                                DetailRoutes.moviePlayer(
-                                                    movie = resolvedMovie,
-                                                    startPositionMs = entry.positionMs
-                                                )
-                                            ) {
-                                                launchSingleTop = true
-                                            }
-                                        }
+                                        navigateWithOptionalInterstitial(
+                                            DetailRoutes.moviePlayer(
+                                                movie = resolvedMovie,
+                                                startPositionMs = entry.positionMs
+                                            )
+                                        )
                                     }
                                 },
                                 onRemoveContinueWatching = { entry ->
@@ -1836,11 +1867,11 @@ private fun SilverScreenAppShell(
 
                             val footballUiState by footballViewModel.uiState.collectAsStateWithLifecycle()
                             val newsUiState by newsViewModel.uiState.collectAsStateWithLifecycle()
-                            LaunchedEffect(mode, entitlementState) {
+                            LaunchedEffect(mode, entitlementState, adsUiState.rewardedUnlockUntilMs) {
                                 if (mode == PlayerMode.LIVE_FOOTBALL) footballViewModel.ensureLoaded()
                                 if (mode == PlayerMode.LIVE_NEWS) newsViewModel.ensureLoaded()
                                 if (mode != PlayerMode.LIVE_NEWS &&
-                                    !entitlementState.hasPremiumAccess &&
+                                    !hasEffectivePremiumAccess &&
                                     entitlementState !is TrialEntitlementState.Loading
                                 ) {
                                     if (navController.previousBackStackEntry != null) {
@@ -1927,9 +1958,9 @@ private fun SilverScreenAppShell(
                             )
                         ) { entry ->
                             val footballUiState by footballViewModel.uiState.collectAsStateWithLifecycle()
-                            LaunchedEffect(entitlementState) {
+                            LaunchedEffect(entitlementState, adsUiState.rewardedUnlockUntilMs) {
                                 footballViewModel.ensureHighlightsLoaded()
-                                if (!entitlementState.hasPremiumAccess &&
+                                if (!hasEffectivePremiumAccess &&
                                     entitlementState !is TrialEntitlementState.Loading
                                 ) {
                                     if (navController.previousBackStackEntry != null) {
