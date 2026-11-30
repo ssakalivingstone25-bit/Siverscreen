@@ -104,8 +104,8 @@ object FootballMatchReminderScheduler {
                 flags = PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
             )
             if (pi != null) {
-                alarmManager.cancel(pi)
-                pi.cancel()
+                runCatching { alarmManager.cancel(pi) }
+                runCatching { pi.cancel() }
             }
         }
     }
@@ -221,32 +221,34 @@ object FootballMatchReminderScheduler {
         nowMillis: Long = System.currentTimeMillis()
     ) {
         if (entry.hasSent(stage)) return
-        val homeBitmap = MatchupBitmapRenderer.loadCrestBitmapOfflineSafe(
-            context = context,
-            logoUrl = entry.homeLogoUrl,
-            shortCode = entry.homeShort,
-            allowNetwork = allowNetwork
-        )
-        val awayBitmap = MatchupBitmapRenderer.loadCrestBitmapOfflineSafe(
-            context = context,
-            logoUrl = entry.awayLogoUrl,
-            shortCode = entry.awayShort,
-            allowNetwork = allowNetwork
-        )
-        SilverScreenNotifications.showFootballMatchReminderNotification(
-            context = context,
-            entry = entry,
-            stage = stage,
-            homeBitmap = homeBitmap,
-            awayBitmap = awayBitmap
-        )
-        store.markStageSent(entry.matchKey, stage, nowMillis)
-        // If kickoff fired directly, mark earlier pre-kickoff windows sent so stale alarms don't fire later
-        if (stage == MatchReminderStage.KICKOFF_LIVE) {
-            store.markStageSent(entry.matchKey, MatchReminderStage.ONE_HOUR, nowMillis)
-            store.markStageSent(entry.matchKey, MatchReminderStage.FIFTEEN_MINUTES, nowMillis)
-        } else if (stage == MatchReminderStage.FIFTEEN_MINUTES) {
-            store.markStageSent(entry.matchKey, MatchReminderStage.ONE_HOUR, nowMillis)
+        runCatching {
+            val homeBitmap = MatchupBitmapRenderer.loadCrestBitmapOfflineSafe(
+                context = context,
+                logoUrl = entry.homeLogoUrl,
+                shortCode = entry.homeShort,
+                allowNetwork = allowNetwork
+            )
+            val awayBitmap = MatchupBitmapRenderer.loadCrestBitmapOfflineSafe(
+                context = context,
+                logoUrl = entry.awayLogoUrl,
+                shortCode = entry.awayShort,
+                allowNetwork = allowNetwork
+            )
+            SilverScreenNotifications.showFootballMatchReminderNotification(
+                context = context,
+                entry = entry,
+                stage = stage,
+                homeBitmap = homeBitmap,
+                awayBitmap = awayBitmap
+            )
+            store.markStageSent(entry.matchKey, stage, nowMillis)
+            // If kickoff fired directly, mark earlier pre-kickoff windows sent so stale alarms don't fire later
+            if (stage == MatchReminderStage.KICKOFF_LIVE) {
+                store.markStageSent(entry.matchKey, MatchReminderStage.ONE_HOUR, nowMillis)
+                store.markStageSent(entry.matchKey, MatchReminderStage.FIFTEEN_MINUTES, nowMillis)
+            } else if (stage == MatchReminderStage.FIFTEEN_MINUTES) {
+                store.markStageSent(entry.matchKey, MatchReminderStage.ONE_HOUR, nowMillis)
+            }
         }
     }
 
@@ -258,25 +260,27 @@ object FootballMatchReminderScheduler {
         allowNetwork: Boolean,
         nowMillis: Long = System.currentTimeMillis()
     ) {
-        val homeBitmap = MatchupBitmapRenderer.loadCrestBitmapOfflineSafe(
-            context = context,
-            logoUrl = entry.homeLogoUrl,
-            shortCode = entry.homeShort,
-            allowNetwork = allowNetwork
-        )
-        val awayBitmap = MatchupBitmapRenderer.loadCrestBitmapOfflineSafe(
-            context = context,
-            logoUrl = entry.awayLogoUrl,
-            shortCode = entry.awayShort,
-            allowNetwork = allowNetwork
-        )
-        SilverScreenNotifications.showFootballGoalUpdateNotification(
-            context = context,
-            entry = entry,
-            match = match,
-            homeBitmap = homeBitmap,
-            awayBitmap = awayBitmap
-        )
+        runCatching {
+            val homeBitmap = MatchupBitmapRenderer.loadCrestBitmapOfflineSafe(
+                context = context,
+                logoUrl = entry.homeLogoUrl,
+                shortCode = entry.homeShort,
+                allowNetwork = allowNetwork
+            )
+            val awayBitmap = MatchupBitmapRenderer.loadCrestBitmapOfflineSafe(
+                context = context,
+                logoUrl = entry.awayLogoUrl,
+                shortCode = entry.awayShort,
+                allowNetwork = allowNetwork
+            )
+            SilverScreenNotifications.showFootballGoalUpdateNotification(
+                context = context,
+                entry = entry,
+                match = match,
+                homeBitmap = homeBitmap,
+                awayBitmap = awayBitmap
+            )
+        }
     }
 
     private fun buildAlarmPendingIntent(
@@ -291,6 +295,6 @@ object FootballMatchReminderScheduler {
             putExtra(FootballMatchReminderReceiver.EXTRA_STAGE_CODE, stage.code)
         }
         val reqCode = ((matchKey + "_" + stage.code).hashCode() and 0x0FFF_FFFF) + 20_000
-        return PendingIntent.getBroadcast(context, reqCode, intent, flags)
+        return runCatching { PendingIntent.getBroadcast(context, reqCode, intent, flags) }.getOrNull()
     }
 }

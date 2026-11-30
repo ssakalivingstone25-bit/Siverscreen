@@ -304,37 +304,50 @@ object SilverScreenCastManager {
             CastContext.getSharedInstance(ctx, ContextCompat.getMainExecutor(ctx))
                 .addOnSuccessListener { shared ->
                     isInitializing = false
-                    castContext = shared
-                    selector = shared.mergedSelector
-                    if (!sessionListenersRegistered) {
-                        runCatching {
-                            shared.addCastStateListener(castStateListener)
-                            shared.sessionManager.addSessionManagerListener(
-                                sessionManagerListener,
-                                CastSession::class.java
-                            )
-                            sessionListenersRegistered = true
-                        }.onFailure { err ->
-                            Log.w(TAG, "Failed to attach CastContext listeners", err)
+                    runCatching {
+                        castContext = shared
+                        selector = shared.mergedSelector
+                        if (!sessionListenersRegistered) {
+                            runCatching {
+                                shared.addCastStateListener(castStateListener)
+                                shared.sessionManager.addSessionManagerListener(
+                                    sessionManagerListener,
+                                    CastSession::class.java
+                                )
+                                sessionListenersRegistered = true
+                            }.onFailure { err ->
+                                Log.w(TAG, "Failed to attach CastContext listeners", err)
+                            }
                         }
-                    }
-                    val cp = CastPlayer(shared).apply {
-                        setSessionAvailabilityListener(sessionAvailabilityListener)
-                        addListener(remotePlayerListener)
-                    }
-                    castPlayer = cp
-                    val activeSession = runCatching { shared.sessionManager.currentCastSession }.getOrNull()
-                    _state.update {
-                        it.copy(
-                            isCastAvailable = true,
-                            connectedRouteName = activeSession?.castDevice?.friendlyName,
-                            errorMessage = null
-                        )
-                    }
-                    mediaRouter?.let { router ->
-                        refreshRoutes(router)
-                        if (wantsActiveDiscovery) {
-                            attachMediaRouterCallback(router, shared.mergedSelector)
+                        val cp = CastPlayer(shared).apply {
+                            setSessionAvailabilityListener(sessionAvailabilityListener)
+                            addListener(remotePlayerListener)
+                        }
+                        castPlayer = cp
+                        val activeSession = runCatching { shared.sessionManager.currentCastSession }.getOrNull()
+                        _state.update {
+                            it.copy(
+                                isCastAvailable = true,
+                                connectedRouteName = activeSession?.castDevice?.friendlyName,
+                                errorMessage = null
+                            )
+                        }
+                        mediaRouter?.let { router ->
+                            refreshRoutes(router)
+                            if (wantsActiveDiscovery) {
+                                attachMediaRouterCallback(router, shared.mergedSelector)
+                            }
+                        }
+                    }.onFailure { err ->
+                        Log.w(TAG, "CastPlayer setup failed on this device", err)
+                        castPlayer = null
+                        _state.update {
+                            it.copy(
+                                isCastAvailable = false,
+                                isScanning = false,
+                                statusMessage = null,
+                                errorMessage = "Google Cast is temporarily unavailable on this device. Use Wireless Display below."
+                            )
                         }
                     }
                 }

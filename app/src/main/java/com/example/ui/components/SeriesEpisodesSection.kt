@@ -81,7 +81,7 @@ fun SeriesEpisodesSection(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            items(seasonGroups, key = { it.seasonNumber }) { group ->
+            items(seasonGroups.distinctBy { it.seasonNumber }, key = { it.seasonNumber }) { group ->
                 val isSelected = group.seasonNumber == activeSeason.seasonNumber
                 FilterChip(
                     selected = isSelected,
@@ -107,7 +107,7 @@ fun SeriesEpisodesSection(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            activeSeason.episodes.forEach { episode ->
+            activeSeason.episodes.distinctBy { it.id }.forEach { episode ->
                 val dlState = downloads[episode.id]
                 EpisodeMovieCard(
                     episode = episode,

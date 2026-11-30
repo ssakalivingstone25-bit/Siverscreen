@@ -28,7 +28,7 @@ class NewMovieCheckJobService : JobService() {
     override fun onStartJob(params: JobParameters?): Boolean {
         val appContext = applicationContext
         if (!SilverScreenNotifications.hasNotificationPermission(appContext)) {
-            jobFinished(params, false)
+            runCatching { jobFinished(params, false) }
             return false
         }
         serviceScope.launch {
@@ -68,11 +68,11 @@ class NewMovieCheckJobService : JobService() {
                         SilverScreenNotifications.showNewMoviePublishedNotification(appContext, movie)
                     }
                 }
-            } catch (e: Exception) {
-                Log.w(TAG, "Background new movie check deferred", e)
+            } catch (t: Throwable) {
+                Log.w(TAG, "Background new movie check deferred", t)
                 needsReschedule = true
             } finally {
-                jobFinished(params, needsReschedule)
+                runCatching { jobFinished(params, needsReschedule) }
             }
         }
         return true

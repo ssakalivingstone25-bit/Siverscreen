@@ -3,6 +3,7 @@ package com.example.data.remote
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.util.Log
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -10,6 +11,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.concurrent.atomic.AtomicBoolean
 
 data class CompletedVideoUploadDraft(
     val publicUrl: String,
@@ -30,6 +32,7 @@ data class CompletedMediaUpload(
 
 object R2UploadCoordinator {
 
+    private const val TAG = "R2UploadCoordinator"
     private const val PREFS_NAME = "silverscreen_upload_drafts"
     private const val KEY_VIDEO_URL = "video_public_url"
     private const val KEY_VIDEO_TITLE = "video_suggested_title"
@@ -38,6 +41,9 @@ object R2UploadCoordinator {
     private const val KEY_VIDEO_RUNTIME = "video_runtime_seconds"
     private const val KEY_VIDEO_FILE = "video_file_name"
     private const val KEY_VIDEO_TIME = "video_completed_at"
+
+    private val isServiceActive = AtomicBoolean(false)
+    private val pendingCancelRequested = AtomicBoolean(false)
 
     private val _uploadState = MutableStateFlow<R2UploadState>(R2UploadState.Idle)
     val uploadState: StateFlow<R2UploadState> = _uploadState.asStateFlow()
@@ -69,6 +75,7 @@ object R2UploadCoordinator {
 
     fun startUpload(context: Context, uri: Uri, target: R2UploadTarget) {
         val appContext = context.applicationContext
+        pendingCancelRequested.set(false)
         runCatching {
             appContext.contentResolver.takePersistableUriPermission(
                 uri,
@@ -76,12 +83,51 @@ object R2UploadCoordinator {
             )
         }
         val intent = R2UploadService.createStartIntent(appContext, uri, target)
-        ContextCompat.startForegroundService(appContext, intent)
+        runCatching {
+            ContextCompat.startForegroundService(appContext, intent)
+        }.onFailure { err ->
+            Log.w(TAG, "Unable to start R2UploadService", err)
+            isServiceActive.set(false)
+            val msg = "Unable to start background upload. Please keep SilverScreen open and try again."
+            _uploadState.value = R2UploadState.Failed(reason = msg, target = target)
+            _events.tryEmit(msg)
+        }
     }
 
     fun cancelUpload(context: Context) {
         val appContext = context.applicationContext
-        appContext.startService(R2UploadService.createCancelIntent(appContext))
+        pendingCancelRequested.set(true)
+        if (!isServiceActive.get()) {
+            pendingCancelRequested.set(false)
+            if (_uploadState.value is R2UploadState.Preparing || _uploadState.value is R2UploadState.Uploading) {
+                _uploadState.value = R2UploadState.Idle
+                _events.tryEmit("Upload cancelled.")
+            }
+            return
+        }
+        runCatching {
+            appContext.startService(R2UploadService.createCancelIntent(appContext))
+        }.onFailure { err ->
+            Log.w(TAG, "Unable to send cancel intent to R2UploadService", err)
+            isServiceActive.set(false)
+            _uploadState.value = R2UploadState.Idle
+            _events.tryEmit("Upload cancelled.")
+        }
+    }
+
+    internal fun markServiceActive(active: Boolean) {
+        isServiceActive.set(active)
+        if (!active) {
+            pendingCancelRequested.set(false)
+        }
+    }
+
+    internal fun consumePendingCancel(): Boolean = pendingCancelRequested.getAndSet(false)
+
+    internal fun resetTrackingForTests() {
+        isServiceActive.set(false)
+        pendingCancelRequested.set(false)
+        _uploadState.value = R2UploadState.Idle
     }
 
     internal fun updateState(state: R2UploadState) {

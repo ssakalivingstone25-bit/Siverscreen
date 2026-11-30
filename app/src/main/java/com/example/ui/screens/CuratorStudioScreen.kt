@@ -205,8 +205,18 @@ fun CuratorStudioScreen(
 
     val openUrl: (String) -> Unit = { url ->
         runCatching {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+            val parsed = Uri.parse(url.trim())
+            require(parsed.scheme == "https" || parsed.scheme == "http") { "Invalid URL" }
+            val intent = Intent(Intent.ACTION_VIEW, parsed).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
             context.startActivity(intent)
+        }.onFailure {
+            android.widget.Toast.makeText(
+                context,
+                "Unable to open browser link on this device.",
+                android.widget.Toast.LENGTH_SHORT
+            ).show()
         }
     }
     val openCloudflareR2: () -> Unit = { openUrl(CLOUDFLARE_R2_DASHBOARD_URL) }

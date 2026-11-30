@@ -111,7 +111,7 @@ object FootballHighlightsParser {
                 for (j in 0 until children.length) {
                     val node = children.item(j)
                     if (node.nodeType != Node.ELEMENT_NODE) continue
-                    val el = node as Element
+                    val el = node as? Element ?: continue
                     when (el.tagName.lowercase(Locale.US)) {
                         "yt:videoid", "videoid" -> {
                             if (videoId.isBlank()) videoId = el.textContent.orEmpty().trim()
@@ -133,7 +133,7 @@ object FootballHighlightsParser {
                             for (k in 0 until groupKids.length) {
                                 val gk = groupKids.item(k)
                                 if (gk.nodeType != Node.ELEMENT_NODE) continue
-                                val gkEl = gk as Element
+                                val gkEl = gk as? Element ?: continue
                                 if (gkEl.tagName.lowercase(Locale.US).endsWith("thumbnail")) {
                                     val u = ensureHttps(gkEl.getAttribute("url"))
                                     if (u.isNotBlank() && thumbUrl.isBlank()) thumbUrl = u

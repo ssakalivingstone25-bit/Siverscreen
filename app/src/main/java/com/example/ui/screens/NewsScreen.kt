@@ -907,7 +907,9 @@ private fun NewsSkeleton(modifier: Modifier = Modifier) {
 private enum class LiveBroadcastFilter(val label: String) {
     ALL("All Live"),
     UGANDA("Uganda FTA"),
-    WORLD("World & Sports")
+    AFRICA("Africa & EA"),
+    WORLD("World News"),
+    SPORTS_ENT("Sports & Ent.")
 }
 
 @Composable
@@ -919,29 +921,95 @@ private fun LiveNewsBroadcastsSection(
     val ugandaStations = remember(broadcasts) {
         broadcasts.filter { LiveNewsBroadcastRepository.isUgandaBroadcast(it) }
     }
-    val worldStations = remember(broadcasts) {
-        broadcasts.filterNot { LiveNewsBroadcastRepository.isUgandaBroadcast(it) }
+    val africaStations = remember(broadcasts) {
+        broadcasts.filter { LiveNewsBroadcastRepository.isAfricanRegionBroadcast(it) }
     }
-    var channelFilter by remember { mutableStateOf(LiveBroadcastFilter.ALL) }
-    val effectiveFilter = when {
-        channelFilter == LiveBroadcastFilter.UGANDA && ugandaStations.isEmpty() -> LiveBroadcastFilter.ALL
-        channelFilter == LiveBroadcastFilter.WORLD && worldStations.isEmpty() -> LiveBroadcastFilter.ALL
-        else -> channelFilter
+    val sportsEntStations = remember(broadcasts) {
+        broadcasts.filter {
+            !LiveNewsBroadcastRepository.isUgandaBroadcast(it) &&
+                LiveNewsBroadcastRepository.isSportsOrEntertainmentBroadcast(it)
+        }
     }
-    val visibleBroadcasts = when (effectiveFilter) {
-        LiveBroadcastFilter.ALL -> broadcasts
-        LiveBroadcastFilter.UGANDA -> ugandaStations
-        LiveBroadcastFilter.WORLD -> worldStations
+    val worldNewsStations = remember(broadcasts) {
+        broadcasts.filterNot {
+            LiveNewsBroadcastRepository.isAfricanRegionBroadcast(it) ||
+                LiveNewsBroadcastRepository.isSportsOrEntertainmentBroadcast(it)
+        }
     }
 
+    var channelFilter by remember { mutableStateOf(LiveBroadcastFilter.ALL) }
+    var showExpandedGrid by remember { mutableStateOf(false) }
+
+    val effectiveFilter = when {
+        channelFilter == LiveBroadcastFilter.UGANDA && ugandaStations.isEmpty() -> LiveBroadcastFilter.ALL
+        channelFilter == LiveBroadcastFilter.AFRICA && africaStations.isEmpty() -> LiveBroadcastFilter.ALL
+        channelFilter == LiveBroadcastFilter.WORLD && worldNewsStations.isEmpty() -> LiveBroadcastFilter.ALL
+        channelFilter == LiveBroadcastFilter.SPORTS_ENT && sportsEntStations.isEmpty() -> LiveBroadcastFilter.ALL
+        else -> channelFilter
+    }
+    val visibleBroadcasts = remember(
+        effectiveFilter,
+        broadcasts,
+        ugandaStations,
+        africaStations,
+        worldNewsStations,
+        sportsEntStations
+    ) {
+        when (effectiveFilter) {
+            LiveBroadcastFilter.ALL -> broadcasts
+            LiveBroadcastFilter.UGANDA -> ugandaStations
+            LiveBroadcastFilter.AFRICA -> africaStations
+            LiveBroadcastFilter.WORLD -> worldNewsStations
+            LiveBroadcastFilter.SPORTS_ENT -> sportsEntStations
+        }.distinctBy { it.id }
+    }
+    val internationalCount = broadcasts.size - ugandaStations.size
+
     Column(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .animateContentSize(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        SectionHeader(
-            title = "Uganda & World Live TV (Free-to-Air)",
-            subtitle = "${ugandaStations.size} Ugandan & ${worldStations.size} international live channels • In-app PiP"
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(end = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(modifier = Modifier.weight(1f)) {
+                SectionHeader(
+                    title = "Uganda & World Live TV (Free-to-Air)",
+                    subtitle = "${ugandaStations.size} Ugandan & $internationalCount African/global live TV • In-app PiP"
+                )
+            }
+            TextButton(
+                onClick = { showExpandedGrid = !showExpandedGrid },
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("live_tv_expand_toggle")
+            ) {
+                Text(
+                    text = if (showExpandedGrid) "Carousel" else "All (${visibleBroadcasts.size})",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = AmberPrimary
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Icon(
+                    imageVector = if (showExpandedGrid) {
+                        FontAwesomeIcons.Solid.ChevronUp
+                    } else {
+                        FontAwesomeIcons.Solid.ChevronDown
+                    },
+                    contentDescription = if (showExpandedGrid) "Collapse channel grid" else "Show all live channels",
+                    tint = AmberPrimary,
+                    modifier = Modifier.size(12.dp)
+                )
+            }
+        }
+
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -949,7 +1017,9 @@ private fun LiveNewsBroadcastsSection(
             val tabs = listOf(
                 LiveBroadcastFilter.ALL to broadcasts.size,
                 LiveBroadcastFilter.UGANDA to ugandaStations.size,
-                LiveBroadcastFilter.WORLD to worldStations.size
+                LiveBroadcastFilter.AFRICA to africaStations.size,
+                LiveBroadcastFilter.WORLD to worldNewsStations.size,
+                LiveBroadcastFilter.SPORTS_ENT to sportsEntStations.size
             ).filter { it.second > 0 }
             items(tabs, key = { it.first.name }) { (filter, count) ->
                 val selected = effectiveFilter == filter
@@ -971,166 +1041,221 @@ private fun LiveNewsBroadcastsSection(
                 )
             }
         }
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            items(visibleBroadcasts.distinctBy { it.id }, key = { it.id }) { broadcast ->
-                val isUgandaStation = LiveNewsBroadcastRepository.isUgandaBroadcast(broadcast)
-                Card(
-                    modifier = Modifier
-                        .width(246.dp)
-                        .clickable { onWatchBroadcast(broadcast) }
-                        .testTag("live_news_card_${broadcast.id}"),
-                    shape = MaterialTheme.shapes.medium,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                    border = BorderStroke(
-                        1.2.dp,
-                        if (isUgandaStation) AmberPrimary.copy(alpha = 0.72f)
-                        else if (broadcast.liveNow) EmeraldMatch.copy(alpha = 0.7f)
-                        else MaterialTheme.colorScheme.outlineVariant
-                    )
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(11.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+
+        if (showExpandedGrid) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                visibleBroadcasts.chunked(2).forEach { rowItems ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
-                                modifier = Modifier.weight(1f, fill = false)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = FontAwesomeIcons.Solid.BroadcastTower,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(11.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(5.dp))
-                                    Text(
-                                        text = broadcast.broadcasterName.ifBlank { "Live News" },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-
-                            if (broadcast.liveNow) {
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = EmeraldMatch
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(6.dp)
-                                                .background(Color.White, CircleShape)
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(
-                                            text = "LIVE",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Black,
-                                            color = Color.Black
-                                        )
-                                    }
-                                }
-                            }
+                        rowItems.forEach { broadcast ->
+                            LiveBroadcastChannelCard(
+                                broadcast = broadcast,
+                                onWatchBroadcast = onWatchBroadcast,
+                                compact = true,
+                                modifier = Modifier.weight(1f)
+                            )
                         }
+                        if (rowItems.size == 1) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        } else {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(visibleBroadcasts.distinctBy { it.id }, key = { it.id }) { broadcast ->
+                    LiveBroadcastChannelCard(
+                        broadcast = broadcast,
+                        onWatchBroadcast = onWatchBroadcast,
+                        compact = false,
+                        modifier = Modifier.width(246.dp)
+                    )
+                }
+            }
+        }
+    }
+}
 
+@Composable
+private fun LiveBroadcastChannelCard(
+    broadcast: LiveNewsBroadcast,
+    onWatchBroadcast: (LiveNewsBroadcast) -> Unit,
+    compact: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val isUgandaStation = LiveNewsBroadcastRepository.isUgandaBroadcast(broadcast)
+    val isAfricaStation = !isUgandaStation && LiveNewsBroadcastRepository.isAfricanRegionBroadcast(broadcast)
+    Card(
+        modifier = modifier
+            .clickable { onWatchBroadcast(broadcast) }
+            .testTag("live_news_card_${broadcast.id}"),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        border = BorderStroke(
+            1.2.dp,
+            if (isUgandaStation) AmberPrimary.copy(alpha = 0.72f)
+            else if (broadcast.liveNow) EmeraldMatch.copy(alpha = 0.7f)
+            else MaterialTheme.colorScheme.outlineVariant
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(11.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+                    modifier = Modifier.weight(1f, fill = false)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Icon(
+                            imageVector = FontAwesomeIcons.Solid.BroadcastTower,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(11.dp)
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
                         Text(
-                            text = broadcast.title,
-                            style = MaterialTheme.typography.titleMedium,
+                            text = broadcast.broadcasterName.ifBlank { "Live News" },
+                            style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = MaterialTheme.colorScheme.primary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                    }
+                }
 
-                        Text(
-                            text = broadcast.description.ifBlank { "Official free-to-air international live broadcast." },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-
+                if (broadcast.liveNow) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = EmeraldMatch
+                    ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(4.dp),
-                                    color = MaterialTheme.colorScheme.surface,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                                ) {
-                                    Text(
-                                        text = broadcast.qualityLabel,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                    )
-                                }
-                                if (isUgandaStation) {
-                                    Surface(
-                                        shape = RoundedCornerShape(4.dp),
-                                        color = AmberPrimary.copy(alpha = 0.16f),
-                                        border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.5f))
-                                    ) {
-                                        Text(
-                                            text = "UGANDA FTA",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = AmberPrimary,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                }
-                            }
-
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Icon(
-                                    imageVector = FontAwesomeIcons.Solid.Play,
-                                    contentDescription = null,
-                                    tint = EmeraldMatch,
-                                    modifier = Modifier.size(11.dp)
-                                )
-                                Text(
-                                    text = "Watch Stream",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = EmeraldMatch
-                                )
-                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .background(Color.White, CircleShape)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "LIVE",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Black,
+                                color = Color.Black
+                            )
                         }
                     }
+                }
+            }
+
+            Text(
+                text = broadcast.title,
+                style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            Text(
+                text = broadcast.description.ifBlank { "Official free-to-air international live broadcast." },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier.weight(1f, fill = false)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(4.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Text(
+                            text = if (compact) broadcast.qualityLabel.substringBefore(" ") else broadcast.qualityLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                    if (isUgandaStation || isAfricaStation) {
+                        Surface(
+                            shape = RoundedCornerShape(4.dp),
+                            color = AmberPrimary.copy(alpha = 0.16f),
+                            border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.5f))
+                        ) {
+                            Text(
+                                text = when {
+                                    isUgandaStation && compact -> "UG FTA"
+                                    isUgandaStation -> "UGANDA FTA"
+                                    compact -> "AFRICA"
+                                    else -> "AFRICA TV"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = AmberPrimary,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(4.dp))
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = FontAwesomeIcons.Solid.Play,
+                        contentDescription = null,
+                        tint = EmeraldMatch,
+                        modifier = Modifier.size(10.dp)
+                    )
+                    Text(
+                        text = if (compact) "Watch" else "Watch Stream",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = EmeraldMatch,
+                        maxLines = 1
+                    )
                 }
             }
         }

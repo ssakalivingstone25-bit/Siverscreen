@@ -372,6 +372,7 @@ fun rememberSilverScreenPlayerController(
             .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
             .build()
 
+        var initialSetupError: String? = null
         val player = ExoPlayer.Builder(context)
             .setBandwidthMeter(bandwidthMeter)
             .setTrackSelector(trackSelector)
@@ -382,12 +383,20 @@ fun rememberSilverScreenPlayerController(
             .build()
             .apply {
                 if (trimmedUrl.isNotBlank()) {
-                    setMediaItem(MediaItem.fromUri(trimmedUrl))
-                    if (!isLiveStream && initialStartPositionMs > 2_000L) {
-                        seekTo(initialStartPositionMs)
+                    runCatching {
+                        setMediaItem(MediaItem.fromUri(trimmedUrl))
+                        if (!isLiveStream && initialStartPositionMs > 2_000L) {
+                            seekTo(initialStartPositionMs)
+                        }
+                        playWhenReady = true
+                        prepare()
+                    }.onFailure {
+                        initialSetupError = if (isLiveStream) {
+                            "Unable to open live stream URL. Tap Reconnect to retry."
+                        } else {
+                            "Unable to load video URL. Tap Retry to reload."
+                        }
                     }
-                    playWhenReady = true
-                    prepare()
                 }
             }
 
@@ -399,6 +408,10 @@ fun rememberSilverScreenPlayerController(
         ).apply {
             qualityPreset = defaultPreset
             autoDataSaverApplied = shouldAutoDataSaver
+            if (initialSetupError != null) {
+                isBuffering = false
+                playbackError = initialSetupError
+            }
         }
     }
 
@@ -670,21 +683,25 @@ fun SystemImmersiveFullscreenEffect(
 
     DisposableEffect(activity, view, isLandscape) {
         val window = activity?.window
-        if (window != null) {
-            val insetsController = WindowCompat.getInsetsController(window, view)
-            if (isLandscape) {
-                insetsController.systemBarsBehavior =
-                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                insetsController.hide(WindowInsetsCompat.Type.systemBars())
-            } else {
-                insetsController.show(WindowInsetsCompat.Type.systemBars())
+        if (window != null && activity?.isDestroyed != true) {
+            runCatching {
+                val insetsController = WindowCompat.getInsetsController(window, view)
+                if (isLandscape) {
+                    insetsController.systemBarsBehavior =
+                        WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    insetsController.hide(WindowInsetsCompat.Type.systemBars())
+                } else {
+                    insetsController.show(WindowInsetsCompat.Type.systemBars())
+                }
             }
         }
         onDispose {
             val win = activity?.window
-            if (win != null) {
-                WindowCompat.getInsetsController(win, view)
-                    .show(WindowInsetsCompat.Type.systemBars())
+            if (win != null && activity?.isDestroyed != true) {
+                runCatching {
+                    WindowCompat.getInsetsController(win, view)
+                        .show(WindowInsetsCompat.Type.systemBars())
+                }
             }
         }
     }
@@ -742,8 +759,10 @@ fun SilverScreenVideoSurface(
                 view.keepScreenOn = !controller.isReleased && (controller.isPlaying || controller.isBuffering)
             },
             onRelease = { view ->
-                view.keepScreenOn = false
-                view.player = null
+                runCatching {
+                    view.keepScreenOn = false
+                    view.player = null
+                }
             },
             modifier = Modifier
                 .fillMaxSize()

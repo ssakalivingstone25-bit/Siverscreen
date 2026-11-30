@@ -71,7 +71,9 @@ object NightDownloadScheduler {
         val intent = Intent(context, NightDownloadAlarmReceiver::class.java).apply {
             action = NightDownloadAlarmReceiver.ACTION_START_NIGHT_DOWNLOADS
         }
-        return PendingIntent.getBroadcast(context, ALARM_REQUEST_CODE, intent, flags)
+        return runCatching {
+            PendingIntent.getBroadcast(context, ALARM_REQUEST_CODE, intent, flags)
+        }.getOrNull()
     }
 }
 
@@ -84,10 +86,10 @@ class NightDownloadJobService : JobService() {
             try {
                 val started = MovieDownloadManager(appContext).processScheduledNightDownloads()
                 Log.d(TAG, "Unmetered job processed night downloads: started=$started")
-            } catch (e: Exception) {
-                Log.w(TAG, "NightDownloadJobService error", e)
+            } catch (t: Throwable) {
+                Log.w(TAG, "NightDownloadJobService error", t)
             } finally {
-                jobFinished(params, false)
+                runCatching { jobFinished(params, false) }
             }
         }
         return true
@@ -114,10 +116,10 @@ class NightDownloadAlarmReceiver : BroadcastReceiver() {
             try {
                 val started = MovieDownloadManager(appContext).processScheduledNightDownloads()
                 Log.d(TAG, "Night-Bundle alarm processed downloads: started=$started")
-            } catch (e: Exception) {
-                Log.w(TAG, "NightDownloadAlarmReceiver error", e)
+            } catch (t: Throwable) {
+                Log.w(TAG, "NightDownloadAlarmReceiver error", t)
             } finally {
-                pending.finish()
+                runCatching { pending.finish() }
             }
         }
     }

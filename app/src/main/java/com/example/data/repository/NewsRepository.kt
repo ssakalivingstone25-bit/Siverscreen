@@ -465,15 +465,17 @@ object NewsRssParser {
         val trimmedXml = xml.trimStart('\uFEFF', ' ', '\t', '\r', '\n')
         if (trimmedXml.isBlank()) return emptyList()
 
-        val factory = DocumentBuilderFactory.newInstance().apply {
-            isNamespaceAware = false
-            isCoalescing = true
-            isIgnoringComments = true
-            runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
-            runCatching { setFeature("http://xml.org/sax/features/external-general-entities", false) }
-            runCatching { setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
-        }
-        val doc = factory.newDocumentBuilder().parse(InputSource(StringReader(trimmedXml)))
+        val doc = runCatching {
+            val factory = DocumentBuilderFactory.newInstance().apply {
+                isNamespaceAware = false
+                isCoalescing = true
+                isIgnoringComments = true
+                runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
+                runCatching { setFeature("http://xml.org/sax/features/external-general-entities", false) }
+                runCatching { setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
+            }
+            factory.newDocumentBuilder().parse(InputSource(StringReader(trimmedXml)))
+        }.getOrNull() ?: return emptyList()
         val itemNodes = doc.getElementsByTagName("item")
         val entryNodes = if (itemNodes.length == 0) doc.getElementsByTagName("entry") else null
         val nodes = entryNodes ?: itemNodes
@@ -495,7 +497,7 @@ object NewsRssParser {
             for (j in 0 until children.length) {
                 val child = children.item(j)
                 if (child.nodeType != Node.ELEMENT_NODE) continue
-                val childEl = child as Element
+                val childEl = child as? Element ?: continue
                 when (childEl.tagName.lowercase(Locale.US)) {
                     "title" -> if (title.isBlank()) title = childEl.textContent.orEmpty()
                     "link" -> {

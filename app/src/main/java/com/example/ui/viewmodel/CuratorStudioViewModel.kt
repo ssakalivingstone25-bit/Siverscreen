@@ -201,8 +201,15 @@ class CuratorStudioViewModel(
         )
     }
 
+    private val updateInfoSafeFlow = appUpdateRepository.observeUpdateInfo()
+        .catch { error ->
+            if (error is CancellationException) throw error
+            Log.w(TAG, "Update info observer fallback", error)
+            emit(null)
+        }
+
     private val updateFlow = combine(
-        appUpdateRepository.observeUpdateInfo(),
+        updateInfoSafeFlow,
         isPublishingUpdate,
         liveChannelsSafeFlow
     ) { upd, pub, channels -> Triple(upd, pub, channels) }

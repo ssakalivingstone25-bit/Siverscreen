@@ -205,7 +205,7 @@ fun HighlightWebViewViewport(
     }
 
     BackHandler(enabled = customFullscreenView != null) {
-        customViewCallback?.onCustomViewHidden()
+        runCatching { customViewCallback?.onCustomViewHidden() }
         customFullscreenView = null
         customViewCallback = null
     }
@@ -242,20 +242,24 @@ fun HighlightWebViewViewport(
         }
     }
 
+    val evalWebJs: (String) -> Unit = { script ->
+        runCatching { webViewRef?.evaluateJavascript(script, null) }
+    }
+
     val togglePlay: () -> Unit = {
         interactionTick++
         if (hasEnded) {
             hasEnded = false
             isPlaying = true
             currentPositionSeconds = 0f
-            webViewRef?.evaluateJavascript("window.silverscreenSeek && window.silverscreenSeek(0);", null)
-            webViewRef?.evaluateJavascript("window.silverscreenPlay && window.silverscreenPlay();", null)
+            evalWebJs("window.silverscreenSeek && window.silverscreenSeek(0);")
+            evalWebJs("window.silverscreenPlay && window.silverscreenPlay();")
         } else if (isPlaying) {
             isPlaying = false
-            webViewRef?.evaluateJavascript("window.silverscreenPause && window.silverscreenPause();", null)
+            evalWebJs("window.silverscreenPause && window.silverscreenPause();")
         } else {
             isPlaying = true
-            webViewRef?.evaluateJavascript("window.silverscreenPlay && window.silverscreenPlay();", null)
+            evalWebJs("window.silverscreenPlay && window.silverscreenPlay();")
         }
     }
 
@@ -264,14 +268,14 @@ fun HighlightWebViewViewport(
         val target = ((if (isScrubbing) scrubPosition else currentPositionSeconds) + delta)
             .coerceIn(0f, if (durationSeconds > 0f) durationSeconds else 9999f)
         currentPositionSeconds = target
-        webViewRef?.evaluateJavascript("window.silverscreenSeek && window.silverscreenSeek($target);", null)
+        evalWebJs("window.silverscreenSeek && window.silverscreenSeek($target);")
     }
 
     val toggleMute: () -> Unit = {
         interactionTick++
         val nextMute = !isMuted
         isMuted = nextMute
-        webViewRef?.evaluateJavascript("window.silverscreenMute && window.silverscreenMute($nextMute);", null)
+        evalWebJs("window.silverscreenMute && window.silverscreenMute($nextMute);")
     }
 
     Box(
@@ -420,10 +424,10 @@ fun HighlightWebViewViewport(
                                         callback: CustomViewCallback?
                                     ) {
                                         if (isViewportDisposed || view == null) {
-                                            callback?.onCustomViewHidden()
+                                            runCatching { callback?.onCustomViewHidden() }
                                             return
                                         }
-                                        customViewCallback?.onCustomViewHidden()
+                                        runCatching { customViewCallback?.onCustomViewHidden() }
                                         customFullscreenView = view
                                         customViewCallback = callback
                                     }
@@ -716,7 +720,7 @@ fun HighlightWebViewViewport(
                             onValueChangeFinished = {
                                 isScrubbing = false
                                 currentPositionSeconds = scrubPosition
-                                webViewRef?.evaluateJavascript("window.silverscreenSeek && window.silverscreenSeek($scrubPosition);", null)
+                                evalWebJs("window.silverscreenSeek && window.silverscreenSeek($scrubPosition);")
                                 interactionTick++
                             },
                             valueRange = 0f..maxDuration,

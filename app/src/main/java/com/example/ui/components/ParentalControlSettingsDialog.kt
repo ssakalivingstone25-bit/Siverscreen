@@ -112,10 +112,10 @@ fun ParentalControlSettingsDialog(
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp)
                     )
-                    if (errorMsg != null) {
+                    errorMsg?.let { msg ->
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = errorMsg!!,
+                            text = msg,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error
                         )

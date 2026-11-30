@@ -42,10 +42,10 @@ class FootballMatchReminderReceiver : BroadcastReceiver() {
                         allowNetwork = false // Guaranteed offline-safe local disk/fallback rendering
                     )
                 }
-            } catch (e: Exception) {
-                Log.w(TAG, "Failed to post offline match reminder", e)
+            } catch (t: Throwable) {
+                Log.w(TAG, "Failed to post offline match reminder", t)
             } finally {
-                pendingResult.finish()
+                runCatching { pendingResult.finish() }
             }
         }
     }
@@ -69,8 +69,8 @@ class FootballBootReceiver : BroadcastReceiver() {
             return
         }
         val appContext = context.applicationContext
-        NewMovieAlertScheduler.schedulePeriodicChecks(appContext)
-        FootballMatchReminderScheduler.schedulePeriodicSync(appContext)
+        runCatching { NewMovieAlertScheduler.schedulePeriodicChecks(appContext) }
+        runCatching { FootballMatchReminderScheduler.schedulePeriodicSync(appContext) }
 
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
@@ -80,10 +80,16 @@ class FootballBootReceiver : BroadcastReceiver() {
                 if (dlManager.hasScheduledNightDownloads()) {
                     com.example.data.download.NightDownloadScheduler.schedule(appContext)
                 }
+            } catch (t: Throwable) {
+                Log.w(TAG, "Boot receiver background rescheduling deferred", t)
             } finally {
-                pendingResult.finish()
+                runCatching { pendingResult.finish() }
             }
         }
+    }
+
+    private companion object {
+        const val TAG = "FootballBootReceiver"
     }
 }
 
@@ -100,7 +106,7 @@ class FootballMatchSyncJobService : JobService() {
         val store = FootballMatchReminderStore(appContext)
         val alertsWanted = store.isAutoLeagueAlertsEnabled() || store.getFollowedMatchIds().isNotEmpty()
         if (!SilverScreenNotifications.hasNotificationPermission(appContext) || !alertsWanted) {
-            jobFinished(params, false)
+            runCatching { jobFinished(params, false) }
             return false
         }
 
@@ -131,11 +137,11 @@ class FootballMatchSyncJobService : JobService() {
                 } else {
                     FootballMatchReminderScheduler.scheduleAlarmsFromSavedMatches(appContext)
                 }
-            } catch (e: Exception) {
-                Log.w(TAG, "Background UCL/EPL fixture sync deferred", e)
+            } catch (t: Throwable) {
+                Log.w(TAG, "Background UCL/EPL fixture sync deferred", t)
                 needsReschedule = true
             } finally {
-                jobFinished(params, needsReschedule)
+                runCatching { jobFinished(params, needsReschedule) }
             }
         }
         return true

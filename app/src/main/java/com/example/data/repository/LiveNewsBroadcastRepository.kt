@@ -166,6 +166,18 @@ class LiveNewsBroadcastRepository(
         private val dynamicCandidatesByKey = ConcurrentHashMap<String, MutableList<String>>()
 
         private val BUILT_IN_FALLBACKS_BY_KEY: Map<String, List<String>> = mapOf(
+            "kbs" to listOf(
+                "https://kbstv.co.ug/live/abr/master.m3u8"
+            ),
+            "kbstv" to listOf(
+                "https://kbstv.co.ug/live/abr/master.m3u8"
+            ),
+            "spark" to listOf(
+                "https://ams-2629.antmedia.cloud/LiveApp/streams/spark2026_adaptive.m3u8"
+            ),
+            "sparktv" to listOf(
+                "https://ams-2629.antmedia.cloud/LiveApp/streams/spark2026_adaptive.m3u8"
+            ),
             "nbstv" to listOf(
                 "https://uvotv-aniview.global.ssl.fastly.net/hls/live/2119694/nbs/playlist.m3u8",
                 "https://readymedia.moderntv.cloud:8092/distribute/readymedia/NBSTV_stream_qb/5-20-hls/live.m3u8"
@@ -182,6 +194,9 @@ class LiveNewsBroadcastRepository(
                 "https://stream.hydeinnovations.com/bukedde2flussonic/index.m3u8",
                 "https://uvotv-aniview.global.ssl.fastly.net/hls/live/2119694/bukkede2/playlist.m3u8"
             ),
+            "bbstv" to listOf(
+                "https://bbstv.ug/hls/ch01/index.m3u8"
+            ),
             "ubctv" to listOf(
                 "https://uvotv-aniview.global.ssl.fastly.net/hls/live/2119694/ubc/playlist.m3u8"
             ),
@@ -192,6 +207,7 @@ class LiveNewsBroadcastRepository(
                 "https://uvotv-aniview.global.ssl.fastly.net/hls/live/2119694/salttv/playlist.m3u8"
             ),
             "channel44" to listOf(
+                "https://channels.ad-ug.com/live/ch32/index.m3u8",
                 "https://uvotv-aniview.global.ssl.fastly.net/hls/live/2119694/channel44/playlist.m3u8"
             ),
             "toptv" to listOf(
@@ -206,8 +222,63 @@ class LiveNewsBroadcastRepository(
             "tvwest" to listOf(
                 "https://stream.hydeinnovations.com/tvwest-flussonic/index.m3u8"
             ),
+            "wanluotv" to listOf(
+                "https://stream.hydeinnovations.com/luotv-flussonic/index.m3u8"
+            ),
+            "toorotv" to listOf(
+                "https://media.hydeinnovations.com/Tooro_TV-srt/index.m3u8"
+            ),
+            "tayariwesttv" to listOf(
+                "https://stream.hydeinnovations.com/tarari-west/index.m3u8"
+            ),
+            "arktv" to listOf(
+                "https://stream.hydeinnovations.com/arktv-international/index.fmp4.m3u8"
+            ),
+            "krctv" to listOf(
+                "https://channels.ad-ug.com/live/ch03/index.m3u8"
+            ),
+            "resttv" to listOf(
+                "https://channels.ad-ug.com/live/ch08/index.m3u8"
+            ),
+            "ktv" to listOf(
+                "https://stream.kingdommediaug.com/ktv/video.m3u8"
+            ),
             "galaxytv" to listOf(
                 "https://livestream.galaxytv.ug/jikonkone/playlist.m3u8"
+            ),
+            "africanews" to listOf(
+                "https://cdn-euronews.akamaized.net/live/eds/africanews-en/25049/index.m3u8"
+            ),
+            "aljazeera" to listOf(
+                "https://live-hls-apps-aje-fa.getaj.net/AJE/index.m3u8"
+            ),
+            "cgtn" to listOf(
+                "https://amg00405-rakutentv-cgtn-rakuten-i9tar.amagi.tv/master.m3u8",
+                "https://news.cgtn.com/resource/live/english/cgtn-news.m3u8"
+            ),
+            "bbcnews" to listOf(
+                "https://vs-hls-push-ww-live.akamaized.net/x=4/i=urn:bbc:pips:service:bbc_news_channel_hd/mobile_wifi_main_hd_abr_v2.m3u8",
+                "https://dash2.antik.sk/live/test_bbc_world/playlist.m3u8"
+            ),
+            "euronews" to listOf(
+                "https://cdn-euronews.akamaized.net/live/eds/euronews-en/25002/index.m3u8",
+                "https://dash4.antik.sk/live/test_euronews/playlist.m3u8"
+            ),
+            "trtworld" to listOf(
+                "https://tv-trtworld.medya.trt.com.tr/master.m3u8",
+                "https://dash2.antik.sk/live/test_trt_world_atktv/playlist.m3u8"
+            ),
+            "nhkworldjapan" to listOf(
+                "https://media-tyo.hls.nhkworld.jp/hls/w/live/master.m3u8",
+                "https://masterpl.hls.nhkworld.jp/hls/w/live/smarttv.m3u8"
+            ),
+            "fifaplus" to listOf(
+                "https://jmp2.uk/plu-66997e8d3a4ad20008e50be9.m3u8",
+                "https://a62dad94.wurl.com/master/f36d25e7e52f1ba8d7e56eb859c636563214f541/UmFrdXRlblRWLWV1X0ZJRkFQbHVzRW5nbGlzaF9ITFM/playlist.m3u8"
+            ),
+            "redbullmedia" to listOf(
+                "https://rbmn-live.akamaized.net/hls/live/590964/BoRB-AT/master.m3u8",
+                "https://shls-live-enc.edgenextcdn.net/out/v1/ad35123d4ad041068bce26ae67ee3180/index.m3u8"
             )
         )
 
@@ -237,7 +308,7 @@ class LiveNewsBroadcastRepository(
             val cleanCurrent = currentStreamUrl.trim()
             val normalizedNameKey = PublicLiveTvPlaylistParser.normalizedChannelKey(titleOrName)
             val idKey = PublicLiveTvPlaylistParser.normalizedChannelKey(
-                broadcastId.removePrefix("ug_").removePrefix("ug_iptv_")
+                broadcastId.removePrefix("ug_").removePrefix("ug_iptv_").removePrefix("free_")
             )
             val candidates = LinkedHashSet<String>()
             listOf(normalizedNameKey, idKey).forEach { key ->
@@ -278,16 +349,25 @@ class LiveNewsBroadcastRepository(
             ordered += DEFAULT_UGANDA_BROADCASTS
             // 3. Dynamically synced Ugandan FTA stations from public iptv-org directory
             ordered += syncedUgandaBroadcasts
-            // 4. Verified international free-to-air broadcasts
+            // 4. Verified East African, Pan-African & International free-to-air broadcasts
             ordered += DEFAULT_FREE_BROADCASTS
             return PublicLiveTvPlaylistParser.deduplicateBroadcasts(ordered)
         }
 
         fun isUgandaBroadcast(broadcast: LiveNewsBroadcast): Boolean {
             if (broadcast.id.startsWith("ug_", ignoreCase = true)) return true
+            if (broadcast.id.startsWith("free_", ignoreCase = true) ||
+                broadcast.id.startsWith("ea_iptv_", ignoreCase = true) ||
+                broadcast.publisherId == "system_public" ||
+                broadcast.publisherId == "system_public_eastafrica"
+            ) {
+                return false
+            }
             val combined = "${broadcast.title} ${broadcast.category} ${broadcast.broadcasterName} ${broadcast.description}"
                 .lowercase(Locale.US)
             return combined.contains("uganda") ||
+                combined.contains("kbs tv") ||
+                combined.contains("spark tv") ||
                 combined.contains("bukedde") ||
                 combined.contains("nbs") ||
                 combined.contains("ntv") ||
@@ -302,8 +382,18 @@ class LiveNewsBroadcastRepository(
                 combined.contains("galaxy tv") ||
                 combined.contains("bbs") ||
                 combined.contains("sanyuka") ||
-                combined.contains("spark tv") ||
                 combined.contains("wan luo") ||
+                combined.contains("tooro") ||
+                combined.contains("tayari") ||
+                combined.contains("ark tv") ||
+                combined.contains("krc tv") ||
+                combined.contains("rest tv") ||
+                combined.contains("ktv") ||
+                combined.contains("alpha digital") ||
+                combined.contains("btv") ||
+                combined.contains("dream tv") ||
+                combined.contains("fort tv") ||
+                combined.contains("glorious times") ||
                 combined.contains("urban tv") ||
                 combined.contains("baba tv") ||
                 combined.contains("star tv") ||
@@ -311,8 +401,279 @@ class LiveNewsBroadcastRepository(
                 combined.contains("kampala")
         }
 
-        // Curated Ugandan free-to-air HTTPS public HLS broadcasts (always available offline/cold-start)
+        fun isAfricanRegionBroadcast(broadcast: LiveNewsBroadcast): Boolean {
+            if (isUgandaBroadcast(broadcast)) return true
+            val combined = "${broadcast.title} ${broadcast.category} ${broadcast.broadcasterName} ${broadcast.description}"
+                .lowercase(Locale.US)
+            return combined.contains("africa") ||
+                combined.contains("kenya") ||
+                combined.contains("rwanda") ||
+                combined.contains("tanzania") ||
+                combined.contains("sabc") ||
+                combined.contains("akili") ||
+                combined.contains("inooro") ||
+                combined.contains("k24")
+        }
+
+        fun isSportsOrEntertainmentBroadcast(broadcast: LiveNewsBroadcast): Boolean {
+            val combined = "${broadcast.title} ${broadcast.category} ${broadcast.broadcasterName} ${broadcast.description}"
+                .lowercase(Locale.US)
+            return combined.contains("sport") ||
+                combined.contains("football") ||
+                combined.contains("fifa") ||
+                combined.contains("real madrid") ||
+                combined.contains("red bull") ||
+                combined.contains("fubo") ||
+                combined.contains("music") ||
+                combined.contains("trace") ||
+                combined.contains("kids") ||
+                combined.contains("entertainment") ||
+                combined.contains("documentary") ||
+                combined.contains("faith")
+        }
+
+        // Curated Ugandan free-to-air HTTPS public HLS broadcasts (verified 200 OK feeds listed first)
         val DEFAULT_UGANDA_BROADCASTS = listOf(
+            LiveNewsBroadcast(
+                id = "ug_kbs_tv",
+                publisherId = "system_public_uganda",
+                title = "KBS TV Uganda Live",
+                category = "Uganda Free-to-Air • General & Luganda",
+                broadcasterName = "KBS TV",
+                streamUrl = "https://kbstv.co.ug/live/abr/master.m3u8",
+                qualityLabel = "720p HD",
+                description = "Kampala free-to-air television featuring live Ugandan news, Luganda shows, music, and drama.",
+                liveNow = true,
+                active = true
+            ),
+            LiveNewsBroadcast(
+                id = "ug_spark_tv",
+                publisherId = "system_public_uganda",
+                title = "Spark TV Uganda Live",
+                category = "Uganda Free-to-Air • Entertainment & Talk",
+                broadcasterName = "Spark TV",
+                streamUrl = "https://ams-2629.antmedia.cloud/LiveApp/streams/spark2026_adaptive.m3u8",
+                qualityLabel = "720p HD",
+                description = "Popular Ugandan lifestyle, celebrity talk, entertainment news, Luganda shows, and music.",
+                liveNow = true,
+                active = true
+            ),
+            LiveNewsBroadcast(
+                id = "ug_bukedde_tv_1",
+                publisherId = "system_public_uganda",
+                title = "Bukedde TV 1 Live",
+                category = "Uganda Free-to-Air • Luganda",
+                broadcasterName = "Bukedde TV 1",
+                streamUrl = "https://stream.hydeinnovations.com/bukedde1flussonic/index.m3u8",
+                qualityLabel = "720p HD",
+                description = "Uganda's leading Luganda free-to-air channel with Agataliiko Nfuufu news and drama.",
+                liveNow = true,
+                active = true
+            ),
+            LiveNewsBroadcast(
+                id = "ug_bukedde_tv_2",
+                publisherId = "system_public_uganda",
+                title = "Bukedde TV 2 Live",
+                category = "Uganda Free-to-Air • Entertainment",
+                broadcasterName = "Bukedde TV 2",
+                streamUrl = "https://stream.hydeinnovations.com/bukedde2flussonic/index.m3u8",
+                qualityLabel = "720p HD",
+                description = "Live Ugandan music, youth entertainment, cultural shows, and regional bulletins.",
+                liveNow = true,
+                active = true
+            ),
+            LiveNewsBroadcast(
+                id = "ug_bbs_tv",
+                publisherId = "system_public_uganda",
+                title = "BBS TV (Terefayina) Live",
+                category = "Uganda Free-to-Air • Luganda & News",
+                broadcasterName = "BBS TV",
+                streamUrl = "https://bbstv.ug/hls/ch01/index.m3u8",
+                qualityLabel = "720p HD",
+                description = "Buganda Broadcasting Services live news, royal & cultural programming, sports, and talk shows.",
+                liveNow = true,
+                active = true
+            ),
+            LiveNewsBroadcast(
+                id = "ug_channel_44",
+                publisherId = "system_public_uganda",
+                title = "Channel 44 Uganda Live",
+                category = "Uganda Free-to-Air • Community & Faith",
+                broadcasterName = "Channel 44",
+                streamUrl = "https://channels.ad-ug.com/live/ch32/index.m3u8",
+                qualityLabel = "720p HD",
+                description = "Kampala free-to-air broadcast featuring gospel teachings, family talk, and Ugandan community updates.",
+                liveNow = true,
+                active = true
+            ),
+            LiveNewsBroadcast(
+                id = "ug_galaxy_tv",
+                publisherId = "system_public_uganda",
+                title = "Galaxy TV Uganda Live",
+                category = "Uganda Free-to-Air • Music & Youth",
+                broadcasterName = "Galaxy TV",
+                streamUrl = "https://livestream.galaxytv.ug/jikonkone/playlist.m3u8",
+                qualityLabel = "720p HD",
+                description = "Live Ugandan music videos, campus shows, entertainment talk, and urban culture.",
+                liveNow = true,
+                active = true
+            ),
+            LiveNewsBroadcast(
+                id = "ug_tv_west",
+                publisherId = "system_public_uganda",
+                title = "TV West Uganda Live",
+                category = "Uganda Free-to-Air • Regional Western",
+                broadcasterName = "TV West",
+                streamUrl = "https://stream.hydeinnovations.com/tvwest-flussonic/index.m3u8",
+                qualityLabel = "720p HD",
+                description = "Western Uganda regional news, Runyankole-Rukiga current affairs, sports, and culture.",
+                liveNow = true,
+                active = true
+            ),
+            LiveNewsBroadcast(
+                id = "ug_wan_luo_tv",
+                publisherId = "system_public_uganda",
+                title = "Wan Luo TV Uganda Live",
+                category = "Uganda Free-to-Air • Regional Northern",
+                broadcasterName = "Wan Luo TV",
+                streamUrl = "https://stream.hydeinnovations.com/luotv-flussonic/index.m3u8",
+                qualityLabel = "720p HD",
+                description = "Northern Uganda Luo free-to-air news, music, community programming, and regional sport.",
+                liveNow = true,
+                active = true
+            ),
+            LiveNewsBroadcast(
+                id = "ug_tooro_tv",
+                publisherId = "system_public_uganda",
+                title = "Tooro TV Uganda Live",
+                category = "Uganda Free-to-Air • Regional Western",
+                broadcasterName = "Tooro TV",
+                streamUrl = "https://media.hydeinnovations.com/Tooro_TV-srt/index.m3u8",
+                qualityLabel = "720p HD",
+                description = "Fort Portal and Tooro regional news, Rutooro cultural shows, and community updates.",
+                liveNow = true,
+                active = true
+            ),
+            LiveNewsBroadcast(
+                id = "ug_tayari_west_tv",
+                publisherId = "system_public_uganda",
+                title = "Tayari West TV Uganda Live",
+                category = "Uganda Free-to-Air • Regional",
+                broadcasterName = "Tayari West TV",
+                streamUrl = "https://stream.hydeinnovations.com/tarari-west/index.m3u8",
+                qualityLabel = "720p HD",
+                description = "Western Uganda regional entertainment, news bulletins, and lifestyle broadcasts.",
+                liveNow = true,
+                active = true
+            ),
+            LiveNewsBroadcast(
+                id = "ug_ark_tv",
+                publisherId = "system_public_uganda",
+                title = "Ark TV Uganda Live",
+                category = "Uganda Free-to-Air • Faith & Family",
+                broadcasterName = "Ark TV",
+                streamUrl = "https://stream.hydeinnovations.com/arktv-international/index.fmp4.m3u8",
+                qualityLabel = "720p HD",
+                description = "Entebbe free-to-air faith, community fellowship, and family programming.",
+                liveNow = true,
+                active = true
+            ),
+            LiveNewsBroadcast(
+                id = "ug_krc_tv",
+                publisherId = "system_public_uganda",
+                title = "KRC TV Uganda Live",
+                category = "Uganda Free-to-Air • Regional & News",
+                broadcasterName = "KRC TV",
+                streamUrl = "https://channels.ad-ug.com/live/ch03/index.m3u8",
+                qualityLabel = "720p HD",
+                description = "Kabarole & Rwenzori regional current affairs, community debates, and music.",
+                liveNow = true,
+                active = true
+            ),
+            LiveNewsBroadcast(
+                id = "ug_rest_tv",
+                publisherId = "system_public_uganda",
+                title = "Rest TV Uganda Live",
+                category = "Uganda Free-to-Air • Faith & Lifestyle",
+                broadcasterName = "Rest TV",
+                streamUrl = "https://channels.ad-ug.com/live/ch08/index.m3u8",
+                qualityLabel = "720p HD",
+                description = "Kampala free-to-air uplifting talk shows, worship broadcasts, and family programs.",
+                liveNow = true,
+                active = true
+            ),
+            LiveNewsBroadcast(
+                id = "ug_ktv",
+                publisherId = "system_public_uganda",
+                title = "KTV (Kingdom TV) Uganda Live",
+                category = "Uganda Free-to-Air • General & Culture",
+                broadcasterName = "KTV",
+                streamUrl = "https://stream.kingdommediaug.com/ktv/video.m3u8",
+                qualityLabel = "720p HD",
+                description = "Kingdom Media Uganda live television with local news, talk shows, and entertainment.",
+                liveNow = true,
+                active = true
+            ),
+            LiveNewsBroadcast(
+                id = "ug_alpha_digital",
+                publisherId = "system_public_uganda",
+                title = "Alpha Digital Uganda Live",
+                category = "Uganda Free-to-Air • Faith & Family",
+                broadcasterName = "Alpha Digital",
+                streamUrl = "https://streamfi-alphatvdgtl1.zettawiseroutes.com:8181/hls/stream.m3u8",
+                qualityLabel = "720p HD",
+                description = "Ugandan digital FTA inspiration, family programming, and community features.",
+                liveNow = true,
+                active = true
+            ),
+            LiveNewsBroadcast(
+                id = "ug_btv",
+                publisherId = "system_public_uganda",
+                title = "BTV Uganda Live",
+                category = "Uganda Free-to-Air • Entertainment",
+                broadcasterName = "BTV",
+                streamUrl = "https://streamfi-alphadgtl1.zettawiseroutes.com:8181/hls/stream.m3u8",
+                qualityLabel = "720p HD",
+                description = "Ugandan general entertainment, youth culture, and local broadcast programming.",
+                liveNow = true,
+                active = true
+            ),
+            LiveNewsBroadcast(
+                id = "ug_dream_tv",
+                publisherId = "system_public_uganda",
+                title = "Dream TV Uganda Live",
+                category = "Uganda Free-to-Air • Faith & Talk",
+                broadcasterName = "Dream TV",
+                streamUrl = "https://streamfi-dreamtv1.zettawiseroutes.com:8181/hls/stream.m3u8",
+                qualityLabel = "720p HD",
+                description = "Kampala free-to-air teachings, live services, and family entertainment.",
+                liveNow = true,
+                active = true
+            ),
+            LiveNewsBroadcast(
+                id = "ug_fort_tv",
+                publisherId = "system_public_uganda",
+                title = "FORT TV Uganda Live",
+                category = "Uganda Free-to-Air • Entertainment",
+                broadcasterName = "FORT TV",
+                streamUrl = "https://fort.co-works.org/memfs/87017643-274a-4bc0-a786-7767a0d159c2.m3u8",
+                qualityLabel = "720p HD",
+                description = "Ugandan music, urban talk, movies, and youth culture broadcasts.",
+                liveNow = true,
+                active = true
+            ),
+            LiveNewsBroadcast(
+                id = "ug_glorious_times_tv",
+                publisherId = "system_public_uganda",
+                title = "Glorious Times TV Uganda Live",
+                category = "Uganda Free-to-Air • Faith & Community",
+                broadcasterName = "Glorious Times TV",
+                streamUrl = "https://gttv-cdn.cybercdn.live/GTTV/Live/playlist.m3u8",
+                qualityLabel = "720p HD",
+                description = "Ugandan live faith broadcasts, community outreach, and gospel music.",
+                liveNow = true,
+                active = true
+            ),
             LiveNewsBroadcast(
                 id = "ug_ubc_tv",
                 publisherId = "system_public_uganda",
@@ -350,30 +711,6 @@ class LiveNewsBroadcastRepository(
                 active = true
             ),
             LiveNewsBroadcast(
-                id = "ug_bukedde_tv_1",
-                publisherId = "system_public_uganda",
-                title = "Bukedde TV 1 Live",
-                category = "Uganda Free-to-Air • Luganda",
-                broadcasterName = "Bukedde TV 1",
-                streamUrl = "https://stream.hydeinnovations.com/bukedde1flussonic/index.m3u8",
-                qualityLabel = "720p HD",
-                description = "Uganda's leading Luganda free-to-air channel with Agataliiko Nfuufu news and drama.",
-                liveNow = true,
-                active = true
-            ),
-            LiveNewsBroadcast(
-                id = "ug_bukedde_tv_2",
-                publisherId = "system_public_uganda",
-                title = "Bukedde TV 2 Live",
-                category = "Uganda Free-to-Air • Entertainment",
-                broadcasterName = "Bukedde TV 2",
-                streamUrl = "https://stream.hydeinnovations.com/bukedde2flussonic/index.m3u8",
-                qualityLabel = "720p HD",
-                description = "Live Ugandan music, youth entertainment, cultural shows, and regional bulletins.",
-                liveNow = true,
-                active = true
-            ),
-            LiveNewsBroadcast(
                 id = "ug_salt_tv",
                 publisherId = "system_public_uganda",
                 title = "Salt TV Uganda Live",
@@ -382,18 +719,6 @@ class LiveNewsBroadcastRepository(
                 streamUrl = "https://uvotv-aniview.global.ssl.fastly.net/hls/live/2119694/salttv/playlist.m3u8",
                 qualityLabel = "720p HD",
                 description = "Ugandan family lifestyle, gospel inspiration, community debates, and live events.",
-                liveNow = true,
-                active = true
-            ),
-            LiveNewsBroadcast(
-                id = "ug_channel_44",
-                publisherId = "system_public_uganda",
-                title = "Channel 44 Uganda Live",
-                category = "Uganda Free-to-Air • Community & Faith",
-                broadcasterName = "Channel 44",
-                streamUrl = "https://uvotv-aniview.global.ssl.fastly.net/hls/live/2119694/channel44/playlist.m3u8",
-                qualityLabel = "720p HD",
-                description = "Kampala free-to-air broadcast featuring gospel teachings, family talk, and Ugandan community updates.",
                 liveNow = true,
                 active = true
             ),
@@ -422,18 +747,6 @@ class LiveNewsBroadcastRepository(
                 active = true
             ),
             LiveNewsBroadcast(
-                id = "ug_tv_west",
-                publisherId = "system_public_uganda",
-                title = "TV West Uganda Live",
-                category = "Uganda Free-to-Air • Regional Western",
-                broadcasterName = "TV West",
-                streamUrl = "https://stream.hydeinnovations.com/tvwest-flussonic/index.m3u8",
-                qualityLabel = "720p HD",
-                description = "Western Uganda regional news, Runyankole-Rukiga current affairs, sports, and culture.",
-                liveNow = true,
-                active = true
-            ),
-            LiveNewsBroadcast(
                 id = "ug_tv_east",
                 publisherId = "system_public_uganda",
                 title = "TV East Uganda Live",
@@ -444,32 +757,116 @@ class LiveNewsBroadcastRepository(
                 description = "Eastern Uganda regional news, Ateso & Lugisu updates, local sports, and community shows.",
                 liveNow = true,
                 active = true
-            ),
-            LiveNewsBroadcast(
-                id = "ug_galaxy_tv",
-                publisherId = "system_public_uganda",
-                title = "Galaxy TV Uganda Live",
-                category = "Uganda Free-to-Air • Music & Youth",
-                broadcasterName = "Galaxy TV",
-                streamUrl = "https://livestream.galaxytv.ug/jikonkone/playlist.m3u8",
-                qualityLabel = "720p HD",
-                description = "Live Ugandan music videos, campus shows, entertainment talk, and urban culture.",
-                liveNow = true,
-                active = true
             )
         )
 
-        // Verified, legally distributed public free-to-air international news & live event streams
+        // Verified, legally distributed public free-to-air African & international live channels
         val DEFAULT_FREE_BROADCASTS = listOf(
             LiveNewsBroadcast(
-                id = "free_cgtn_english",
+                id = "free_africanews_english",
                 publisherId = "system_public",
-                title = "CGTN 24/7 Global Live News",
-                category = "Global Headlines",
-                broadcasterName = "CGTN English",
-                streamUrl = "https://live.cgtn.com/1000/prog_index.m3u8",
+                title = "Africanews 24/7 Live",
+                category = "Pan-African & Global",
+                broadcasterName = "Africanews",
+                streamUrl = "https://cdn-euronews.akamaized.net/live/eds/africanews-en/25049/index.m3u8",
+                qualityLabel = "720p HD",
+                description = "Real-time coverage of African politics, development, sports, business, and culture.",
+                liveNow = true,
+                active = true
+            ),
+            LiveNewsBroadcast(
+                id = "free_sabc_news_za",
+                publisherId = "system_public",
+                title = "SABC News Africa Live",
+                category = "African News • South Africa",
+                broadcasterName = "SABC News",
+                streamUrl = "https://sabconetanw.cdn.mangomolo.com/news/smil:news.stream.smil/master.m3u8",
+                qualityLabel = "720p HD",
+                description = "24/7 public broadcasting newsroom covering Southern Africa, continent affairs, and sport.",
+                liveNow = true,
+                active = true
+            ),
+            LiveNewsBroadcast(
+                id = "free_k24_kenya",
+                publisherId = "system_public_eastafrica",
+                title = "K24 TV Kenya Live",
+                category = "East Africa • Kenya News & TV",
+                broadcasterName = "K24 Kenya",
+                streamUrl = "https://livecdn.premiumfree.tv/afxpstr/K24Backup/index.m3u8",
+                qualityLabel = "720p HD",
+                description = "Live Kenyan breaking news, East African current affairs, talk shows, and entertainment.",
+                liveNow = true,
+                active = true
+            ),
+            LiveNewsBroadcast(
+                id = "free_inooro_kenya",
+                publisherId = "system_public_eastafrica",
+                title = "Inooro TV Kenya Live",
+                category = "East Africa • Kenya TV",
+                broadcasterName = "Inooro TV",
+                streamUrl = "https://live-onesignal.royalmedia.co.ke/live/T-MxRsFebq6zx7k2QFMbLw.m3u8",
+                qualityLabel = "720p HD",
+                description = "Royal Media Services Kenya live television news, drama, and regional programming.",
+                liveNow = true,
+                active = true
+            ),
+            LiveNewsBroadcast(
+                id = "free_akili_kids_ea",
+                publisherId = "system_public_eastafrica",
+                title = "Akili Kids! East Africa Live",
+                category = "East Africa • Kids & Learning",
+                broadcasterName = "Akili Kids!",
+                streamUrl = "https://m6.livecdn.io/akilikids.co.ke/akilikids.smil/playlist.m3u8",
+                qualityLabel = "720p HD",
+                description = "Free-to-air East African children's educational TV with cartoons, science, and literacy.",
+                liveNow = true,
+                active = true
+            ),
+            LiveNewsBroadcast(
+                id = "free_rtv_rwanda",
+                publisherId = "system_public_eastafrica",
+                title = "RTV Rwanda National Live",
+                category = "East Africa • Rwanda Public TV",
+                broadcasterName = "RTV Rwanda",
+                streamUrl = "https://5c46fa289c89f.streamlock.net/rtv25/rtv/playlist.m3u8",
+                qualityLabel = "720p HD",
+                description = "Rwanda's national public broadcaster featuring news, regional updates, and culture.",
+                liveNow = true,
+                active = true
+            ),
+            LiveNewsBroadcast(
+                id = "free_tv1_rwanda",
+                publisherId = "system_public_eastafrica",
+                title = "TV1 Rwanda Live",
+                category = "East Africa • Entertainment & News",
+                broadcasterName = "TV1 Rwanda",
+                streamUrl = "https://live.tv1.rw/index.m3u8",
+                qualityLabel = "720p HD",
+                description = "Kigali live television covering East African entertainment, talk, and current affairs.",
+                liveNow = true,
+                active = true
+            ),
+            LiveNewsBroadcast(
+                id = "free_bbc_news_uk",
+                publisherId = "system_public",
+                title = "BBC News International Live",
+                category = "World Breaking News",
+                broadcasterName = "BBC News",
+                streamUrl = "https://vs-hls-push-ww-live.akamaized.net/x=4/i=urn:bbc:pips:service:bbc_news_channel_hd/mobile_wifi_main_hd_abr_v2.m3u8",
+                qualityLabel = "720p HD",
+                description = "24/7 BBC global news coverage, Focus on Africa, business bulletins, and world analysis.",
+                liveNow = true,
+                active = true
+            ),
+            LiveNewsBroadcast(
+                id = "free_aljazeera_english",
+                publisherId = "system_public",
+                title = "Al Jazeera English 24/7",
+                category = "Breaking World News",
+                broadcasterName = "Al Jazeera",
+                streamUrl = "https://live-hls-apps-aje-fa.getaj.net/AJE/index.m3u8",
                 qualityLabel = "1080p Full HD",
-                description = "Official free-to-air 24/7 global news, business dispatches, and world documentaries.",
+                description = "Award-winning international journalism, investigative reporting, and breaking world news.",
                 liveNow = true,
                 active = true
             ),
@@ -486,18 +883,6 @@ class LiveNewsBroadcastRepository(
                 active = true
             ),
             LiveNewsBroadcast(
-                id = "free_africanews_english",
-                publisherId = "system_public",
-                title = "Africanews 24/7 Live",
-                category = "Pan-African & Global",
-                broadcasterName = "Africanews",
-                streamUrl = "https://d35j504z0x2vu2.cloudfront.net/v1/master/0bc8e8376bd8417a1b6761138aa41c26c7309312/africanews/africanews-en.m3u8",
-                qualityLabel = "720p HD",
-                description = "Real-time coverage of African politics, development, sports, business, and culture.",
-                liveNow = true,
-                active = true
-            ),
-            LiveNewsBroadcast(
                 id = "free_dw_news_english",
                 publisherId = "system_public",
                 title = "DW News International Live",
@@ -510,14 +895,158 @@ class LiveNewsBroadcastRepository(
                 active = true
             ),
             LiveNewsBroadcast(
-                id = "free_aljazeera_english",
+                id = "free_sky_news_uk",
                 publisherId = "system_public",
-                title = "Al Jazeera English 24/7",
-                category = "Breaking World News",
-                broadcasterName = "Al Jazeera",
-                streamUrl = "https://live-hls-web-aje.getaj.net/AJE/index.m3u8",
-                qualityLabel = "HD Live",
-                description = "Award-winning international journalism, investigative reporting, and breaking world news.",
+                title = "Sky News 24/7 Live",
+                category = "World Headlines",
+                broadcasterName = "Sky News",
+                streamUrl = "https://dash4.antik.sk/live/test_skynews/playlist.m3u8",
+                qualityLabel = "1080p Full HD",
+                description = "Live UK and international breaking news, live press briefings, and global reporting.",
+                liveNow = true,
+                active = true
+            ),
+            LiveNewsBroadcast(
+                id = "free_euronews_english",
+                publisherId = "system_public",
+                title = "Euronews English Live",
+                category = "European & Global News",
+                broadcasterName = "Euronews",
+                streamUrl = "https://cdn-euronews.akamaized.net/live/eds/euronews-en/25002/index.m3u8",
+                qualityLabel = "1080p Full HD",
+                description = "Continuous global news updates, science, economy, and European affairs.",
+                liveNow = true,
+                active = true
+            ),
+            LiveNewsBroadcast(
+                id = "free_trt_world",
+                publisherId = "system_public",
+                title = "TRT World Global Live",
+                category = "World Affairs & Features",
+                broadcasterName = "TRT World",
+                streamUrl = "https://tv-trtworld.medya.trt.com.tr/master.m3u8",
+                qualityLabel = "1080p Full HD",
+                description = "24/7 international news network covering global diplomacy, Africa, and world events.",
+                liveNow = true,
+                active = true
+            ),
+            LiveNewsBroadcast(
+                id = "free_cgtn_english",
+                publisherId = "system_public",
+                title = "CGTN 24/7 Global Live News",
+                category = "Global Headlines",
+                broadcasterName = "CGTN English",
+                streamUrl = "https://amg00405-rakutentv-cgtn-rakuten-i9tar.amagi.tv/master.m3u8",
+                qualityLabel = "1080p Full HD",
+                description = "Official free-to-air 24/7 global news, business dispatches, and world documentaries.",
+                liveNow = true,
+                active = true
+            ),
+            LiveNewsBroadcast(
+                id = "free_cgtn_documentary",
+                publisherId = "system_public",
+                title = "CGTN Documentary Live",
+                category = "Documentary & Science",
+                broadcasterName = "CGTN Documentary",
+                streamUrl = "https://dash3.antik.sk/live/test_cgtn_doc/playlist.m3u8",
+                qualityLabel = "1080p Full HD",
+                description = "Free-to-air nature, wildlife, history, technology, and global human-interest documentaries.",
+                liveNow = true,
+                active = true
+            ),
+            LiveNewsBroadcast(
+                id = "free_nhk_world_japan",
+                publisherId = "system_public",
+                title = "NHK World-Japan Live",
+                category = "Asia & Science News",
+                broadcasterName = "NHK World",
+                streamUrl = "https://media-tyo.hls.nhkworld.jp/hls/w/live/master.m3u8",
+                qualityLabel = "1080p Full HD",
+                description = "Japan's public broadcaster offering world news, documentaries, culture, and tech shows.",
+                liveNow = true,
+                active = true
+            ),
+            LiveNewsBroadcast(
+                id = "free_cna_asia",
+                publisherId = "system_public",
+                title = "CNA International News Live",
+                category = "Asia & Global Business",
+                broadcasterName = "CNA",
+                streamUrl = "https://d2e1asnsl7br7b.cloudfront.net/7782e205e72f43aeb4a48ec97f66ebbe/index.m3u8",
+                qualityLabel = "1080p Full HD",
+                description = "24/7 Singapore-based news channel covering Asia-Pacific business, tech, and global news.",
+                liveNow = true,
+                active = true
+            ),
+            LiveNewsBroadcast(
+                id = "free_abc_news_us",
+                publisherId = "system_public",
+                title = "ABC News Live 24/7",
+                category = "US & World Headlines",
+                broadcasterName = "ABC News Live",
+                streamUrl = "https://jmp2.uk/plu-6508be683a0d700008c534e4.m3u8",
+                qualityLabel = "1080p Full HD",
+                description = "Live American and international breaking news, prime reporting, and special coverage.",
+                liveNow = true,
+                active = true
+            ),
+            LiveNewsBroadcast(
+                id = "free_nbc_news_now",
+                publisherId = "system_public",
+                title = "NBC News NOW Live",
+                category = "US & World News",
+                broadcasterName = "NBC News NOW",
+                streamUrl = "https://xumo-drct-nbcnn-ir8ze.fast.nbcuni.com/live/master.m3u8",
+                qualityLabel = "1080p Full HD",
+                description = "Streaming 24/7 network delivering live news reports, headlines, and global updates.",
+                liveNow = true,
+                active = true
+            ),
+            LiveNewsBroadcast(
+                id = "free_cbs_news_247",
+                publisherId = "system_public",
+                title = "CBS News 24/7 Live",
+                category = "US & Global Coverage",
+                broadcasterName = "CBS News",
+                streamUrl = "https://jmp2.uk/plu-6350fdd266e9ea0007bedec5.m3u8",
+                qualityLabel = "720p HD",
+                description = "Round-the-clock live news, 60 Minutes investigations, and breaking world dispatches.",
+                liveNow = true,
+                active = true
+            ),
+            LiveNewsBroadcast(
+                id = "free_bloomberg_tv",
+                publisherId = "system_public",
+                title = "Bloomberg TV Global Markets",
+                category = "Global Business & Tech",
+                broadcasterName = "Bloomberg TV",
+                streamUrl = "https://bloomberg.com/media-manifest/streams/eu.m3u8",
+                qualityLabel = "1080p Full HD",
+                description = "Live financial markets, technology coverage, and global economic interviews.",
+                liveNow = true,
+                active = true
+            ),
+            LiveNewsBroadcast(
+                id = "free_cnbc_uk",
+                publisherId = "system_public",
+                title = "CNBC International Live",
+                category = "Markets & Finance",
+                broadcasterName = "CNBC",
+                streamUrl = "https://amg01079-nbcuuk-amg01079c2-samsung-gb-1258.playouts.now.amagi.tv/playlist.m3u8",
+                qualityLabel = "720p HD",
+                description = "Global financial news, market opening coverage, and executive briefings.",
+                liveNow = true,
+                active = true
+            ),
+            LiveNewsBroadcast(
+                id = "free_fifa_plus_sports",
+                publisherId = "system_public",
+                title = "FIFA+ Live Football Channel",
+                category = "Live Sports & Football",
+                broadcasterName = "FIFA+",
+                streamUrl = "https://jmp2.uk/plu-66997e8d3a4ad20008e50be9.m3u8",
+                qualityLabel = "1080p Full HD",
+                description = "Official free FIFA+ football matches, classic World Cup replays, and tournament highlights.",
                 liveNow = true,
                 active = true
             ),
@@ -530,6 +1059,78 @@ class LiveNewsBroadcastRepository(
                 streamUrl = "https://rbmn-live.akamaized.net/hls/live/590964/BoRB-AT/master.m3u8",
                 qualityLabel = "1080p HD",
                 description = "Official free live sports competitions, motorsports, extreme sports, and adventure events.",
+                liveNow = true,
+                active = true
+            ),
+            LiveNewsBroadcast(
+                id = "free_real_madrid_tv",
+                publisherId = "system_public",
+                title = "Real Madrid TV Live",
+                category = "Live Sports & Football",
+                broadcasterName = "Real Madrid TV",
+                streamUrl = "https://rmtv.akamaized.net/hls/live/2043153/rmtv-es-web/master.m3u8",
+                qualityLabel = "1080p Full HD",
+                description = "Official club broadcast featuring training sessions, youth matches, and match analysis.",
+                liveNow = true,
+                active = true
+            ),
+            LiveNewsBroadcast(
+                id = "free_fubo_sports",
+                publisherId = "system_public",
+                title = "fubo Sports Network Live",
+                category = "Live Sports & Entertainment",
+                broadcasterName = "fubo Sports",
+                streamUrl = "https://dnf08l6u6uxnz.cloudfront.net/master.m3u8",
+                qualityLabel = "720p HD",
+                description = "Free live sports events, combat sports, football talk, and athlete features.",
+                liveNow = true,
+                active = true
+            ),
+            LiveNewsBroadcast(
+                id = "free_trace_urban_africa",
+                publisherId = "system_public",
+                title = "Trace Urban Africa Live",
+                category = "Music & Entertainment",
+                broadcasterName = "Trace Urban",
+                streamUrl = "https://channels.trace.plus/Traceprod/URBAN_AFRIC_FR_hd/index.m3u8",
+                qualityLabel = "1080p Full HD",
+                description = "24/7 Afrobeats, hip-hop, R&B, and urban music videos across Africa and the world.",
+                liveNow = true,
+                active = true
+            ),
+            LiveNewsBroadcast(
+                id = "free_trace_sport_stars",
+                publisherId = "system_public",
+                title = "Trace Sport Stars Live",
+                category = "Sports Lifestyle & Entertainment",
+                broadcasterName = "Trace Sport Stars",
+                streamUrl = "https://lightning-tracesport-samsungau.amagi.tv/playlist.m3u8",
+                qualityLabel = "1080p Full HD",
+                description = "Profiles, stories, and behind-the-scenes entertainment from global sports icons.",
+                liveNow = true,
+                active = true
+            ),
+            LiveNewsBroadcast(
+                id = "free_daystar_tv",
+                publisherId = "system_public",
+                title = "Daystar Television Network Live",
+                category = "Faith & Family",
+                broadcasterName = "Daystar TV",
+                streamUrl = "https://live-mcl.cdn01.net/smarttv/48vy43564/playlist.m3u8",
+                qualityLabel = "720p HD",
+                description = "24/7 international faith, inspirational preaching, gospel music, and family programs.",
+                liveNow = true,
+                active = true
+            ),
+            LiveNewsBroadcast(
+                id = "free_tbn_plus",
+                publisherId = "system_public",
+                title = "TBN+ Inspire Live",
+                category = "Faith & Family",
+                broadcasterName = "TBN+",
+                streamUrl = "https://a-cdn.klowdtv.com/live3/tbn_720p/playlist.m3u8",
+                qualityLabel = "720p HD",
+                description = "Global Christian television featuring worship, talk shows, and family films.",
                 liveNow = true,
                 active = true
             )

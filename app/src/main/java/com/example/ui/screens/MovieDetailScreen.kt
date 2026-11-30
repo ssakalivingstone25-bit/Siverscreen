@@ -542,7 +542,7 @@ fun MovieDetailScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                items(data.genres, key = { it.id }) { genre ->
+                                items(data.genres.distinctBy { it.id }, key = { it.id }) { genre ->
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
                                         color = MaterialTheme.colorScheme.surfaceVariant,

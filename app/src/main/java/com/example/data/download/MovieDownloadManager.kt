@@ -103,7 +103,12 @@ class MovieDownloadManager(context: Context) {
             )
         }
         val parsedUri = runCatching { Uri.parse(streamUrl) }.getOrNull()
-        val urlPath = parsedUri?.path?.lowercase().orEmpty()
+        if (parsedUri == null || parsedUri.host.isNullOrBlank()) {
+            return DownloadStartResult.UnsupportedStream(
+                "Invalid video download link."
+            )
+        }
+        val urlPath = parsedUri.path?.lowercase().orEmpty()
         if (urlPath.endsWith(".m3u8")) {
             return DownloadStartResult.UnsupportedStream(
                 "Live HLS (.m3u8) streams play online in-app. Direct video files (.mp4/.mkv) support offline downloads."
@@ -418,23 +423,27 @@ class MovieDownloadManager(context: Context) {
     }
 
     private fun persistAll(map: Map<String, MovieDownloadState>) {
-        val root = JSONObject()
-        map.forEach { (key, state) ->
-            val obj = JSONObject().apply {
-                put("movieId", state.movieId)
-                put("title", state.title)
-                put("posterUrl", state.posterUrl)
-                put("streamUrl", state.streamUrl)
-                put("downloadId", state.downloadId)
-                put("phase", state.phase.name)
-                put("progressPercent", state.progressPercent)
-                put("localUri", state.localUri.orEmpty())
-                put("errorMessage", state.errorMessage.orEmpty())
-                put("runtimeMinutes", state.runtimeMinutes)
+        runCatching {
+            val root = JSONObject()
+            map.forEach { (key, state) ->
+                val obj = JSONObject().apply {
+                    put("movieId", state.movieId)
+                    put("title", state.title)
+                    put("posterUrl", state.posterUrl)
+                    put("streamUrl", state.streamUrl)
+                    put("downloadId", state.downloadId)
+                    put("phase", state.phase.name)
+                    put("progressPercent", state.progressPercent)
+                    put("localUri", state.localUri.orEmpty())
+                    put("errorMessage", state.errorMessage.orEmpty())
+                    put("runtimeMinutes", state.runtimeMinutes)
+                }
+                root.put(key, obj)
             }
-            root.put(key, obj)
+            prefs.edit().putString(KEY_DOWNLOADS_JSON, root.toString()).apply()
+        }.onFailure { err ->
+            Log.w(TAG, "Unable to persist download metadata", err)
         }
-        prefs.edit().putString(KEY_DOWNLOADS_JSON, root.toString()).apply()
     }
 
     private fun detectVideoExtension(pathLower: String): String = when {

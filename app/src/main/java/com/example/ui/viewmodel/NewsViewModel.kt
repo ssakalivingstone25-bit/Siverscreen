@@ -211,7 +211,7 @@ class NewsViewModel(
             if (force) {
                 _isRefreshing.value = true
                 broadcastRepository?.let { repo ->
-                    launch { repo.refreshPublicChannels() }
+                    launch { runCatching { repo.refreshPublicChannels() } }
                 }
             }
             _errorMessage.value = null

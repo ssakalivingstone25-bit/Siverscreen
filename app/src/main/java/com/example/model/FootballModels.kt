@@ -159,7 +159,8 @@ object FootballScoreParser {
         fallbackLeagueName: String,
         nowMillis: Long = System.currentTimeMillis()
     ): List<FootballMatch> {
-        val root = JSONObject(rawJson)
+        if (rawJson.isBlank()) return emptyList()
+        val root = runCatching { JSONObject(rawJson) }.getOrNull() ?: return emptyList()
         val topLeagueName = root.optJSONArray("leagues")
             ?.optJSONObject(0)
             ?.optString("name")
@@ -278,7 +279,8 @@ object FootballScoreParser {
     }
 
     fun parseStandings(rawJson: String): List<FootballStandingRow> {
-        val root = JSONObject(rawJson)
+        if (rawJson.isBlank()) return emptyList()
+        val root = runCatching { JSONObject(rawJson) }.getOrNull() ?: return emptyList()
         val children = root.optJSONArray("children") ?: return emptyList()
         val entries = children.optJSONObject(0)
             ?.optJSONObject("standings")

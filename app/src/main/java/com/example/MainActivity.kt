@@ -143,6 +143,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private sealed interface PendingPremiumAction {
     data class WatchMovie(val movie: PublishedMovie, val startPosMs: Long = 0L) : PendingPremiumAction
@@ -282,26 +283,29 @@ class MainActivity : ComponentActivity() {
         SilverScreenCastManager.initialize(applicationContext)
         NewMovieAlertScheduler.schedulePeriodicChecks(applicationContext)
         FootballMatchReminderScheduler.schedulePeriodicSync(applicationContext)
-        handleNotificationIntent(intent)
+        runCatching { handleNotificationIntent(intent) }
 
         val pipFilter = IntentFilter().apply {
             addAction(ActivePlaybackBridge.ACTION_PIP_TOGGLE_PLAY)
             addAction(ActivePlaybackBridge.ACTION_PIP_SECONDARY)
         }
-        ContextCompat.registerReceiver(
-            this,
-            pipActionReceiver,
-            pipFilter,
-            ContextCompat.RECEIVER_NOT_EXPORTED
-        )
+        runCatching {
+            ContextCompat.registerReceiver(
+                this,
+                pipActionReceiver,
+                pipFilter,
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+        }
         ActivePlaybackBridge.onPipParamsDirty = {
             PipWindowHelper.syncActivityPipParams(this)
         }
         PipWindowHelper.syncActivityPipParams(this)
 
-
         lifecycleScope.launch(Dispatchers.IO) {
-            FootballMatchReminderScheduler.scheduleAlarmsFromSavedMatches(applicationContext)
+            runCatching {
+                FootballMatchReminderScheduler.scheduleAlarmsFromSavedMatches(applicationContext)
+            }
         }
 
         enableEdgeToEdge()
@@ -496,7 +500,9 @@ fun SilverScreenRoot(
 
     // Process any Night-Bundle scheduled downloads when app opens inside 12 AM–6 AM or on Wi-Fi
     LaunchedEffect(Unit) {
-        downloadManager.processScheduledNightDownloads()
+        withContext(Dispatchers.IO) {
+            runCatching { downloadManager.processScheduledNightDownloads() }
+        }
     }
 
     // Poll Android DownloadManager while any movie download is active
@@ -504,7 +510,9 @@ fun SilverScreenRoot(
         if (downloadManager.hasActiveDownloads()) {
             while (isActive && downloadManager.hasActiveDownloads()) {
                 delay(1200L)
-                downloadManager.refreshStatuses()
+                withContext(Dispatchers.IO) {
+                    runCatching { downloadManager.refreshStatuses() }
+                }
             }
         }
     }
@@ -1835,7 +1843,9 @@ private fun SilverScreenAppShell(
                                     !entitlementState.hasPremiumAccess &&
                                     entitlementState !is TrialEntitlementState.Loading
                                 ) {
-                                    navController.popBackStack()
+                                    if (navController.previousBackStackEntry != null) {
+                                        navController.popBackStack()
+                                    }
                                     if (!isSignedIn || entitlementState is TrialEntitlementState.Guest) {
                                         promptAccountSignIn()
                                     } else {
@@ -1899,7 +1909,11 @@ private fun SilverScreenAppShell(
                                 liveChannels = footballUiState.liveChannels,
                                 liveMatches = footballUiState.matches,
                                 liveNewsBroadcasts = newsUiState.liveBroadcasts,
-                                onBack = { navController.popBackStack() }
+                                onBack = {
+                                    if (navController.previousBackStackEntry != null) {
+                                        navController.popBackStack()
+                                    }
+                                }
                             )
                         }
 
@@ -1918,7 +1932,9 @@ private fun SilverScreenAppShell(
                                 if (!entitlementState.hasPremiumAccess &&
                                     entitlementState !is TrialEntitlementState.Loading
                                 ) {
-                                    navController.popBackStack()
+                                    if (navController.previousBackStackEntry != null) {
+                                        navController.popBackStack()
+                                    }
                                     if (!isSignedIn || entitlementState is TrialEntitlementState.Guest) {
                                         promptAccountSignIn()
                                     } else {
@@ -1931,15 +1947,36 @@ private fun SilverScreenAppShell(
                                 footballUiState.highlights.firstOrNull { it.id == highlightId }
                                     ?: FootballHighlightsRepository.SEED_HIGHLIGHTS.firstOrNull { it.id == highlightId }
                                     ?: footballUiState.highlights.firstOrNull()
-                                    ?: FootballHighlightsRepository.SEED_HIGHLIGHTS.first()
+                                    ?: FootballHighlightsRepository.SEED_HIGHLIGHTS.firstOrNull()
                             }
-                            HighlightPlayerScreen(
-                                initialHighlight = targetHighlight,
-                                relatedHighlights = footballUiState.highlights.ifEmpty {
-                                    FootballHighlightsRepository.SEED_HIGHLIGHTS
-                                },
-                                onBack = { navController.popBackStack() }
-                            )
+                            if (targetHighlight != null) {
+                                HighlightPlayerScreen(
+                                    initialHighlight = targetHighlight,
+                                    relatedHighlights = footballUiState.highlights.ifEmpty {
+                                        FootballHighlightsRepository.SEED_HIGHLIGHTS
+                                    },
+                                    onBack = {
+                                        if (navController.previousBackStackEntry != null) {
+                                            navController.popBackStack()
+                                        }
+                                    }
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    androidx.compose.material3.Button(
+                                        onClick = {
+                                            if (navController.previousBackStackEntry != null) {
+                                                navController.popBackStack()
+                                            }
+                                        }
+                                    ) {
+                                        androidx.compose.material3.Text("Back to Football")
+                                    }
+                                }
+                            }
                         }
                     }
                 }

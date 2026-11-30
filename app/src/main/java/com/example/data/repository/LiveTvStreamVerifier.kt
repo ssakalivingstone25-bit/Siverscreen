@@ -190,7 +190,7 @@ class LiveTvStreamVerifier(
         private const val POSITIVE_TTL_MS = 5 * 60_000L
         private const val NEGATIVE_TTL_MS = 90_000L
         private const val MAX_CACHE_ENTRIES = 256
-        private const val MAX_CONCURRENT_PROBES = 6
+        private const val MAX_CONCURRENT_PROBES = 10
 
         val shared: LiveTvStreamVerifier by lazy { LiveTvStreamVerifier() }
 

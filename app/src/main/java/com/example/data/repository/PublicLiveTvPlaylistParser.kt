@@ -16,7 +16,8 @@ object PublicLiveTvPlaylistParser {
     fun parseM3uPlaylist(
         rawM3u: String,
         countryLabel: String = "Uganda Free-to-Air",
-        idPrefix: String = "ug_iptv_"
+        idPrefix: String = "ug_iptv_",
+        publisherId: String = "system_public_uganda"
     ): List<LiveNewsBroadcast> {
         if (rawM3u.isBlank()) return emptyList()
 
@@ -115,7 +116,7 @@ object PublicLiveTvPlaylistParser {
 
             parsed += LiveNewsBroadcast(
                 id = id,
-                publisherId = "system_public_uganda",
+                publisherId = publisherId,
                 title = "$cleanedChannelName Live",
                 category = "$countryLabel • $cleanGroup",
                 broadcasterName = cleanedChannelName,

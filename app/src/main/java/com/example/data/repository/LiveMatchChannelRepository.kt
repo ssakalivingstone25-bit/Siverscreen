@@ -248,9 +248,16 @@ class LiveMatchChannelRepository(
 
         fun isUgandaSportsChannel(channel: LiveMatchChannel): Boolean {
             if (channel.id.startsWith("ug_", ignoreCase = true)) return true
+            if (channel.id.startsWith("free_", ignoreCase = true) ||
+                channel.publisherId == "system_public"
+            ) {
+                return false
+            }
             val text = "${channel.matchTitle} ${channel.competition} ${channel.homeTeam} ${channel.awayTeam}"
                 .lowercase(Locale.US)
             return text.contains("uganda") ||
+                text.contains("kbs") ||
+                text.contains("spark tv") ||
                 text.contains("ubc") ||
                 text.contains("nbs") ||
                 text.contains("ntv") ||
@@ -259,6 +266,10 @@ class LiveMatchChannelRepository(
                 text.contains("galaxy") ||
                 text.contains("tv west") ||
                 text.contains("tv east") ||
+                text.contains("wan luo") ||
+                text.contains("tooro") ||
+                text.contains("krc") ||
+                text.contains("ktv") ||
                 text.contains("channel 44") ||
                 text.contains("bbs") ||
                 text.contains("sanyuka") ||
@@ -266,6 +277,19 @@ class LiveMatchChannelRepository(
         }
 
         val DEFAULT_SPORTS_CHANNELS = listOf(
+            LiveMatchChannel(
+                id = "free_fifa_plus_sports",
+                publisherId = "system_public",
+                matchTitle = "FIFA+ Live Football & Tournaments",
+                competition = "Global Football Broadcast",
+                homeTeam = "FIFA+",
+                awayTeam = "World Football",
+                streamUrl = "https://jmp2.uk/plu-66997e8d3a4ad20008e50be9.m3u8",
+                qualityLabel = "1080p Full HD",
+                kickoffInfo = "LIVE NOW",
+                liveNow = true,
+                active = true
+            ),
             LiveMatchChannel(
                 id = "free_redbull_tv_sports",
                 publisherId = "system_public",
@@ -276,6 +300,175 @@ class LiveMatchChannelRepository(
                 streamUrl = "https://rbmn-live.akamaized.net/hls/live/590964/BoRB-AT/master.m3u8",
                 qualityLabel = "1080p Full HD",
                 kickoffInfo = "LIVE NOW",
+                liveNow = true,
+                active = true
+            ),
+            LiveMatchChannel(
+                id = "free_real_madrid_tv",
+                publisherId = "system_public",
+                matchTitle = "Real Madrid TV — Training & Club Live",
+                competition = "Global Football Club TV",
+                homeTeam = "Real Madrid",
+                awayTeam = "Club Live",
+                streamUrl = "https://rmtv.akamaized.net/hls/live/2043153/rmtv-es-web/master.m3u8",
+                qualityLabel = "1080p Full HD",
+                kickoffInfo = "LIVE NOW",
+                liveNow = true,
+                active = true
+            ),
+            LiveMatchChannel(
+                id = "free_fubo_sports",
+                publisherId = "system_public",
+                matchTitle = "fubo Sports Network Live",
+                competition = "Global Sports & Combat",
+                homeTeam = "fubo Sports",
+                awayTeam = "Live Studio",
+                streamUrl = "https://dnf08l6u6uxnz.cloudfront.net/master.m3u8",
+                qualityLabel = "720p HD",
+                kickoffInfo = "LIVE NOW",
+                liveNow = true,
+                active = true
+            ),
+            LiveMatchChannel(
+                id = "free_sportsgrid",
+                publisherId = "system_public",
+                matchTitle = "SportsGrid — Live Matchday & Odds Desk",
+                competition = "Global Sports Network",
+                homeTeam = "Matchday",
+                awayTeam = "Analysis",
+                streamUrl = "https://sportsgrid-tribal.amagi.tv/playlist.m3u8",
+                qualityLabel = "1080p Full HD",
+                kickoffInfo = "LIVE NOW",
+                liveNow = true,
+                active = true
+            ),
+            LiveMatchChannel(
+                id = "free_trace_sport_stars",
+                publisherId = "system_public",
+                matchTitle = "Trace Sport Stars — Athlete Stories & Live",
+                competition = "Sports Lifestyle & Features",
+                homeTeam = "Sports",
+                awayTeam = "World",
+                streamUrl = "https://lightning-tracesport-samsungau.amagi.tv/playlist.m3u8",
+                qualityLabel = "1080p Full HD",
+                kickoffInfo = "LIVE NOW",
+                liveNow = true,
+                active = true
+            ),
+            LiveMatchChannel(
+                id = "ug_sports_kbs_tv",
+                publisherId = "system_public_uganda",
+                matchTitle = "KBS TV Uganda — Live Sport & Local Desk",
+                competition = "Uganda FTA • Kampala Live",
+                homeTeam = "KBS TV",
+                awayTeam = "Kampala",
+                streamUrl = "https://kbstv.co.ug/live/abr/master.m3u8",
+                qualityLabel = "720p HD",
+                kickoffInfo = "UGANDA FTA",
+                liveNow = true,
+                active = true
+            ),
+            LiveMatchChannel(
+                id = "ug_sports_spark_tv",
+                publisherId = "system_public_uganda",
+                matchTitle = "Spark TV Uganda — Matchday & Entertainment",
+                competition = "Uganda FTA • Live TV",
+                homeTeam = "Spark TV",
+                awayTeam = "Uganda",
+                streamUrl = "https://ams-2629.antmedia.cloud/LiveApp/streams/spark2026_adaptive.m3u8",
+                qualityLabel = "720p HD",
+                kickoffInfo = "UGANDA FTA",
+                liveNow = true,
+                active = true
+            ),
+            LiveMatchChannel(
+                id = "ug_sports_bbs_tv",
+                publisherId = "system_public_uganda",
+                matchTitle = "BBS TV Uganda — Masaza Cup & Local Sport",
+                competition = "Uganda FTA • Football & Culture",
+                homeTeam = "BBS TV",
+                awayTeam = "Masaza",
+                streamUrl = "https://bbstv.ug/hls/ch01/index.m3u8",
+                qualityLabel = "720p HD",
+                kickoffInfo = "UGANDA FTA",
+                liveNow = true,
+                active = true
+            ),
+            LiveMatchChannel(
+                id = "ug_sports_bukedde_tv_1",
+                publisherId = "system_public_uganda",
+                matchTitle = "Bukedde TV 1 — Local Matchday Coverage",
+                competition = "Uganda FTA • Sports & News",
+                homeTeam = "Kampala",
+                awayTeam = "Live TV",
+                streamUrl = "https://stream.hydeinnovations.com/bukedde1flussonic/index.m3u8",
+                qualityLabel = "720p HD",
+                kickoffInfo = "UGANDA FTA",
+                liveNow = true,
+                active = true
+            ),
+            LiveMatchChannel(
+                id = "ug_sports_bukedde_tv_2",
+                publisherId = "system_public_uganda",
+                matchTitle = "Bukedde TV 2 — Weekend Sport & Entertainment",
+                competition = "Uganda FTA • Live TV",
+                homeTeam = "Uganda",
+                awayTeam = "Studio",
+                streamUrl = "https://stream.hydeinnovations.com/bukedde2flussonic/index.m3u8",
+                qualityLabel = "720p HD",
+                kickoffInfo = "UGANDA FTA",
+                liveNow = true,
+                active = true
+            ),
+            LiveMatchChannel(
+                id = "ug_sports_galaxy_tv",
+                publisherId = "system_public_uganda",
+                matchTitle = "Galaxy TV Uganda — Urban Sports & Live Shows",
+                competition = "Uganda FTA • Live TV",
+                homeTeam = "Galaxy",
+                awayTeam = "Live TV",
+                streamUrl = "https://livestream.galaxytv.ug/jikonkone/playlist.m3u8",
+                qualityLabel = "720p HD",
+                kickoffInfo = "UGANDA FTA",
+                liveNow = true,
+                active = true
+            ),
+            LiveMatchChannel(
+                id = "ug_sports_tv_west",
+                publisherId = "system_public_uganda",
+                matchTitle = "TV West Uganda — Regional Sports & News",
+                competition = "Uganda FTA • Western Region",
+                homeTeam = "Western UG",
+                awayTeam = "Live TV",
+                streamUrl = "https://stream.hydeinnovations.com/tvwest-flussonic/index.m3u8",
+                qualityLabel = "720p HD",
+                kickoffInfo = "UGANDA FTA",
+                liveNow = true,
+                active = true
+            ),
+            LiveMatchChannel(
+                id = "ug_sports_wan_luo_tv",
+                publisherId = "system_public_uganda",
+                matchTitle = "Wan Luo TV — Northern Uganda Sports",
+                competition = "Uganda FTA • Northern Region",
+                homeTeam = "Wan Luo",
+                awayTeam = "Live TV",
+                streamUrl = "https://stream.hydeinnovations.com/luotv-flussonic/index.m3u8",
+                qualityLabel = "720p HD",
+                kickoffInfo = "UGANDA FTA",
+                liveNow = true,
+                active = true
+            ),
+            LiveMatchChannel(
+                id = "ug_sports_channel_44",
+                publisherId = "system_public_uganda",
+                matchTitle = "Channel 44 Uganda — Community Live TV",
+                competition = "Uganda FTA • Kampala Live",
+                homeTeam = "Channel 44",
+                awayTeam = "Uganda",
+                streamUrl = "https://channels.ad-ug.com/live/ch32/index.m3u8",
+                qualityLabel = "720p HD",
+                kickoffInfo = "UGANDA FTA",
                 liveNow = true,
                 active = true
             ),
@@ -319,32 +512,6 @@ class LiveMatchChannelRepository(
                 active = true
             ),
             LiveMatchChannel(
-                id = "ug_sports_bukedde_tv_1",
-                publisherId = "system_public_uganda",
-                matchTitle = "Bukedde TV 1 — Local Matchday Coverage",
-                competition = "Uganda FTA • Sports & News",
-                homeTeam = "Kampala",
-                awayTeam = "Live TV",
-                streamUrl = "https://stream.hydeinnovations.com/bukedde1flussonic/index.m3u8",
-                qualityLabel = "720p HD",
-                kickoffInfo = "UGANDA FTA",
-                liveNow = true,
-                active = true
-            ),
-            LiveMatchChannel(
-                id = "ug_sports_bukedde_tv_2",
-                publisherId = "system_public_uganda",
-                matchTitle = "Bukedde TV 2 — Weekend Sport & Entertainment",
-                competition = "Uganda FTA • Live TV",
-                homeTeam = "Uganda",
-                awayTeam = "Studio",
-                streamUrl = "https://stream.hydeinnovations.com/bukedde2flussonic/index.m3u8",
-                qualityLabel = "720p HD",
-                kickoffInfo = "UGANDA FTA",
-                liveNow = true,
-                active = true
-            ),
-            LiveMatchChannel(
                 id = "ug_sports_salt_tv",
                 publisherId = "system_public_uganda",
                 matchTitle = "Salt TV Uganda — Live Community & Sport",
@@ -352,32 +519,6 @@ class LiveMatchChannelRepository(
                 homeTeam = "Salt TV",
                 awayTeam = "Live Feed",
                 streamUrl = "https://uvotv-aniview.global.ssl.fastly.net/hls/live/2119694/salttv/playlist.m3u8",
-                qualityLabel = "720p HD",
-                kickoffInfo = "UGANDA FTA",
-                liveNow = true,
-                active = true
-            ),
-            LiveMatchChannel(
-                id = "ug_sports_galaxy_tv",
-                publisherId = "system_public_uganda",
-                matchTitle = "Galaxy TV Uganda — Urban Sports & Live Shows",
-                competition = "Uganda FTA • Live TV",
-                homeTeam = "Galaxy",
-                awayTeam = "Live TV",
-                streamUrl = "https://livestream.galaxytv.ug/jikonkone/playlist.m3u8",
-                qualityLabel = "720p HD",
-                kickoffInfo = "UGANDA FTA",
-                liveNow = true,
-                active = true
-            ),
-            LiveMatchChannel(
-                id = "ug_sports_tv_west",
-                publisherId = "system_public_uganda",
-                matchTitle = "TV West Uganda — Regional Sports & News",
-                competition = "Uganda FTA • Western Region",
-                homeTeam = "Western UG",
-                awayTeam = "Live TV",
-                streamUrl = "https://stream.hydeinnovations.com/tvwest-flussonic/index.m3u8",
                 qualityLabel = "720p HD",
                 kickoffInfo = "UGANDA FTA",
                 liveNow = true,

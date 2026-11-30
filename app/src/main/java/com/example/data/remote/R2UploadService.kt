@@ -33,6 +33,7 @@ class R2UploadService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        R2UploadCoordinator.markServiceActive(true)
         when (intent?.action) {
             ACTION_CANCEL_UPLOAD -> {
                 uploadJob?.cancel()
@@ -40,7 +41,7 @@ class R2UploadService : Service() {
                 R2UploadCoordinator.updateState(R2UploadState.Idle)
                 R2UploadCoordinator.emitEvent("Upload cancelled.")
                 stopForegroundCompat()
-                stopSelf()
+                stopSelfCleanly()
                 return START_NOT_STICKY
             }
 
@@ -50,7 +51,7 @@ class R2UploadService : Service() {
                 val uri = runCatching { Uri.parse(uriString) }.getOrNull()
                 val target = R2UploadTarget.entries.firstOrNull { it.name == targetName }
 
-                startForegroundUploadNotification(
+                val enteredForeground = startForegroundUploadNotification(
                     fileName = "Preparing file…",
                     target = target ?: R2UploadTarget.VIDEO,
                     uploadedBytes = 0L,
@@ -60,9 +61,26 @@ class R2UploadService : Service() {
                     isPreparing = true
                 )
 
+                if (!enteredForeground) {
+                    val reason = "Android restricted starting the background upload service. Please retry while app is open."
+                    R2UploadCoordinator.updateState(R2UploadState.Failed(reason, target ?: R2UploadTarget.VIDEO))
+                    R2UploadCoordinator.emitEvent(reason)
+                    stopForegroundCompat()
+                    stopSelfCleanly()
+                    return START_NOT_STICKY
+                }
+
+                if (R2UploadCoordinator.consumePendingCancel()) {
+                    R2UploadCoordinator.updateState(R2UploadState.Idle)
+                    R2UploadCoordinator.emitEvent("Upload cancelled.")
+                    stopForegroundCompat()
+                    stopSelfCleanly()
+                    return START_NOT_STICKY
+                }
+
                 if (uri == null || target == null) {
                     stopForegroundCompat()
-                    stopSelf()
+                    stopSelfCleanly()
                     return START_NOT_STICKY
                 }
 
@@ -75,7 +93,7 @@ class R2UploadService : Service() {
 
             else -> {
                 stopForegroundCompat()
-                stopSelf()
+                stopSelfCleanly()
                 return START_NOT_STICKY
             }
         }
@@ -96,10 +114,11 @@ class R2UploadService : Service() {
             reason = "Paused after reaching Android background time limit. Tap to resume in Curator Studio."
         )
         stopForegroundCompat()
-        stopSelf()
+        stopSelfCleanly()
     }
 
     override fun onDestroy() {
+        R2UploadCoordinator.markServiceActive(false)
         super.onDestroy()
         uploadJob?.cancel()
         serviceScope.cancel()
@@ -156,7 +175,7 @@ class R2UploadService : Service() {
             objectKey = objectKey,
             contentType = metadata.mimeType,
             totalBytes = metadata.sizeBytes,
-            openInputStream = { contentResolver.openInputStream(uri) },
+            openInputStream = { runCatching { contentResolver.openInputStream(uri) }.getOrNull() },
             onProgress = { uploaded, total, part, totalParts ->
                 R2UploadCoordinator.updateState(
                     R2UploadState.Uploading(
@@ -229,11 +248,11 @@ class R2UploadService : Service() {
                 displayTitle = suggestedTitle.ifBlank { metadata.displayName },
                 target = target
             )
-            stopSelf()
+            stopSelfCleanly()
         }.onFailure { err ->
             if (err is CancellationException) {
                 stopForegroundCompat()
-                stopSelf()
+                stopSelfCleanly()
                 return@onFailure
             }
             val reason = err.localizedMessage ?: "Upload failed. Check your network and R2 API token."
@@ -245,7 +264,7 @@ class R2UploadService : Service() {
                 fileName = metadata.displayName,
                 reason = reason
             )
-            stopSelf()
+            stopSelfCleanly()
         }
     }
 
@@ -257,7 +276,7 @@ class R2UploadService : Service() {
         partNumber: Int,
         totalParts: Int,
         isPreparing: Boolean
-    ) {
+    ): Boolean {
         val notification = SilverScreenNotifications.buildUploadProgressNotification(
             context = this,
             fileName = fileName,
@@ -273,12 +292,17 @@ class R2UploadService : Service() {
         } else {
             0
         }
-        ServiceCompat.startForeground(
-            this,
-            SilverScreenNotifications.NOTIFICATION_ID_UPLOAD_PROGRESS,
-            notification,
-            fgsType
-        )
+        return runCatching {
+            ServiceCompat.startForeground(
+                this,
+                SilverScreenNotifications.NOTIFICATION_ID_UPLOAD_PROGRESS,
+                notification,
+                fgsType
+            )
+            true
+        }.onFailure { err ->
+            Log.w(TAG, "Unable to promote R2UploadService to foreground", err)
+        }.getOrDefault(false)
     }
 
     private fun updateProgressNotification(
@@ -313,7 +337,14 @@ class R2UploadService : Service() {
     }
 
     private fun stopForegroundCompat() {
-        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        runCatching {
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        }
+    }
+
+    private fun stopSelfCleanly() {
+        R2UploadCoordinator.markServiceActive(false)
+        runCatching { stopSelf() }
     }
 
     private data class VideoAutoMeta(
@@ -338,14 +369,20 @@ class R2UploadService : Service() {
                 ?.toLongOrNull() ?: 0L
             runtimeSecs = durationMs / 1000L
 
-            val posterBmp = retriever.getFrameAtTime(
-                2_000_000L,
-                MediaMetadataRetriever.OPTION_CLOSEST_SYNC
-            )
+            val posterBmp = runCatching {
+                retriever.getFrameAtTime(
+                    2_000_000L,
+                    MediaMetadataRetriever.OPTION_CLOSEST_SYNC
+                )
+            }.getOrNull()
             if (posterBmp != null) {
-                val bytes = ByteArrayOutputStream().use { out ->
-                    posterBmp.compress(Bitmap.CompressFormat.JPEG, 85, out)
-                    out.toByteArray()
+                val bytes = try {
+                    ByteArrayOutputStream().use { out ->
+                        posterBmp.compress(Bitmap.CompressFormat.JPEG, 85, out)
+                        out.toByteArray()
+                    }
+                } finally {
+                    runCatching { if (!posterBmp.isRecycled) posterBmp.recycle() }
                 }
                 val key = R2Config.sanitizeObjectKey("posters", "${baseName}_poster", "jpg")
                 CloudflareR2Client.uploadStream(
@@ -359,14 +396,20 @@ class R2UploadService : Service() {
             }
 
             val backdropTimeUs = (durationMs * 1000L * 3) / 10
-            val backdropBmp = retriever.getFrameAtTime(
-                backdropTimeUs,
-                MediaMetadataRetriever.OPTION_CLOSEST_SYNC
-            )
+            val backdropBmp = runCatching {
+                retriever.getFrameAtTime(
+                    backdropTimeUs,
+                    MediaMetadataRetriever.OPTION_CLOSEST_SYNC
+                )
+            }.getOrNull()
             if (backdropBmp != null) {
-                val bytes = ByteArrayOutputStream().use { out ->
-                    backdropBmp.compress(Bitmap.CompressFormat.JPEG, 85, out)
-                    out.toByteArray()
+                val bytes = try {
+                    ByteArrayOutputStream().use { out ->
+                        backdropBmp.compress(Bitmap.CompressFormat.JPEG, 85, out)
+                        out.toByteArray()
+                    }
+                } finally {
+                    runCatching { if (!backdropBmp.isRecycled) backdropBmp.recycle() }
                 }
                 val key = R2Config.sanitizeObjectKey("backdrops", "${baseName}_backdrop", "jpg")
                 CloudflareR2Client.uploadStream(
@@ -378,8 +421,9 @@ class R2UploadService : Service() {
                     onProgress = { _, _, _, _ -> }
                 ).onSuccess { backdrop = it }
             }
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed extracting video meta in background", e)
+        } catch (t: Throwable) {
+            if (t is CancellationException) throw t
+            Log.w(TAG, "Failed extracting video meta in background", t)
         } finally {
             runCatching { retriever.release() }
         }
@@ -411,7 +455,7 @@ class R2UploadService : Service() {
                 }
             }
         }
-        val detectedMime = contentResolver.getType(uri).orEmpty()
+        val detectedMime = runCatching { contentResolver.getType(uri).orEmpty() }.getOrDefault("")
         val fallbackExt = when (target) {
             R2UploadTarget.VIDEO -> "mp4"
             R2UploadTarget.POSTER, R2UploadTarget.BACKDROP -> "jpg"
