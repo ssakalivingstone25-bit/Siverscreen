@@ -15,9 +15,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import com.example.ui.components.WrappingFlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -1062,7 +1061,6 @@ private fun CompletedUploadReadyCard(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MovieEditorDialog(
     initial: PublishedMovie?,
@@ -1733,10 +1731,10 @@ private fun MovieEditorDialog(
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurface
                         )
-                        FlowRow(
+                        WrappingFlowRow(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalSpacing = 8.dp,
+                            verticalSpacing = 8.dp
                         ) {
                             uiState.genres.forEach { genre ->
                                 val selected = genre.id in genreIds

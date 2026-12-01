@@ -459,6 +459,7 @@ fun SilverScreenRoot(
     val activePassIntent by passIntentFlow.collectAsStateWithLifecycle(initialValue = null)
     var isSubmittingPassIntent by remember { mutableStateOf(false) }
     var passFeedbackMessage by remember { mutableStateOf<String?>(null) }
+    var rewardedAdFeedback by remember { mutableStateOf<String?>(null) }
     var isAcceptingTrial by remember { mutableStateOf(false) }
     var trialOptInError by remember { mutableStateOf<String?>(null) }
     val awaitingTrialChoice = currentUser != null &&
@@ -678,6 +679,7 @@ fun SilverScreenRoot(
                     onRequestSignIn = { request -> signInPrompt = request },
                     onShowTrialPaywall = { feature ->
                         passFeedbackMessage = null
+                        rewardedAdFeedback = null
                         paywallFeatureLabel = feature
                     },
                     onStartDownload = startMovieDownload,
@@ -793,16 +795,19 @@ fun SilverScreenRoot(
                 )
             },
             adsUiState = adsUiState,
+            rewardedAdFeedback = rewardedAdFeedback,
             onWatchRewardedAd = {
+                rewardedAdFeedback = null
                 SilverScreenAdsManager.showRewardedAd(
                     activity = context.findActivity(),
                     onRewardGranted = {
                         passFeedbackMessage = null
+                        rewardedAdFeedback = null
                         paywallFeatureLabel = null
                         pendingBannerMessage = "2-hour Rewarded Pass unlocked! Enjoy ad-free movies, live football, and downloads."
                     },
                     onNotCompleted = { reason ->
-                        passFeedbackMessage = reason
+                        rewardedAdFeedback = reason
                     }
                 )
             },
@@ -832,7 +837,9 @@ fun SilverScreenRoot(
             onOpenFreeNews = { pendingFreeHubTab = PulseHubTab.HEADLINES },
             onOpenFreeFootballScores = { pendingFreeHubTab = PulseHubTab.FOOTBALL },
             onDismiss = {
+                SilverScreenAdsManager.cancelPendingRewarded()
                 passFeedbackMessage = null
+                rewardedAdFeedback = null
                 paywallFeatureLabel = null
             }
         )
@@ -868,6 +875,12 @@ fun SilverScreenRoot(
                 if (!isAcceptingTrial && signedInUid.isNotBlank()) {
                     trialOptInError = null
                     membershipRepository.declineFreeTrial(signedInUid)
+                    SilverScreenAdsManager.ensureInitialized(
+                        context = appContext,
+                        isKidsMode = adsUiState.isKidsMode
+                    )
+                    SilverScreenAdsManager.preloadInterstitial(appContext)
+                    SilverScreenAdsManager.preloadRewarded(appContext)
                     pendingBannerMessage = "Free ad-supported tier active. Radio, News & Scores stay free with ads."
                 }
             }
@@ -1121,18 +1134,6 @@ private fun SilverScreenAppShell(
         currentRoute?.startsWith("highlight_player") == true ||
         currentRoute == DetailRoutes.CURATOR_STUDIO
 
-    val navigateToTopDestination: (TopDestination) -> Unit = { dest ->
-        runCatching {
-            navController.navigate(dest.route) {
-                popUpTo(navController.graph.findStartDestination().id) {
-                    saveState = true
-                }
-                launchSingleTop = true
-                restoreState = true
-            }
-        }
-    }
-
     val hasEffectivePremiumAccess = entitlementState.hasPremiumAccess || adsUiState.hasActiveRewardedPass()
     val isAdFree = entitlementState is TrialEntitlementState.CuratorUnlimited ||
         entitlementState is TrialEntitlementState.ActiveSubscription ||
@@ -1140,6 +1141,31 @@ private fun SilverScreenAppShell(
         adsUiState.hasActiveRewardedPass()
     val isSubjectToAds = entitlementState !is TrialEntitlementState.Loading && !isAdFree
     val hostActivity = remember(context) { context.findActivity() }
+
+    val navigateToTopDestination: (TopDestination) -> Unit = { dest ->
+        val navigateNow = {
+            runCatching {
+                navController.navigate(dest.route) {
+                    popUpTo(navController.graph.findStartDestination().id) {
+                        saveState = true
+                    }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+            }
+            Unit
+        }
+        if (currentRoute != null && currentRoute != dest.route && isSubjectToAds) {
+            SilverScreenAdsManager.showInterstitialIfReady(
+                activity = hostActivity,
+                isKidsMode = adsUiState.isKidsMode,
+                hasPaidSubscription = false,
+                onProceed = navigateNow
+            )
+        } else {
+            navigateNow()
+        }
+    }
 
     val navigateWithOptionalInterstitial: (String) -> Unit = { targetRoute ->
         SilverScreenAdsManager.showInterstitialIfReady(
@@ -1381,7 +1407,8 @@ private fun SilverScreenAppShell(
                             )
                         }
                         UnityBannerAdBar(
-                            visible = isSubjectToAds
+                            visible = isSubjectToAds,
+                            onOpenPassOptions = { onShowTrialPaywall("Ad-Free 2h Pass") }
                         )
                         if (!useNavRail) {
                             SilverScreenBottomBar(
@@ -1590,7 +1617,19 @@ private fun SilverScreenAppShell(
                                 onSelectRadioCategory = radioViewModel::selectCategory,
                                 onRadioSearchQueryChange = radioViewModel::onSearchQueryChange,
                                 onRefreshRadio = { radioViewModel.refresh(forceRefresh = true) },
-                                onPlayOrToggleRadio = { station -> RadioAudioManager.playOrToggle(appContext, station) },
+                                onPlayOrToggleRadio = { station ->
+                                    val isStartingNew = radioPlaybackState.activeStation?.id != station.id
+                                    if (isStartingNew && isSubjectToAds) {
+                                        SilverScreenAdsManager.showInterstitialIfReady(
+                                            activity = hostActivity,
+                                            isKidsMode = adsUiState.isKidsMode,
+                                            hasPaidSubscription = false,
+                                            onProceed = { RadioAudioManager.playOrToggle(appContext, station) }
+                                        )
+                                    } else {
+                                        RadioAudioManager.playOrToggle(appContext, station)
+                                    }
+                                },
                                 onToggleRadioMute = { RadioAudioManager.toggleMute() }
                             )
                         }

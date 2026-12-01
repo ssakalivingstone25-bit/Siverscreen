@@ -45,9 +45,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
 import com.example.R
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material3.FilterChip
+import com.example.ui.components.WrappingFlowRow
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.ui.text.font.FontWeight
@@ -445,7 +444,6 @@ fun FavoritesScreen(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DataSaverSettingsCard(
     autoDataSaverOnMobileData: Boolean,
@@ -488,9 +486,10 @@ private fun DataSaverSettingsCard(
                 )
             }
 
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+            WrappingFlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalSpacing = 8.dp,
+                verticalSpacing = 6.dp
             ) {
                 DownloadScheduleMode.entries.forEach { mode ->
                     val selected = mode == downloadScheduleMode

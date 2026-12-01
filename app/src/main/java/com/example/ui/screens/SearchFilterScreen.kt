@@ -4,9 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import com.example.ui.components.WrappingFlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -379,7 +378,7 @@ fun SearchFilterScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DetailedFilterModalSheet(
     initialState: SearchFilterState,
@@ -426,10 +425,10 @@ private fun DetailedFilterModalSheet(
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                FlowRow(
+                WrappingFlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalSpacing = 8.dp,
+                    verticalSpacing = 8.dp
                 ) {
                     SortOption.entries.forEach { option ->
                         FilterChip(
@@ -576,10 +575,10 @@ private fun DetailedFilterModalSheet(
                         text = "Genres",
                         style = MaterialTheme.typography.titleSmall
                     )
-                    FlowRow(
+                    WrappingFlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalSpacing = 8.dp,
+                        verticalSpacing = 8.dp
                     ) {
                         genres.forEach { genre ->
                             val selected = genre.id in draft.selectedGenreIds

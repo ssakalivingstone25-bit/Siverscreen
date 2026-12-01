@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import java.lang.ref.WeakReference
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -32,6 +33,7 @@ data class UnityAdsUiState(
     val isRewardedReady: Boolean = false,
     val isLoadingInterstitial: Boolean = false,
     val isLoadingRewarded: Boolean = false,
+    val isWaitingToShowRewarded: Boolean = false,
     val isShowingFullScreenAd: Boolean = false,
     val rewardedUnlockUntilMs: Long = 0L,
     val lastInterstitialShownAtMs: Long = 0L,
@@ -66,6 +68,13 @@ object SilverScreenAdsManager {
 
     private const val MAX_AD_LOAD_RETRIES = 3
     private const val AD_RETRY_DELAY_MS = 10_000L
+    private const val REWARDED_WAIT_TIMEOUT_MS = 12_000L
+
+    private data class PendingRewardedRequest(
+        val activityRef: WeakReference<Activity>,
+        val onRewardGranted: () -> Unit,
+        val onNotCompleted: (String) -> Unit
+    )
 
     private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
     private val initRequested = AtomicBoolean(false)
@@ -73,6 +82,18 @@ object SilverScreenAdsManager {
     private val loadingRewarded = AtomicBoolean(false)
     private val interstitialRetryCount = AtomicInteger(0)
     private val rewardedRetryCount = AtomicInteger(0)
+
+    @Volatile
+    internal var bypassNativeSdkForTests: Boolean = false
+
+    @Volatile
+    private var pendingRewarded: PendingRewardedRequest? = null
+    private val pendingRewardedTimeoutRunnable = Runnable {
+        val pending = pendingRewarded ?: return@Runnable
+        pendingRewarded = null
+        _state.update { it.copy(isWaitingToShowRewarded = false) }
+        pending.onNotCompleted("Rewarded ad is taking too long to load. Please check your connection and try again.")
+    }
 
     private val _state = MutableStateFlow(UnityAdsUiState())
     val state: StateFlow<UnityAdsUiState> = _state.asStateFlow()
@@ -109,6 +130,9 @@ object SilverScreenAdsManager {
         }
 
         applyUnityPrivacyMetaData(appContext, isKidsMode)
+        if (bypassNativeSdkForTests) {
+            return
+        }
 
         val alreadyInitialized = runCatching { UnityAds.isInitialized }.getOrDefault(false)
         if (alreadyInitialized) {
@@ -168,13 +192,18 @@ object SilverScreenAdsManager {
                         Log.w(TAG, "Unity Ads init failed [$error]: $message")
                         initRequested.set(false)
                         runOnMain {
+                            val pending = pendingRewarded
+                            pendingRewarded = null
+                            mainHandler.removeCallbacks(pendingRewardedTimeoutRunnable)
                             _state.update {
                                 it.copy(
                                     isInitialized = false,
                                     isInitializing = false,
+                                    isWaitingToShowRewarded = false,
                                     lastError = message ?: "Ads initialization failed"
                                 )
                             }
+                            pending?.onNotCompleted("Unable to reach Unity Ads (${message ?: "check internet"}). Try again.")
                         }
                     }
                 }
@@ -182,12 +211,38 @@ object SilverScreenAdsManager {
         }.onFailure { err ->
             Log.w(TAG, "Unity Ads initialize threw", err)
             initRequested.set(false)
+            val pending = pendingRewarded
+            pendingRewarded = null
+            runCatching { mainHandler.removeCallbacks(pendingRewardedTimeoutRunnable) }
             _state.update {
                 it.copy(
                     isInitialized = false,
                     isInitializing = false,
+                    isWaitingToShowRewarded = false,
                     lastError = err.localizedMessage
                 )
+            }
+            pending?.onNotCompleted("Unable to start Unity Ads right now.")
+        }
+    }
+
+    fun ensureInitialized(
+        context: Context,
+        testMode: Boolean = _state.value.isTestMode,
+        isKidsMode: Boolean = _state.value.isKidsMode
+    ) {
+        val appContext = context.applicationContext ?: context
+        val current = _state.value
+        if (!current.isInitialized && !current.isInitializing) {
+            initialize(appContext, testMode = testMode, isKidsMode = isKidsMode)
+        } else if (current.isInitialized) {
+            if (!current.isInterstitialReady) {
+                interstitialRetryCount.set(0)
+                preloadInterstitial(appContext)
+            }
+            if (!current.isRewardedReady) {
+                rewardedRetryCount.set(0)
+                preloadRewarded(appContext)
             }
         }
     }
@@ -296,10 +351,21 @@ object SilverScreenAdsManager {
                         loadingRewarded.set(false)
                         rewardedRetryCount.set(0)
                         runOnMain {
+                            val pending = pendingRewarded
+                            pendingRewarded = null
+                            mainHandler.removeCallbacks(pendingRewardedTimeoutRunnable)
                             _state.update {
                                 it.copy(
                                     isRewardedReady = true,
-                                    isLoadingRewarded = false
+                                    isLoadingRewarded = false,
+                                    isWaitingToShowRewarded = false
+                                )
+                            }
+                            if (pending != null) {
+                                showRewardedAd(
+                                    activity = pending.activityRef.get(),
+                                    onRewardGranted = pending.onRewardGranted,
+                                    onNotCompleted = pending.onNotCompleted
                                 )
                             }
                         }
@@ -312,16 +378,24 @@ object SilverScreenAdsManager {
                     ) {
                         loadingRewarded.set(false)
                         Log.d(TAG, "Rewarded failed to load [$error]: $message")
+                        val attempt = rewardedRetryCount.incrementAndGet()
                         runOnMain {
+                            val pending = if (attempt > MAX_AD_LOAD_RETRIES) pendingRewarded else null
+                            if (pending != null) {
+                                pendingRewarded = null
+                                mainHandler.removeCallbacks(pendingRewardedTimeoutRunnable)
+                            }
                             _state.update {
                                 it.copy(
                                     isRewardedReady = false,
-                                    isLoadingRewarded = false
+                                    isLoadingRewarded = false,
+                                    isWaitingToShowRewarded = pendingRewarded != null
                                 )
                             }
+                            pending?.onNotCompleted("No rewarded video ad is available right now. Please try again shortly.")
                         }
-                        if (rewardedRetryCount.incrementAndGet() <= MAX_AD_LOAD_RETRIES) {
-                            mainHandler.postDelayed({ preloadRewarded(appContext) }, AD_RETRY_DELAY_MS)
+                        if (attempt <= MAX_AD_LOAD_RETRIES) {
+                            mainHandler.postDelayed({ preloadRewarded(appContext) }, if (pendingRewarded != null) 2_000L else AD_RETRY_DELAY_MS)
                         }
                     }
                 }
@@ -329,12 +403,17 @@ object SilverScreenAdsManager {
         }.onFailure { err ->
             loadingRewarded.set(false)
             Log.w(TAG, "Rewarded load threw", err)
+            val pending = pendingRewarded
+            pendingRewarded = null
+            runCatching { mainHandler.removeCallbacks(pendingRewardedTimeoutRunnable) }
             _state.update {
                 it.copy(
                     isRewardedReady = false,
-                    isLoadingRewarded = false
+                    isLoadingRewarded = false,
+                    isWaitingToShowRewarded = false
                 )
             }
+            pending?.onNotCompleted("Unable to load rewarded ad right now.")
         }
     }
 
@@ -467,18 +546,25 @@ object SilverScreenAdsManager {
             onNotCompleted("Unity Ads is not supported on this device.")
             return
         }
-        if (!current.isInitialized) {
-            initialize(appContext)
-            onNotCompleted("Preparing Unity Ads — please try again in a moment.")
-            return
-        }
         if (current.isShowingFullScreenAd) {
             onNotCompleted("An ad is already open.")
             return
         }
-        if (!current.isRewardedReady) {
-            preloadRewarded(appContext)
-            onNotCompleted("Loading rewarded video ad — tap again in a few seconds.")
+        if (!current.isInitialized || !current.isRewardedReady) {
+            pendingRewarded = PendingRewardedRequest(
+                activityRef = WeakReference(activity),
+                onRewardGranted = onRewardGranted,
+                onNotCompleted = onNotCompleted
+            )
+            mainHandler.removeCallbacks(pendingRewardedTimeoutRunnable)
+            mainHandler.postDelayed(pendingRewardedTimeoutRunnable, REWARDED_WAIT_TIMEOUT_MS)
+            _state.update { it.copy(isWaitingToShowRewarded = true) }
+            if (!current.isInitialized) {
+                ensureInitialized(appContext)
+            } else {
+                rewardedRetryCount.set(0)
+                preloadRewarded(appContext)
+            }
             return
         }
 
@@ -568,12 +654,20 @@ object SilverScreenAdsManager {
         }
     }
 
+    fun cancelPendingRewarded() {
+        pendingRewarded = null
+        runCatching { mainHandler.removeCallbacks(pendingRewardedTimeoutRunnable) }
+        _state.update { it.copy(isWaitingToShowRewarded = false) }
+    }
+
     internal fun setStateForTests(transform: (UnityAdsUiState) -> UnityAdsUiState) {
         _state.update(transform)
     }
 
     internal fun resetForTests() {
         runCatching { mainHandler.removeCallbacksAndMessages(null) }
+        bypassNativeSdkForTests = false
+        pendingRewarded = null
         initRequested.set(false)
         loadingInterstitial.set(false)
         loadingRewarded.set(false)

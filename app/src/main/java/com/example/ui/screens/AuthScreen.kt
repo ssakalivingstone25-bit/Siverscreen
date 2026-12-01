@@ -12,9 +12,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
+import com.example.ui.components.WrappingFlowRow
 import com.example.ui.components.FestiveSnowAndSparklesCanvas
 import com.example.ui.components.FestiveTwinklingLightsStrand
 import com.example.ui.components.TermsOfServiceSheet
@@ -61,7 +60,6 @@ import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.Crown
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AuthScreen(
     onAuthSuccess: () -> Unit,
@@ -263,18 +261,18 @@ fun AuthScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
 
-                        FlowRow(
+                        WrappingFlowRow(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(top = 4.dp),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalArrangement = Arrangement.Center
+                            horizontalSpacing = 0.dp,
+                            verticalSpacing = 2.dp,
+                            centerRows = true
                         ) {
                             Text(
                                 text = "By continuing, you agree to our ",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.align(Alignment.CenterVertically)
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
                                 text = stringResource(R.string.action_terms_of_service),
@@ -284,7 +282,6 @@ fun AuthScreen(
                                     textDecoration = TextDecoration.Underline
                                 ),
                                 modifier = Modifier
-                                    .align(Alignment.CenterVertically)
                                     .clickable { showTermsSheet = true }
                                     .padding(horizontal = 4.dp, vertical = 6.dp)
                                     .testTag("auth_terms_of_service_link")
@@ -292,8 +289,7 @@ fun AuthScreen(
                             Text(
                                 text = " & ",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.align(Alignment.CenterVertically)
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
                                 text = stringResource(R.string.action_privacy_policy),
@@ -303,7 +299,6 @@ fun AuthScreen(
                                     textDecoration = TextDecoration.Underline
                                 ),
                                 modifier = Modifier
-                                    .align(Alignment.CenterVertically)
                                     .clickable { PrivacyPolicyHelper.openPrivacyPolicy(context) }
                                     .padding(horizontal = 4.dp, vertical = 6.dp)
                                     .testTag("auth_privacy_policy_link")

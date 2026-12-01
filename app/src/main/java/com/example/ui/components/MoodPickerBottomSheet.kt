@@ -3,8 +3,6 @@ package com.example.ui.components
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,7 +26,7 @@ enum class MovieMood(val title: String, val subtitle: String, val keyword: Strin
     SCI_FI("Mind-Bending Sci-Fi", "Futuristic worlds & sci-fi adventures", "Sci-Fi");
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MoodPickerBottomSheet(
     selectedMood: MovieMood?,
@@ -55,10 +53,10 @@ fun MoodPickerBottomSheet(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            FlowRow(
+            WrappingFlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalSpacing = 8.dp,
+                verticalSpacing = 8.dp
             ) {
                 Surface(
                     shape = RoundedCornerShape(16.dp),

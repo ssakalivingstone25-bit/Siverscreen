@@ -5,8 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -263,7 +261,7 @@ fun MembershipStatusPill(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TrialPaywallSheet(
     featureLabel: String,
@@ -276,6 +274,7 @@ fun TrialPaywallSheet(
     onCancelPassIntent: (String) -> Unit = {},
     onRequestSignInForPass: () -> Unit = {},
     adsUiState: UnityAdsUiState = UnityAdsUiState(),
+    rewardedAdFeedback: String? = null,
     onWatchRewardedAd: () -> Unit = {},
     onAcceptFreeTrial: (() -> Unit)? = null,
     isAcceptingTrial: Boolean = false,
@@ -535,9 +534,10 @@ fun TrialPaywallSheet(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        val isBusy = adsUiState.isShowingFullScreenAd || adsUiState.isWaitingToShowRewarded
                         Button(
                             onClick = onWatchRewardedAd,
-                            enabled = !adsUiState.isShowingFullScreenAd,
+                            enabled = !isBusy,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = AmberPrimary,
                                 contentColor = Color.Black
@@ -547,21 +547,38 @@ fun TrialPaywallSheet(
                                 .height(48.dp)
                                 .testTag("paywall_watch_rewarded_ad_button")
                         ) {
-                            Icon(
-                                imageVector = FontAwesomeIcons.Solid.PlayCircle,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
+                            if (adsUiState.isWaitingToShowRewarded) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    color = Color.Black,
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = FontAwesomeIcons.Solid.PlayCircle,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = when {
                                     adsUiState.isShowingFullScreenAd -> "Playing Rewarded Ad..."
+                                    adsUiState.isWaitingToShowRewarded -> "Loading & Starting Ad..."
                                     rewardedRemaining != null -> "Watch Ad to Extend 2h Pass"
                                     adsUiState.isRewardedReady -> "Watch Short Ad • Unlock 2h Pass"
                                     adsUiState.isLoadingRewarded -> "Loading Rewarded Ad..."
                                     else -> "Watch Short Ad • Unlock 2h Pass"
                                 },
                                 fontWeight = FontWeight.Bold
+                            )
+                        }
+                        if (!rewardedAdFeedback.isNullOrBlank()) {
+                            Text(
+                                text = rewardedAdFeedback,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.testTag("paywall_rewarded_ad_feedback")
                             )
                         }
                     }
@@ -696,15 +713,15 @@ fun TrialPaywallSheet(
                 )
             }
 
-            FlowRow(
+            WrappingFlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-                verticalArrangement = Arrangement.Center
+                horizontalSpacing = 4.dp,
+                verticalSpacing = 2.dp,
+                centerRows = true
             ) {
                 TextButton(
                     onClick = { showTermsSheet = true },
                     modifier = Modifier
-                        .align(Alignment.CenterVertically)
                         .minimumInteractiveComponentSize()
                         .testTag("trial_paywall_terms_button")
                 ) {
@@ -716,13 +733,11 @@ fun TrialPaywallSheet(
                 }
                 Text(
                     text = "•",
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                    modifier = Modifier.align(Alignment.CenterVertically)
+                    color = MaterialTheme.colorScheme.outlineVariant
                 )
                 TextButton(
                     onClick = { PrivacyPolicyHelper.openPrivacyPolicy(context) },
                     modifier = Modifier
-                        .align(Alignment.CenterVertically)
                         .minimumInteractiveComponentSize()
                         .testTag("trial_paywall_privacy_policy_button")
                 ) {
@@ -734,13 +749,11 @@ fun TrialPaywallSheet(
                 }
                 Text(
                     text = "•",
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                    modifier = Modifier.align(Alignment.CenterVertically)
+                    color = MaterialTheme.colorScheme.outlineVariant
                 )
                 TextButton(
                     onClick = onDismiss,
                     modifier = Modifier
-                        .align(Alignment.CenterVertically)
                         .minimumInteractiveComponentSize()
                 ) {
                     Text(
