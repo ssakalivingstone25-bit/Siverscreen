@@ -86,6 +86,7 @@ import compose.icons.fontawesomeicons.solid.Newspaper
 import compose.icons.fontawesomeicons.solid.Search
 import compose.icons.fontawesomeicons.solid.SignInAlt
 import compose.icons.fontawesomeicons.solid.SignOutAlt
+import compose.icons.fontawesomeicons.solid.FileAlt
 import compose.icons.fontawesomeicons.solid.Lock
 import compose.icons.fontawesomeicons.solid.ShieldAlt
 import compose.icons.fontawesomeicons.solid.Video
@@ -154,6 +155,7 @@ fun SilverScreenTopBar(
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var showProfileMenu by remember { mutableStateOf(false) }
+    var showTermsSheet by remember { mutableStateOf(false) }
     val castState by SilverScreenCastManager.state.collectAsStateWithLifecycle()
 
     Column(modifier = modifier) {
@@ -372,6 +374,28 @@ fun SilverScreenTopBar(
                                 modifier = Modifier.testTag("profile_privacy_policy_item")
                             )
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = stringResource(R.string.action_terms_of_service),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = FontAwesomeIcons.Solid.FileAlt,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                onClick = {
+                                    showProfileMenu = false
+                                    showTermsSheet = true
+                                },
+                                modifier = Modifier.testTag("profile_terms_of_service_item")
+                            )
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             if (isCuratorAdmin) {
                                 DropdownMenuItem(
                                     text = {
@@ -492,6 +516,28 @@ fun SilverScreenTopBar(
                                 },
                                 modifier = Modifier.testTag("profile_privacy_policy_item")
                             )
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = stringResource(R.string.action_terms_of_service),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = FontAwesomeIcons.Solid.FileAlt,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                onClick = {
+                                    showProfileMenu = false
+                                    showTermsSheet = true
+                                },
+                                modifier = Modifier.testTag("profile_terms_of_service_item")
+                            )
                         }
                     }
                 }
@@ -513,6 +559,10 @@ fun SilverScreenTopBar(
                     )
                 )
         )
+    }
+
+    if (showTermsSheet) {
+        TermsOfServiceSheet(onDismiss = { showTermsSheet = false })
     }
 }
 

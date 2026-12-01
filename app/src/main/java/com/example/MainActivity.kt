@@ -107,6 +107,7 @@ import com.example.ui.components.SilverScreenBottomBar
 import com.example.ui.components.SilverScreenNavRail
 import com.example.ui.components.SilverScreenTopBar
 import com.example.ui.components.TopDestination
+import com.example.ui.components.TrialOptInSheet
 import com.example.ui.components.TrialPaywallSheet
 import com.example.ui.components.UnityBannerAdBar
 import com.example.ui.components.findActivity
@@ -458,6 +459,11 @@ fun SilverScreenRoot(
     val activePassIntent by passIntentFlow.collectAsStateWithLifecycle(initialValue = null)
     var isSubmittingPassIntent by remember { mutableStateOf(false) }
     var passFeedbackMessage by remember { mutableStateOf<String?>(null) }
+    var isAcceptingTrial by remember { mutableStateOf(false) }
+    var trialOptInError by remember { mutableStateOf<String?>(null) }
+    val awaitingTrialChoice = currentUser != null &&
+        !isAdminUser &&
+        (entitlementState as? TrialEntitlementState.FreeAdSupported)?.awaitingTrialChoice == true
 
     var signInPrompt by remember { mutableStateOf<SignInPromptRequest?>(null) }
     var paywallFeatureLabel by remember { mutableStateOf<String?>(null) }
@@ -552,7 +558,8 @@ fun SilverScreenRoot(
 
         pendingDownloadAfterAuth?.let { queuedMovie ->
             when {
-                entitlementState is TrialEntitlementState.Loading && !adsUiState.hasActiveRewardedPass() -> Unit
+                (entitlementState is TrialEntitlementState.Loading || awaitingTrialChoice) &&
+                    !adsUiState.hasActiveRewardedPass() -> Unit
                 hasEffectivePremiumAccess -> {
                     pendingBannerMessage = startMovieDownload(queuedMovie)
                     pendingDownloadAfterAuth = null
@@ -566,7 +573,8 @@ fun SilverScreenRoot(
 
         pendingPremiumActionAfterAuth?.let { queuedAction ->
             when {
-                entitlementState is TrialEntitlementState.Loading && !adsUiState.hasActiveRewardedPass() -> Unit
+                (entitlementState is TrialEntitlementState.Loading || awaitingTrialChoice) &&
+                    !adsUiState.hasActiveRewardedPass() -> Unit
                 hasEffectivePremiumAccess -> {
                     pendingPostAuthRoute = when (queuedAction) {
                         is PendingPremiumAction.WatchMovie -> DetailRoutes.moviePlayer(
@@ -730,8 +738,14 @@ fun SilverScreenRoot(
         )
     }
 
+    val freeAdSupportedState = entitlementState as? TrialEntitlementState.FreeAdSupported
     val activePaywallFeature = paywallFeatureLabel
     if (activePaywallFeature != null) {
+        val canOfferTrialFromPaywall = freeAdSupportedState != null &&
+            !freeAdSupportedState.hasAcceptedTrialBefore &&
+            currentUser != null &&
+            !isAdminUser
+        val signedInUidForPaywall = currentUser?.uid.orEmpty()
         TrialPaywallSheet(
             featureLabel = activePaywallFeature,
             entitlementState = entitlementState,
@@ -792,12 +806,70 @@ fun SilverScreenRoot(
                     }
                 )
             },
+            onAcceptFreeTrial = if (canOfferTrialFromPaywall && signedInUidForPaywall.isNotBlank()) {
+                {
+                    if (!isAcceptingTrial) {
+                        rootScope.launch {
+                            isAcceptingTrial = true
+                            passFeedbackMessage = null
+                            membershipRepository.acceptFreeTrial(signedInUidForPaywall)
+                                .onSuccess {
+                                    paywallFeatureLabel = null
+                                    pendingBannerMessage = "7-day ad-free trial activated! Enjoy all movies and live football."
+                                }
+                                .onFailure { err ->
+                                    passFeedbackMessage = err.localizedMessage ?: "Unable to activate free trial right now."
+                                }
+                            isAcceptingTrial = false
+                        }
+                    }
+                }
+            } else {
+                null
+            },
+            isAcceptingTrial = isAcceptingTrial,
             onOpenFreeRadio = { pendingFreeHubTab = PulseHubTab.RADIO },
             onOpenFreeNews = { pendingFreeHubTab = PulseHubTab.HEADLINES },
             onOpenFreeFootballScores = { pendingFreeHubTab = PulseHubTab.FOOTBALL },
             onDismiss = {
                 passFeedbackMessage = null
                 paywallFeatureLabel = null
+            }
+        )
+    }
+
+    if (awaitingTrialChoice &&
+        signInPrompt == null &&
+        activePaywallFeature == null &&
+        freeAdSupportedState != null
+    ) {
+        val signedInUid = currentUser?.uid.orEmpty()
+        TrialOptInSheet(
+            hasAcceptedTrialBefore = freeAdSupportedState.hasAcceptedTrialBefore,
+            isAcceptingTrial = isAcceptingTrial,
+            errorMessage = trialOptInError,
+            onAcceptTrial = {
+                if (!isAcceptingTrial && signedInUid.isNotBlank()) {
+                    rootScope.launch {
+                        isAcceptingTrial = true
+                        trialOptInError = null
+                        membershipRepository.acceptFreeTrial(signedInUid)
+                            .onSuccess {
+                                pendingBannerMessage = "7-day ad-free trial activated! Enjoy all movies and live football."
+                            }
+                            .onFailure { err ->
+                                trialOptInError = err.localizedMessage ?: "Unable to activate free trial right now."
+                            }
+                        isAcceptingTrial = false
+                    }
+                }
+            },
+            onDeclineTrial = {
+                if (!isAcceptingTrial && signedInUid.isNotBlank()) {
+                    trialOptInError = null
+                    membershipRepository.declineFreeTrial(signedInUid)
+                    pendingBannerMessage = "Free ad-supported tier active. Radio, News & Scores stay free with ads."
+                }
             }
         )
     }
@@ -1062,14 +1134,18 @@ private fun SilverScreenAppShell(
     }
 
     val hasEffectivePremiumAccess = entitlementState.hasPremiumAccess || adsUiState.hasActiveRewardedPass()
-    val hasPaidSubscription = entitlementState is TrialEntitlementState.ActiveSubscription
+    val isAdFree = entitlementState is TrialEntitlementState.CuratorUnlimited ||
+        entitlementState is TrialEntitlementState.ActiveSubscription ||
+        entitlementState is TrialEntitlementState.ActiveTrial ||
+        adsUiState.hasActiveRewardedPass()
+    val isSubjectToAds = entitlementState !is TrialEntitlementState.Loading && !isAdFree
     val hostActivity = remember(context) { context.findActivity() }
 
     val navigateWithOptionalInterstitial: (String) -> Unit = { targetRoute ->
         SilverScreenAdsManager.showInterstitialIfReady(
             activity = hostActivity,
             isKidsMode = adsUiState.isKidsMode,
-            hasPaidSubscription = hasPaidSubscription,
+            hasPaidSubscription = !isSubjectToAds,
             onProceed = {
                 runCatching {
                     navController.navigate(targetRoute) {
@@ -1305,7 +1381,7 @@ private fun SilverScreenAppShell(
                             )
                         }
                         UnityBannerAdBar(
-                            visible = !hasPaidSubscription && !adsUiState.hasActiveRewardedPass()
+                            visible = isSubjectToAds
                         )
                         if (!useNavRail) {
                             SilverScreenBottomBar(
@@ -1399,11 +1475,7 @@ private fun SilverScreenAppShell(
                                     }
                                 },
                                 onOpenMovieDetail = { movie ->
-                                    runCatching {
-                                        navController.navigate(DetailRoutes.movieDetail(movie)) {
-                                            launchSingleTop = true
-                                        }
-                                    }
+                                    navigateWithOptionalInterstitial(DetailRoutes.movieDetail(movie))
                                 },
                                 onWatchMovie = handleWatchMovie,
                                 onDownloadMovie = promptDownloadSignIn,
@@ -1458,11 +1530,7 @@ private fun SilverScreenAppShell(
                                 onApplyFilters = searchViewModel::applyFilters,
                                 onClearFilters = searchViewModel::clearFilters,
                                 onMovieClick = { movie ->
-                                    runCatching {
-                                        navController.navigate(DetailRoutes.movieDetail(movie)) {
-                                            launchSingleTop = true
-                                        }
-                                    }
+                                    navigateWithOptionalInterstitial(DetailRoutes.movieDetail(movie))
                                 },
                                 onToggleFavorite = { movie, isCurrentlyFav ->
                                     promptFavoriteSignIn(movie, isCurrentlyFav) {
@@ -1534,11 +1602,7 @@ private fun SilverScreenAppShell(
                                 downloads = downloads,
                                 onSelectVj = vjHubViewModel::selectVj,
                                 onOpenMovieDetail = { movie ->
-                                    runCatching {
-                                        navController.navigate(DetailRoutes.movieDetail(movie)) {
-                                            launchSingleTop = true
-                                        }
-                                    }
+                                    navigateWithOptionalInterstitial(DetailRoutes.movieDetail(movie))
                                 },
                                 onWatchMovie = handleWatchMovie,
                                 onDownloadMovie = promptDownloadSignIn,
@@ -1581,11 +1645,7 @@ private fun SilverScreenAppShell(
                                 onDownloadNowOverride = onDownloadNowOverride,
                                 onSignInClick = promptAccountSignIn,
                                 onOpenMovieDetail = { movie ->
-                                    runCatching {
-                                        navController.navigate(DetailRoutes.movieDetail(movie)) {
-                                            launchSingleTop = true
-                                        }
-                                    }
+                                    navigateWithOptionalInterstitial(DetailRoutes.movieDetail(movie))
                                 },
                                 onWatchMovie = handleWatchMovie,
                                 onDownloadMovie = promptDownloadSignIn,
@@ -1639,11 +1699,7 @@ private fun SilverScreenAppShell(
                                 onPlayDownloadedMovie = handlePlayDownloadedMovie,
                                 onRemoveDownload = onRemoveDownload,
                                 onOpenMovieDetail = { related ->
-                                    runCatching {
-                                        navController.navigate(DetailRoutes.movieDetail(related)) {
-                                            launchSingleTop = true
-                                        }
-                                    }
+                                    navigateWithOptionalInterstitial(DetailRoutes.movieDetail(related))
                                 },
                                 onToggleFavorite = { movie, isCurrentlyFav ->
                                     promptFavoriteSignIn(movie, isCurrentlyFav) {

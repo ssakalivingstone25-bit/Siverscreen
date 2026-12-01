@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 @Immutable
 data class UnityAdsUiState(
@@ -63,10 +64,15 @@ object SilverScreenAdsManager {
     private const val KEY_REWARDED_UNTIL_MS = "rewarded_unlock_until_ms"
     private const val KEY_LAST_INTERSTITIAL_MS = "last_interstitial_shown_at_ms"
 
+    private const val MAX_AD_LOAD_RETRIES = 3
+    private const val AD_RETRY_DELAY_MS = 10_000L
+
     private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
     private val initRequested = AtomicBoolean(false)
     private val loadingInterstitial = AtomicBoolean(false)
     private val loadingRewarded = AtomicBoolean(false)
+    private val interstitialRetryCount = AtomicInteger(0)
+    private val rewardedRetryCount = AtomicInteger(0)
 
     private val _state = MutableStateFlow(UnityAdsUiState())
     val state: StateFlow<UnityAdsUiState> = _state.asStateFlow()
@@ -223,6 +229,7 @@ object SilverScreenAdsManager {
         if (!current.isSupported || !current.isInitialized || current.isInterstitialReady) return
         if (!loadingInterstitial.compareAndSet(false, true)) return
 
+        val appContext = context.applicationContext ?: context
         _state.update { it.copy(isLoadingInterstitial = true) }
         runCatching {
             UnityAds.load(
@@ -230,6 +237,7 @@ object SilverScreenAdsManager {
                 object : IUnityAdsLoadListener {
                     override fun onUnityAdsAdLoaded(placementId: String?) {
                         loadingInterstitial.set(false)
+                        interstitialRetryCount.set(0)
                         runOnMain {
                             _state.update {
                                 it.copy(
@@ -255,6 +263,9 @@ object SilverScreenAdsManager {
                                 )
                             }
                         }
+                        if (interstitialRetryCount.incrementAndGet() <= MAX_AD_LOAD_RETRIES) {
+                            mainHandler.postDelayed({ preloadInterstitial(appContext) }, AD_RETRY_DELAY_MS)
+                        }
                     }
                 }
             )
@@ -275,6 +286,7 @@ object SilverScreenAdsManager {
         if (!current.isSupported || !current.isInitialized || current.isRewardedReady) return
         if (!loadingRewarded.compareAndSet(false, true)) return
 
+        val appContext = context.applicationContext ?: context
         _state.update { it.copy(isLoadingRewarded = true) }
         runCatching {
             UnityAds.load(
@@ -282,6 +294,7 @@ object SilverScreenAdsManager {
                 object : IUnityAdsLoadListener {
                     override fun onUnityAdsAdLoaded(placementId: String?) {
                         loadingRewarded.set(false)
+                        rewardedRetryCount.set(0)
                         runOnMain {
                             _state.update {
                                 it.copy(
@@ -306,6 +319,9 @@ object SilverScreenAdsManager {
                                     isLoadingRewarded = false
                                 )
                             }
+                        }
+                        if (rewardedRetryCount.incrementAndGet() <= MAX_AD_LOAD_RETRIES) {
+                            mainHandler.postDelayed({ preloadRewarded(appContext) }, AD_RETRY_DELAY_MS)
                         }
                     }
                 }
@@ -354,8 +370,13 @@ object SilverScreenAdsManager {
             return
         }
         if (!canShowInterstitial(current, isKidsMode = isKidsMode, hasPaidSubscription = hasPaidSubscription, nowMs = nowMs)) {
-            if (current.isInitialized && !current.isInterstitialReady && !isKidsMode && !hasPaidSubscription) {
-                preloadInterstitial(activity.applicationContext)
+            if (!isKidsMode && !hasPaidSubscription) {
+                if (!current.isInitialized) {
+                    initialize(activity.applicationContext, isKidsMode = isKidsMode)
+                } else if (!current.isInterstitialReady) {
+                    interstitialRetryCount.set(0)
+                    preloadInterstitial(activity.applicationContext)
+                }
             }
             onProceed()
             return
@@ -552,9 +573,12 @@ object SilverScreenAdsManager {
     }
 
     internal fun resetForTests() {
+        runCatching { mainHandler.removeCallbacksAndMessages(null) }
         initRequested.set(false)
         loadingInterstitial.set(false)
         loadingRewarded.set(false)
+        interstitialRetryCount.set(0)
+        rewardedRetryCount.set(0)
         _state.value = UnityAdsUiState()
     }
 }

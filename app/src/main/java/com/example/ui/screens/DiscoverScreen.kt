@@ -65,7 +65,6 @@ import com.example.model.SeriesSummary
 import com.example.model.TrialEntitlementState
 import com.example.model.UiState
 import com.example.ui.components.ErrorStateCard
-import com.example.ui.components.FestiveEntryCelebrationDialog
 import com.example.ui.components.FestiveHolidayBanner
 import com.example.ui.components.PosterFallback
 import com.example.ui.components.PublishedMoviePosterCard
@@ -133,15 +132,10 @@ fun DiscoverScreen(
 ) {
     val vjCount = (uiState as? UiState.Success)?.data?.publishedMovies?.size ?: 0
     var dismissedTrialBanner by rememberSaveable { mutableStateOf(false) }
+    var dismissedFestiveBanner by rememberSaveable { mutableStateOf(false) }
+    val currentFestiveSeason = remember { FestiveSeasonHelper.getCurrentSeason() }
 
     Column(modifier = modifier.fillMaxSize()) {
-        val currentFestiveSeason = remember { FestiveSeasonHelper.getCurrentSeason() }
-        FestiveEntryCelebrationDialog(season = currentFestiveSeason, onDismiss = {})
-
-
-
-
-
         when (uiState) {
             is UiState.Loading -> DiscoverSkeleton(modifier = Modifier.weight(1f))
             is UiState.Error -> ErrorStateCard(
@@ -157,10 +151,23 @@ fun DiscoverScreen(
                     contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                item(key = "festive_holiday_banner") {
-                    FestiveHolidayBanner(
-                        season = FestiveSeasonHelper.getCurrentSeason()
-                    )
+                if (currentFestiveSeason.isFestive && !dismissedFestiveBanner) {
+                    item(key = "festive_holiday_banner") {
+                        val holidayGenreId = remember(data.availableGenres) {
+                            data.availableGenres.firstOrNull { genre ->
+                                genre.name.contains("Family", ignoreCase = true) ||
+                                    genre.name.contains("Comedy", ignoreCase = true) ||
+                                    genre.name.contains("Animation", ignoreCase = true)
+                            }?.id
+                        }
+                        FestiveHolidayBanner(
+                            season = currentFestiveSeason,
+                            onExploreClick = holidayGenreId?.let { gid ->
+                                { onSelectQuickGenre(gid) }
+                            },
+                            onDismiss = { dismissedFestiveBanner = true }
+                        )
+                    }
                 }
 
                 if (data.isKidsMode) {

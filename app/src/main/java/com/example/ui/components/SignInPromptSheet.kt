@@ -59,6 +59,7 @@ fun SignInPromptSheet(
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var showTermsSheet by remember { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -193,8 +194,26 @@ fun SignInPromptSheet(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                TextButton(
+                    onClick = { showTermsSheet = true },
+                    modifier = Modifier
+                        .height(38.dp)
+                        .testTag("sign_in_sheet_terms_of_service")
+                ) {
+                    Text(
+                        text = stringResource(R.string.action_terms_of_service),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Text(
+                    text = "•",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.outlineVariant
+                )
                 TextButton(
                     onClick = { PrivacyPolicyHelper.openPrivacyPolicy(context) },
                     modifier = Modifier
@@ -211,5 +230,9 @@ fun SignInPromptSheet(
 
             Spacer(modifier = Modifier.height(6.dp))
         }
+    }
+
+    if (showTermsSheet) {
+        TermsOfServiceSheet(onDismiss = { showTermsSheet = false })
     }
 }

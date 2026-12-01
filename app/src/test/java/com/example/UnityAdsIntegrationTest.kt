@@ -7,6 +7,9 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.ads.SilverScreenAdsConfig
 import com.example.ads.SilverScreenAdsManager
 import com.example.ads.UnityAdsUiState
+import com.example.data.local.TrialDecision
+import com.example.data.local.TrialDecisionStore
+import com.example.model.TrialEntitlementState
 import com.example.ui.components.findActivity
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -167,5 +170,72 @@ class UnityAdsIntegrationTest {
         val activity = Robolectric.buildActivity(Activity::class.java).create().get()
         val wrapped = ContextWrapper(ContextWrapper(activity))
         assertSame(activity, wrapped.findActivity())
+    }
+
+    @Test
+    fun `ad-supported entitlements show interstitials while active trial and paid plans suppress them`() {
+        val now = 2_000_000L
+        val readyState = UnityAdsUiState(
+            isSupported = true,
+            isInitialized = true,
+            isInterstitialReady = true
+        )
+
+        fun isAdFree(state: TrialEntitlementState): Boolean =
+            state is TrialEntitlementState.CuratorUnlimited ||
+                state is TrialEntitlementState.ActiveSubscription ||
+                state is TrialEntitlementState.ActiveTrial
+
+        assertTrue(
+            SilverScreenAdsManager.canShowInterstitial(
+                stateSnapshot = readyState,
+                isKidsMode = false,
+                hasPaidSubscription = isAdFree(TrialEntitlementState.FreeAdSupported()),
+                nowMs = now
+            )
+        )
+
+        assertTrue(
+            SilverScreenAdsManager.canShowInterstitial(
+                stateSnapshot = readyState,
+                isKidsMode = false,
+                hasPaidSubscription = isAdFree(TrialEntitlementState.TrialExpired()),
+                nowMs = now
+            )
+        )
+
+        assertFalse(
+            SilverScreenAdsManager.canShowInterstitial(
+                stateSnapshot = readyState,
+                isKidsMode = false,
+                hasPaidSubscription = isAdFree(TrialEntitlementState.ActiveTrial(daysRemaining = 7)),
+                nowMs = now
+            )
+        )
+
+        assertFalse(
+            SilverScreenAdsManager.canShowInterstitial(
+                stateSnapshot = readyState,
+                isKidsMode = false,
+                hasPaidSubscription = isAdFree(TrialEntitlementState.CuratorUnlimited),
+                nowMs = now
+            )
+        )
+    }
+
+    @Test
+    fun `trial decision store persists per-user choice and emits update ticks`() {
+        val store = TrialDecisionStore(context)
+        val initialTick = TrialDecisionStore.decisionUpdateTick.value
+        assertEquals(TrialDecision.UNDECIDED, store.getDecision("user_1"))
+        assertEquals(TrialDecision.UNDECIDED, store.getDecision("user_2"))
+
+        store.setDecision("user_1", TrialDecision.DECLINED_AD_SUPPORTED)
+        assertEquals(TrialDecision.DECLINED_AD_SUPPORTED, store.getDecision("user_1"))
+        assertEquals(TrialDecision.UNDECIDED, store.getDecision("user_2"))
+        assertTrue(TrialDecisionStore.decisionUpdateTick.value > initialTick)
+
+        store.setDecision("user_2", TrialDecision.ACCEPTED_TRIAL)
+        assertEquals(TrialDecision.ACCEPTED_TRIAL, store.getDecision("user_2"))
     }
 }

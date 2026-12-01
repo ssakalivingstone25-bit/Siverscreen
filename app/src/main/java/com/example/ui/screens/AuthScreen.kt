@@ -12,14 +12,21 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
-import com.example.util.PrivacyPolicyHelper
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
+import com.example.ui.components.FestiveSnowAndSparklesCanvas
+import com.example.ui.components.FestiveTwinklingLightsStrand
+import com.example.ui.components.TermsOfServiceSheet
+import com.example.util.FestiveSeasonHelper
+import com.example.util.PrivacyPolicyHelper
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -54,6 +61,7 @@ import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.Crown
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AuthScreen(
     onAuthSuccess: () -> Unit,
@@ -61,6 +69,8 @@ fun AuthScreen(
 ) {
     val context = LocalContext.current
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var showTermsSheet by remember { mutableStateOf(false) }
+    val festiveSeason = remember { FestiveSeasonHelper.getCurrentSeason() }
 
     Box(
         modifier = modifier
@@ -95,6 +105,28 @@ fun AuthScreen(
                     )
                 )
         )
+
+        if (festiveSeason.isFestive) {
+            FestiveSnowAndSparklesCanvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(420.dp)
+                    .align(Alignment.TopCenter),
+                flakeCount = 22,
+                sparkleCount = 10,
+                alphaScale = 0.78f,
+                seed = 1201
+            )
+            FestiveTwinklingLightsStrand(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .height(24.dp)
+                    .align(Alignment.TopCenter),
+                bulbCount = 12,
+                alphaScale = 0.85f
+            )
+        }
 
         Column(
             modifier = Modifier
@@ -231,17 +263,37 @@ fun AuthScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
 
-                        Row(
+                        FlowRow(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(top = 4.dp),
                             horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalArrangement = Arrangement.Center
                         ) {
                             Text(
                                 text = "By continuing, you agree to our ",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.align(Alignment.CenterVertically)
+                            )
+                            Text(
+                                text = stringResource(R.string.action_terms_of_service),
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    textDecoration = TextDecoration.Underline
+                                ),
+                                modifier = Modifier
+                                    .align(Alignment.CenterVertically)
+                                    .clickable { showTermsSheet = true }
+                                    .padding(horizontal = 4.dp, vertical = 6.dp)
+                                    .testTag("auth_terms_of_service_link")
+                            )
+                            Text(
+                                text = " & ",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.align(Alignment.CenterVertically)
                             )
                             Text(
                                 text = stringResource(R.string.action_privacy_policy),
@@ -251,7 +303,9 @@ fun AuthScreen(
                                     textDecoration = TextDecoration.Underline
                                 ),
                                 modifier = Modifier
+                                    .align(Alignment.CenterVertically)
                                     .clickable { PrivacyPolicyHelper.openPrivacyPolicy(context) }
+                                    .padding(horizontal = 4.dp, vertical = 6.dp)
                                     .testTag("auth_privacy_policy_link")
                             )
                         }
@@ -261,5 +315,9 @@ fun AuthScreen(
                 Spacer(modifier = Modifier.height(16.dp))
             }
         }
+    }
+
+    if (showTermsSheet) {
+        TermsOfServiceSheet(onDismiss = { showTermsSheet = false })
     }
 }

@@ -2,6 +2,8 @@ package com.example.data.repository
 
 import android.content.Context
 import android.util.Log
+import com.example.data.local.TrialDecision
+import com.example.data.local.TrialDecisionStore
 import com.example.model.MembershipPassIntent
 import com.example.model.MembershipStatusDocument
 import com.example.model.MobileMoneyNetwork
@@ -22,6 +24,7 @@ import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
@@ -30,13 +33,14 @@ import java.util.UUID
 
 class MembershipRepository(
     private val db: FirebaseFirestore,
-    appContext: Context,
+    private val appContext: Context,
     private val auth: FirebaseAuth = Firebase.auth
 ) {
     private val clockPrefs = appContext.applicationContext.getSharedPreferences(
         PREFS_NAME,
         Context.MODE_PRIVATE
     )
+    private val decisionStore = TrialDecisionStore(appContext)
 
     fun observeMembership(
         userId: String,
@@ -65,37 +69,20 @@ class MembershipRepository(
             .document(MembershipStatusDocument.DOC_ID_STATUS)
         val docPath = docRef.path
 
-        val serverSnap = runCatching { docRef.get(Source.SERVER).await() }.getOrNull()
-        if (serverSnap != null && !serverSnap.exists()) {
-            runCatching {
-                docRef.set(MembershipStatusDocument.createTrialPayload(userId)).await()
-            }.onFailure { err ->
-                if (err is CancellationException) throw err
-                handleFirestoreError(err, OperationType.CREATE, docPath)
-            }
-        }
-
         emitAll(
-            docRef.snapshots(MetadataChanges.INCLUDE)
-                .map { snapshot ->
-                    val activeUserId = auth.currentUser?.uid
-                    if (activeUserId.isNullOrBlank() || activeUserId != userId) {
-                        return@map TrialEntitlementState.Guest
-                    }
+            combine(
+                docRef.snapshots(MetadataChanges.INCLUDE),
+                TrialDecisionStore.decisionUpdateTick
+            ) { snapshot, _ ->
+                val activeUserId = auth.currentUser?.uid
+                if (activeUserId.isNullOrBlank() || activeUserId != userId) {
+                    return@combine TrialEntitlementState.Guest
+                }
 
-                    if (!snapshot.exists()) {
-                        if (!snapshot.metadata.isFromCache) {
-                            runCatching {
-                                docRef.set(MembershipStatusDocument.createTrialPayload(userId)).await()
-                            }.onFailure { err ->
-                                if (err is CancellationException) throw err
-                                handleFirestoreError(err, OperationType.CREATE, docPath)
-                            }
-                        }
-                        return@map TrialEntitlementState.Loading
-                    }
+                val userDecision = decisionStore.getDecision(userId)
 
-                    val doc = runCatching {
+                val doc = if (snapshot.exists()) {
+                    runCatching {
                         snapshot.toObject(
                             MembershipStatusDocument::class.java,
                             DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
@@ -103,37 +90,82 @@ class MembershipRepository(
                     }.onFailure { err ->
                         Log.w(TAG, "Failed to parse membership status doc", err)
                     }.getOrNull()
-
-                    val nowMillis = resolveMonotonicNowMillis(
-                        userId = userId,
-                        serverTimestamps = listOfNotNull(
-                            doc?.trialStartedAt?.toDate()?.time,
-                            doc?.updatedAt?.toDate()?.time
-                        )
-                    )
-
-                    TrialEntitlementCalculator.evaluate(
-                        doc = doc,
-                        isCuratorAdmin = false,
-                        isSignedIn = true,
-                        nowMillis = nowMillis
-                    )
+                } else {
+                    null
                 }
-                .catch { error ->
-                    val firestoreError = generateSequence(error) { it.cause }
-                        .filterIsInstance<FirebaseFirestoreException>()
-                        .firstOrNull()
-                    if (firestoreError == null && error is CancellationException) throw error
-                    handleFirestoreError(firestoreError ?: error, OperationType.GET, docPath)
-                    emit(
-                        TrialEntitlementState.Error(
-                            firestoreError?.localizedMessage
-                                ?: error.localizedMessage
-                                ?: "Unable to verify membership status right now."
-                        )
+
+                val nowMillis = resolveMonotonicNowMillis(
+                    userId = userId,
+                    serverTimestamps = listOfNotNull(
+                        doc?.trialStartedAt?.toDate()?.time,
+                        doc?.updatedAt?.toDate()?.time
                     )
-                }
+                )
+
+                TrialEntitlementCalculator.evaluate(
+                    doc = doc,
+                    isCuratorAdmin = false,
+                    isSignedIn = true,
+                    trialDecision = userDecision,
+                    nowMillis = nowMillis
+                )
+            }.catch { error ->
+                val firestoreError = generateSequence(error) { it.cause }
+                    .filterIsInstance<FirebaseFirestoreException>()
+                    .firstOrNull()
+                if (firestoreError == null && error is CancellationException) throw error
+                handleFirestoreError(firestoreError ?: error, OperationType.GET, docPath)
+                emit(
+                    TrialEntitlementState.Error(
+                        firestoreError?.localizedMessage
+                            ?: error.localizedMessage
+                            ?: "Unable to verify membership status right now."
+                    )
+                )
+            }
         )
+    }
+
+    /**
+     * Called when the user explicitly accepts the 7-day free trial from the prompt.
+     */
+    suspend fun acceptFreeTrial(userId: String): Result<Unit> {
+        if (userId.isBlank()) {
+            return Result.failure(IllegalStateException("Please sign in with Google first."))
+        }
+        val activeUid = auth.currentUser?.uid
+        if (activeUid.isNullOrBlank() || activeUid != userId) {
+            return Result.failure(IllegalStateException("Please sign in with Google first."))
+        }
+        val docRef = db.collection("users")
+            .document(userId)
+            .collection("membership")
+            .document(MembershipStatusDocument.DOC_ID_STATUS)
+        val docPath = docRef.path
+
+        return try {
+            val serverSnap = runCatching { docRef.get(Source.SERVER).await() }.getOrNull()
+            val resolvedSnap = serverSnap ?: runCatching { docRef.get().await() }.getOrNull()
+            if (resolvedSnap == null || !resolvedSnap.exists()) {
+                docRef.set(MembershipStatusDocument.createTrialPayload(userId)).await()
+            }
+            decisionStore.setDecision(userId, TrialDecision.ACCEPTED_TRIAL)
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Called when the user chooses the Free Ad-Supported tier instead of the trial.
+     */
+    fun declineFreeTrial(userId: String) {
+        if (userId.isNotBlank()) {
+            decisionStore.setDecision(userId, TrialDecision.DECLINED_AD_SUPPORTED)
+        }
     }
 
     fun observeLatestPassIntent(userId: String): Flow<MembershipPassIntent?> = flow {

@@ -324,8 +324,8 @@ class MovieDownloadManager(context: Context) {
                             phase = DownloadPhase.DOWNLOADING,
                             progressPercent = progress,
                             errorMessage = if (dmStatus == DownloadManager.STATUS_PAUSED &&
-                                reason == DownloadManager.PAUSED_WAITING_FOR_NETWORK ||
-                                reason == DownloadManager.PAUSED_QUEUED_FOR_WIFI
+                                (reason == DownloadManager.PAUSED_WAITING_FOR_NETWORK ||
+                                    reason == DownloadManager.PAUSED_QUEUED_FOR_WIFI)
                             ) {
                                 "Waiting for Wi-Fi connection"
                             } else {

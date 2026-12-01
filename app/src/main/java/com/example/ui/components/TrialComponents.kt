@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -35,6 +38,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -93,7 +100,7 @@ fun TrialStatusBannerCard(
     val subline = if (isExpired) {
         "Radio, Live News & Football Scores remain free forever. Tap to view pass options."
     } else {
-        "Enjoying VJ Movies, Original Cinema & Live Football? Your free Radio, News & Scores always stay open."
+        "Enjoying VJ Movies & Live Football? Your free Radio, News & Scores always stay open."
     }
 
     Surface(
@@ -211,6 +218,11 @@ fun MembershipStatusPill(
             MaterialTheme.colorScheme.errorContainer,
             MaterialTheme.colorScheme.onErrorContainer
         )
+        is TrialEntitlementState.FreeAdSupported -> Triple(
+            "Free • Ad-Supported",
+            MaterialTheme.colorScheme.surfaceVariant,
+            MaterialTheme.colorScheme.onSurfaceVariant
+        )
         is TrialEntitlementState.Guest -> Triple(
             "Free Tier • Sign in for 7d Trial",
             MaterialTheme.colorScheme.surfaceVariant,
@@ -251,7 +263,7 @@ fun MembershipStatusPill(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun TrialPaywallSheet(
     featureLabel: String,
@@ -265,6 +277,8 @@ fun TrialPaywallSheet(
     onRequestSignInForPass: () -> Unit = {},
     adsUiState: UnityAdsUiState = UnityAdsUiState(),
     onWatchRewardedAd: () -> Unit = {},
+    onAcceptFreeTrial: (() -> Unit)? = null,
+    isAcceptingTrial: Boolean = false,
     onOpenFreeRadio: () -> Unit,
     onOpenFreeNews: () -> Unit,
     onOpenFreeFootballScores: () -> Unit,
@@ -272,6 +286,7 @@ fun TrialPaywallSheet(
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var showTermsSheet by remember { mutableStateOf(false) }
     val expiredState = entitlementState as? TrialEntitlementState.TrialExpired
     val activeTrialState = entitlementState as? TrialEntitlementState.ActiveTrial
     val activeSubState = entitlementState as? TrialEntitlementState.ActiveSubscription
@@ -288,6 +303,7 @@ fun TrialPaywallSheet(
 
     val sheetTitle = when (entitlementState) {
         is TrialEntitlementState.TrialExpired -> "7-Day Free Trial Completed"
+        is TrialEntitlementState.FreeAdSupported -> "Free Ad-Supported Tier"
         is TrialEntitlementState.ActiveTrial -> {
             val unit = if (entitlementState.daysRemaining == 1) "Day" else "Days"
             "Free Trial Active • ${entitlementState.daysRemaining} $unit Left"
@@ -302,6 +318,7 @@ fun TrialPaywallSheet(
         is TrialEntitlementState.ActiveTrial -> "7-DAY FREE TRIAL • ACTIVE"
         is TrialEntitlementState.ActiveSubscription -> "PRO PASS • ACTIVE"
         is TrialEntitlementState.CuratorUnlimited -> "CURATOR ADMIN • UNLIMITED"
+        is TrialEntitlementState.FreeAdSupported -> "FREE TIER • AD-SUPPORTED"
         is TrialEntitlementState.Error -> "VERIFICATION PAUSED"
         else -> "UGX PASSES • MOBILE MONEY LAUNCHING SOON"
     }
@@ -310,9 +327,15 @@ fun TrialPaywallSheet(
         is TrialEntitlementState.ActiveTrial ->
             "Your 7-day free trial unlocks every film, offline download, and live football channel. Pick a flexible UGX Mobile Money pass below to reserve ahead of renewal."
         is TrialEntitlementState.ActiveSubscription ->
-            "Your SilverScreen Pro subscription is active with full access to VJ movies, Original Cinema, offline downloads, and live football."
+            "Your SilverScreen Pro subscription is active with full access to VJ movies, offline downloads, and live football."
         is TrialEntitlementState.CuratorUnlimited ->
             "Your Curator account has unrestricted access to all SilverScreen cinema, live sports, and publishing tools."
+        is TrialEntitlementState.FreeAdSupported ->
+            if (!entitlementState.hasAcceptedTrialBefore && onAcceptFreeTrial != null) {
+                "You're on the free ad-supported tier (Radio, News & Scores stay free with ads). You can activate your 7-day ad-free trial below, watch a short rewarded video for 2-hour access, or reserve a UGX Mobile Money pass."
+            } else {
+                "You're on the free ad-supported tier. Watch a short rewarded video to unlock 2 hours of ad-free movies and live football, or reserve an affordable UGX Mobile Money pass below."
+            }
         is TrialEntitlementState.Error ->
             "${entitlementState.message} Check your internet connection and try again."
         else ->
@@ -416,7 +439,7 @@ fun TrialPaywallSheet(
                     PaywallBulletRow(
                         icon = FontAwesomeIcons.Solid.Film,
                         tint = AmberPrimary,
-                        text = "Full VJ Translated Movies, Series & Original Cinema"
+                        text = "Full VJ Translated Movies & Series Library"
                     )
                     PaywallBulletRow(
                         icon = FontAwesomeIcons.Solid.Futbol,
@@ -428,6 +451,43 @@ fun TrialPaywallSheet(
                         tint = AmberPrimary,
                         text = "Offline Movie Downloads & Saved Library Playback"
                     )
+                }
+            }
+
+            if (entitlementState is TrialEntitlementState.FreeAdSupported &&
+                !entitlementState.hasAcceptedTrialBefore &&
+                onAcceptFreeTrial != null
+            ) {
+                Button(
+                    onClick = onAcceptFreeTrial,
+                    enabled = !isAcceptingTrial,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = AmberPrimary,
+                        contentColor = Color.Black
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("paywall_accept_free_trial_button")
+                ) {
+                    if (isAcceptingTrial) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            color = Color.Black,
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Icon(
+                            imageVector = FontAwesomeIcons.Solid.Crown,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Accept 7-Day Free Trial (Ad-Free)",
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
 
@@ -636,39 +696,65 @@ fun TrialPaywallSheet(
                 )
             }
 
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.Center
             ) {
+                TextButton(
+                    onClick = { showTermsSheet = true },
+                    modifier = Modifier
+                        .align(Alignment.CenterVertically)
+                        .minimumInteractiveComponentSize()
+                        .testTag("trial_paywall_terms_button")
+                ) {
+                    Text(
+                        text = "Terms of Service",
+                        maxLines = 1,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Text(
+                    text = "•",
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                    modifier = Modifier.align(Alignment.CenterVertically)
+                )
                 TextButton(
                     onClick = { PrivacyPolicyHelper.openPrivacyPolicy(context) },
                     modifier = Modifier
+                        .align(Alignment.CenterVertically)
                         .minimumInteractiveComponentSize()
                         .testTag("trial_paywall_privacy_policy_button")
                 ) {
                     Text(
                         text = "Privacy Policy",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        maxLines = 1,
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
-                Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = "•",
-                    color = MaterialTheme.colorScheme.outlineVariant
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                    modifier = Modifier.align(Alignment.CenterVertically)
                 )
-                Spacer(modifier = Modifier.width(8.dp))
                 TextButton(
                     onClick = onDismiss,
-                    modifier = Modifier.minimumInteractiveComponentSize()
+                    modifier = Modifier
+                        .align(Alignment.CenterVertically)
+                        .minimumInteractiveComponentSize()
                 ) {
                     Text(
                         text = "Close",
+                        maxLines = 1,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
         }
+    }
+
+    if (showTermsSheet) {
+        TermsOfServiceSheet(onDismiss = { showTermsSheet = false })
     }
 }
 
@@ -695,3 +781,222 @@ private fun PaywallBulletRow(
         )
     }
 }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TrialOptInSheet(
+    hasAcceptedTrialBefore: Boolean,
+    isAcceptingTrial: Boolean,
+    errorMessage: String?,
+    onAcceptTrial: () -> Unit,
+    onDeclineTrial: () -> Unit
+) {
+    val context = LocalContext.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var showTermsSheet by remember { mutableStateOf(false) }
+    val title = if (hasAcceptedTrialBefore) {
+        "Confirm Your 7-Day Free Trial"
+    } else {
+        "Choose Your SilverScreen Tier"
+    }
+    val subtitle = if (hasAcceptedTrialBefore) {
+        "We updated our membership options. Accept below to keep your ad-free 7-day trial, or decline to use the free ad-supported tier."
+    } else {
+        "Would you like to activate a 7-day ad-free trial, or continue on the free ad-supported tier?"
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = { if (!isAcceptingTrial) onDeclineTrial() },
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(horizontal = 24.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = AmberPrimary.copy(alpha = 0.16f),
+                    border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.55f)),
+                    modifier = Modifier.size(46.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = FontAwesomeIcons.Solid.Crown,
+                            contentDescription = null,
+                            tint = AmberHighlight,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "One-time membership choice",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = AmberPrimary
+                    )
+                }
+            }
+
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Surface(
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "7-DAY FREE TRIAL • AD-FREE",
+                        style = MaterialTheme.typography.labelSmall,
+                        letterSpacing = 1.1.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = AmberHighlight
+                    )
+                    PaywallBulletRow(
+                        icon = FontAwesomeIcons.Solid.CheckCircle,
+                        tint = EmeraldMatch,
+                        text = "Ad-free browsing, VJ movies, offline downloads & live football"
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Text(
+                        text = "DECLINE TRIAL • FREE AD-SUPPORTED",
+                        style = MaterialTheme.typography.labelSmall,
+                        letterSpacing = 1.1.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    PaywallBulletRow(
+                        icon = FontAwesomeIcons.Solid.BroadcastTower,
+                        tint = AmberPrimary,
+                        text = "Radio, Live News & Football Scores free with Unity Ads (plus optional 2h rewarded ad passes)"
+                    )
+                }
+            }
+
+            if (!errorMessage.isNullOrBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = errorMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                    )
+                }
+            }
+
+            Button(
+                onClick = onAcceptTrial,
+                enabled = !isAcceptingTrial,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = AmberPrimary,
+                    contentColor = Color.Black
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("trial_opt_in_accept_button")
+            ) {
+                if (isAcceptingTrial) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        color = Color.Black,
+                        strokeWidth = 2.dp
+                    )
+                } else {
+                    Text(
+                        text = "Accept 7-Day Free Trial (Ad-Free)",
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            OutlinedButton(
+                onClick = onDeclineTrial,
+                enabled = !isAcceptingTrial,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("trial_opt_in_decline_button")
+            ) {
+                Text(
+                    text = "Decline Trial • Continue with Ads (Free Tier)",
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            Text(
+                text = "You won't be asked again on future sign-ins.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.align(Alignment.CenterHorizontally)
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(
+                    onClick = { showTermsSheet = true },
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("trial_opt_in_terms_button")
+                ) {
+                    Text(
+                        text = "Terms of Service",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Text(
+                    text = "•",
+                    color = MaterialTheme.colorScheme.outlineVariant
+                )
+                TextButton(
+                    onClick = { PrivacyPolicyHelper.openPrivacyPolicy(context) },
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("trial_opt_in_privacy_policy_button")
+                ) {
+                    Text(
+                        text = "Privacy Policy",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        }
+    }
+
+    if (showTermsSheet) {
+        TermsOfServiceSheet(onDismiss = { showTermsSheet = false })
+    }
+}
+

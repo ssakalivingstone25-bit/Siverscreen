@@ -19,12 +19,15 @@ import com.example.model.GenreItem
 import com.example.model.NewsCategory
 import com.example.model.NewsFeedSource
 import com.example.model.PublishedMovie
+import androidx.core.app.NotificationCompat
 import com.example.notifications.FootballBootReceiver
 import com.example.notifications.FootballMatchReminderReceiver
 import com.example.notifications.FootballMatchReminderScheduler
+import com.example.notifications.SilverScreenNotifications
 import com.example.player.PipWindowHelper
 import com.example.player.PlaybackBackgroundService
 import com.example.util.PrivacyPolicyHelper
+import com.example.util.TermsOfServiceHelper
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -112,6 +115,7 @@ class AppStabilityTest {
 
         // Should never throw ActivityNotFoundException even without browser resolved
         PrivacyPolicyHelper.openPrivacyPolicy(context)
+        TermsOfServiceHelper.openTermsOfServiceOnline(context)
     }
 
     @Test
@@ -224,5 +228,21 @@ class AppStabilityTest {
         val distinct = dupGenres.distinctBy { it.id }
         assertEquals(2, distinct.size)
         assertEquals(listOf(28, 35), distinct.map { it.id })
+    }
+
+    @Test
+    fun `SilverScreenNotifications safeNotify returns cleanly when permission is not granted`() {
+        SilverScreenNotifications.ensureChannels(context)
+        val notification = NotificationCompat.Builder(
+            context,
+            SilverScreenNotifications.CHANNEL_NEW_MOVIES
+        )
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle("Test Alert")
+            .setContentText("Checking permission guard")
+            .build()
+
+        // Should never throw SecurityException on API 33+ even without POST_NOTIFICATIONS granted
+        SilverScreenNotifications.safeNotify(context, 9999, notification)
     }
 }

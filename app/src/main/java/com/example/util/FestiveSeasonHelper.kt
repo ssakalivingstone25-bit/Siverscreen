@@ -1,28 +1,26 @@
 package com.example.util
 
+import java.util.Calendar
+
 enum class FestiveSeason(
     val title: String,
     val subtitle: String,
-    val badgeLabel: String,
-    val emoji: String
+    val badgeLabel: String
 ) {
     CHRISTMAS_NEW_YEAR(
-        title = "Merry Christmas & Happy New Year 🎄✨",
-        subtitle = "Enjoy holiday movie specials, VJ festive comedy, and countdown celebrations in Uganda!",
-        badgeLabel = "Festive Season",
-        emoji = "🎄"
+        title = "December Holiday Lineup",
+        subtitle = "Unwind with festive VJ movies, holiday comedies, and year-end live football.",
+        badgeLabel = "December Festive"
     ),
     EASTER(
-        title = "Happy Easter Holiday 🐣🌿",
-        subtitle = "Discover family faith specials, holiday cinema, and weekend movie marathons.",
-        badgeLabel = "Easter Special",
-        emoji = "🐣"
+        title = "Easter Holiday Specials",
+        subtitle = "Discover family cinema picks and weekend match action.",
+        badgeLabel = "Easter Special"
     ),
     NONE(
         title = "SilverScreen Cinema",
         subtitle = "Curated VJ action, comedy, and drama for tonight.",
-        badgeLabel = "Trending",
-        emoji = "🎬"
+        badgeLabel = "Trending"
     );
 
     val isFestive: Boolean
@@ -30,8 +28,15 @@ enum class FestiveSeason(
 }
 
 object FestiveSeasonHelper {
-    fun getCurrentSeason(): FestiveSeason {
-        // Active and displayed prominently for Christmas & New Year festive season celebrations
-        return FestiveSeason.CHRISTMAS_NEW_YEAR
+    fun getCurrentSeason(calendar: Calendar = Calendar.getInstance()): FestiveSeason {
+        val month = calendar.get(Calendar.MONTH)
+        val day = calendar.get(Calendar.DAY_OF_MONTH)
+        return when {
+            month == Calendar.DECEMBER || (month == Calendar.JANUARY && day <= 7) ->
+                FestiveSeason.CHRISTMAS_NEW_YEAR
+            month == Calendar.APRIL && day <= 10 ->
+                FestiveSeason.EASTER
+            else -> FestiveSeason.NONE
+        }
     }
 }

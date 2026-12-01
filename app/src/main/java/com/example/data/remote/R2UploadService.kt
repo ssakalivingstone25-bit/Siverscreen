@@ -11,7 +11,6 @@ import android.os.Build
 import android.os.IBinder
 import android.provider.OpenableColumns
 import android.util.Log
-import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import com.example.notifications.SilverScreenNotifications
 import kotlinx.coroutines.CancellationException
@@ -330,10 +329,11 @@ class R2UploadService : Service() {
             totalParts = totalParts,
             isPreparing = isPreparing
         )
-        runCatching {
-            NotificationManagerCompat.from(this)
-                .notify(SilverScreenNotifications.NOTIFICATION_ID_UPLOAD_PROGRESS, notification)
-        }
+        SilverScreenNotifications.safeNotify(
+            this,
+            SilverScreenNotifications.NOTIFICATION_ID_UPLOAD_PROGRESS,
+            notification
+        )
     }
 
     private fun stopForegroundCompat() {

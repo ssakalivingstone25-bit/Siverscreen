@@ -2,6 +2,7 @@ package com.example.model
 
 import androidx.annotation.Keep
 import androidx.compose.runtime.Immutable
+import com.example.data.local.TrialDecision
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.FieldValue
@@ -23,6 +24,7 @@ data class MembershipStatusDocument(
     companion object {
         const val DOC_ID_STATUS = "status"
         const val PLAN_TRIAL = "trial"
+        const val PLAN_AD_SUPPORTED = "ad_supported"
         const val PLAN_ACTIVE_PAID = "active_paid"
         const val PLAN_EXPIRED = "expired"
         const val PLAN_REVOKED = "revoked"
@@ -76,6 +78,14 @@ sealed interface TrialEntitlementState {
     }
 
     @Immutable
+    data class FreeAdSupported(
+        val awaitingTrialChoice: Boolean = false,
+        val hasAcceptedTrialBefore: Boolean = false
+    ) : TrialEntitlementState {
+        override val hasPremiumAccess: Boolean = false
+    }
+
+    @Immutable
     data class TrialExpired(
         val endedDaysAgo: Int = 0,
         val startedAtMillis: Long = 0L,
@@ -102,11 +112,24 @@ object TrialEntitlementCalculator {
         doc: MembershipStatusDocument?,
         isCuratorAdmin: Boolean,
         isSignedIn: Boolean,
+        trialDecision: TrialDecision = TrialDecision.ACCEPTED_TRIAL,
         nowMillis: Long = System.currentTimeMillis()
     ): TrialEntitlementState {
         if (!isSignedIn) return TrialEntitlementState.Guest
         if (isCuratorAdmin) return TrialEntitlementState.CuratorUnlimited
-        if (doc == null) return TrialEntitlementState.Loading
+        if (doc == null) {
+            return when (trialDecision) {
+                TrialDecision.UNDECIDED -> TrialEntitlementState.FreeAdSupported(
+                    awaitingTrialChoice = true,
+                    hasAcceptedTrialBefore = false
+                )
+                TrialDecision.DECLINED_AD_SUPPORTED -> TrialEntitlementState.FreeAdSupported(
+                    awaitingTrialChoice = false,
+                    hasAcceptedTrialBefore = false
+                )
+                TrialDecision.ACCEPTED_TRIAL -> TrialEntitlementState.Loading
+            }
+        }
 
         return evaluateFields(
             planStatus = doc.planStatus,
@@ -115,6 +138,7 @@ object TrialEntitlementCalculator {
             paymentProvider = doc.paymentProvider,
             isCuratorAdmin = false,
             isSignedIn = true,
+            trialDecision = trialDecision,
             nowMillis = nowMillis
         )
     }
@@ -126,6 +150,7 @@ object TrialEntitlementCalculator {
         paymentProvider: String = "",
         isCuratorAdmin: Boolean,
         isSignedIn: Boolean,
+        trialDecision: TrialDecision = TrialDecision.ACCEPTED_TRIAL,
         nowMillis: Long
     ): TrialEntitlementState {
         if (!isSignedIn) return TrialEntitlementState.Guest
@@ -162,6 +187,36 @@ object TrialEntitlementCalculator {
             )
         }
 
+        // If the 7-day window already elapsed in Firestore, mark expired without re-prompting.
+        if (trialStartedAtMillis != null) {
+            val effectiveNow = maxOf(nowMillis, trialStartedAtMillis)
+            val expiresAtMs = trialStartedAtMillis + TRIAL_DURATION_MILLIS
+            if (effectiveNow >= expiresAtMs) {
+                val endedAgo = ((effectiveNow - expiresAtMs) / DAY_MILLIS).toInt().coerceAtLeast(0)
+                return TrialEntitlementState.TrialExpired(
+                    endedDaysAgo = endedAgo,
+                    startedAtMillis = trialStartedAtMillis,
+                    expiredAtMillis = expiresAtMs
+                )
+            }
+        }
+
+        if (planStatus == MembershipStatusDocument.PLAN_AD_SUPPORTED ||
+            trialDecision == TrialDecision.DECLINED_AD_SUPPORTED
+        ) {
+            return TrialEntitlementState.FreeAdSupported(
+                awaitingTrialChoice = false,
+                hasAcceptedTrialBefore = trialStartedAtMillis != null
+            )
+        }
+
+        if (trialDecision == TrialDecision.UNDECIDED) {
+            return TrialEntitlementState.FreeAdSupported(
+                awaitingTrialChoice = true,
+                hasAcceptedTrialBefore = trialStartedAtMillis != null
+            )
+        }
+
         if (trialStartedAtMillis == null) {
             return TrialEntitlementState.ActiveTrial(
                 daysRemaining = TRIAL_DURATION_DAYS,
@@ -173,24 +228,15 @@ object TrialEntitlementCalculator {
 
         val effectiveNow = maxOf(nowMillis, trialStartedAtMillis)
         val expiresAtMs = trialStartedAtMillis + TRIAL_DURATION_MILLIS
-        return if (effectiveNow < expiresAtMs) {
-            val remainingMs = expiresAtMs - effectiveNow
-            val daysLeft = ceil(remainingMs.toDouble() / DAY_MILLIS)
-                .toInt()
-                .coerceIn(1, TRIAL_DURATION_DAYS)
-            TrialEntitlementState.ActiveTrial(
-                daysRemaining = daysLeft,
-                isExpiringSoon = daysLeft <= EXPIRING_SOON_THRESHOLD_DAYS,
-                startedAtMillis = trialStartedAtMillis,
-                expiresAtMillis = expiresAtMs
-            )
-        } else {
-            val endedAgo = ((effectiveNow - expiresAtMs) / DAY_MILLIS).toInt().coerceAtLeast(0)
-            TrialEntitlementState.TrialExpired(
-                endedDaysAgo = endedAgo,
-                startedAtMillis = trialStartedAtMillis,
-                expiredAtMillis = expiresAtMs
-            )
-        }
+        val remainingMs = expiresAtMs - effectiveNow
+        val daysLeft = ceil(remainingMs.toDouble() / DAY_MILLIS)
+            .toInt()
+            .coerceIn(1, TRIAL_DURATION_DAYS)
+        return TrialEntitlementState.ActiveTrial(
+            daysRemaining = daysLeft,
+            isExpiringSoon = daysLeft <= EXPIRING_SOON_THRESHOLD_DAYS,
+            startedAtMillis = trialStartedAtMillis,
+            expiresAtMillis = expiresAtMs
+        )
     }
 }

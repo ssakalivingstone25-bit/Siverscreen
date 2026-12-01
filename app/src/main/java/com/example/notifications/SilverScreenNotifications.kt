@@ -119,6 +119,23 @@ object SilverScreenNotifications {
         }
     }
 
+    fun safeNotify(context: Context, notificationId: Int, notification: Notification) {
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        try {
+            NotificationManagerCompat.from(context).notify(notificationId, notification)
+        } catch (_: SecurityException) {
+            // Ignore if POST_NOTIFICATIONS permission is revoked mid-flight.
+        }
+    }
+
     fun buildUploadProgressNotification(
         context: Context,
         fileName: String,
@@ -226,9 +243,7 @@ object SilverScreenNotifications {
             .setContentIntent(pendingIntent)
             .build()
 
-        runCatching {
-            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID_UPLOAD_RESULT, notification)
-        }
+        safeNotify(context, NOTIFICATION_ID_UPLOAD_RESULT, notification)
     }
 
     fun showUploadFailedNotification(
@@ -260,9 +275,7 @@ object SilverScreenNotifications {
             .setContentIntent(pendingIntent)
             .build()
 
-        runCatching {
-            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID_UPLOAD_RESULT, notification)
-        }
+        safeNotify(context, NOTIFICATION_ID_UPLOAD_RESULT, notification)
     }
 
     fun showNewMoviePublishedNotification(
@@ -307,9 +320,7 @@ object SilverScreenNotifications {
             .setContentIntent(pendingIntent)
             .build()
 
-        runCatching {
-            NotificationManagerCompat.from(context).notify(requestCode, notification)
-        }
+        safeNotify(context, requestCode, notification)
     }
 
     fun buildBackgroundPlaybackNotification(
@@ -458,9 +469,7 @@ object SilverScreenNotifications {
             )
             .build()
 
-        runCatching {
-            NotificationManagerCompat.from(context).notify(requestCode, notification)
-        }
+        safeNotify(context, requestCode, notification)
     }
 
     fun showFootballGoalUpdateNotification(
@@ -526,9 +535,7 @@ object SilverScreenNotifications {
             )
             .build()
 
-        runCatching {
-            NotificationManagerCompat.from(context).notify(requestCode, notification)
-        }
+        safeNotify(context, requestCode, notification)
     }
 }
 

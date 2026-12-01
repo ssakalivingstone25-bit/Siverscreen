@@ -41,7 +41,6 @@
             android:resizeableActivity="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
             android:exported="true"
-            android:label="@string/app_name"
             android:theme="@style/Theme.SilverScreen">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

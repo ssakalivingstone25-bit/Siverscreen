@@ -1,8 +1,10 @@
 package com.example
 
+import com.example.data.local.TrialDecision
 import com.example.model.MembershipStatusDocument
 import com.example.model.TrialEntitlementCalculator
 import com.example.model.TrialEntitlementState
+import com.google.firebase.Timestamp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -169,5 +171,87 @@ class TrialEntitlementTest {
         assertEquals(setOf("userId", "planStatus", "trialStartedAt", "updatedAt"), payload.keys)
         assertEquals("uid_abc", payload["userId"])
         assertEquals(MembershipStatusDocument.PLAN_TRIAL, payload["planStatus"])
+    }
+
+    @Test
+    fun `undecided new user with null doc gets FreeAdSupported awaiting trial choice`() {
+        val state = TrialEntitlementCalculator.evaluate(
+            doc = null,
+            isCuratorAdmin = false,
+            isSignedIn = true,
+            trialDecision = TrialDecision.UNDECIDED,
+            nowMillis = baseStartMs
+        )
+        assertTrue(state is TrialEntitlementState.FreeAdSupported)
+        val free = state as TrialEntitlementState.FreeAdSupported
+        assertTrue(free.awaitingTrialChoice)
+        assertFalse(free.hasAcceptedTrialBefore)
+        assertFalse(free.hasPremiumAccess)
+    }
+
+    @Test
+    fun `undecided existing user with active trial doc gets FreeAdSupported awaiting confirmation`() {
+        val doc = MembershipStatusDocument(
+            userId = "uid_existing",
+            planStatus = MembershipStatusDocument.PLAN_TRIAL,
+            trialStartedAt = Timestamp(baseStartMs / 1000L, 0)
+        )
+        val state = TrialEntitlementCalculator.evaluate(
+            doc = doc,
+            isCuratorAdmin = false,
+            isSignedIn = true,
+            trialDecision = TrialDecision.UNDECIDED,
+            nowMillis = baseStartMs + 2L * dayMs
+        )
+        assertTrue(state is TrialEntitlementState.FreeAdSupported)
+        val free = state as TrialEntitlementState.FreeAdSupported
+        assertTrue(free.awaitingTrialChoice)
+        assertTrue(free.hasAcceptedTrialBefore)
+        assertFalse(free.hasPremiumAccess)
+    }
+
+    @Test
+    fun `declined user gets FreeAdSupported without re-prompt and without premium access`() {
+        val state = TrialEntitlementCalculator.evaluateFields(
+            planStatus = MembershipStatusDocument.PLAN_TRIAL,
+            trialStartedAtMillis = baseStartMs,
+            paidUntilMillis = null,
+            isCuratorAdmin = false,
+            isSignedIn = true,
+            trialDecision = TrialDecision.DECLINED_AD_SUPPORTED,
+            nowMillis = baseStartMs + 1L * dayMs
+        )
+        assertTrue(state is TrialEntitlementState.FreeAdSupported)
+        val free = state as TrialEntitlementState.FreeAdSupported
+        assertFalse(free.awaitingTrialChoice)
+        assertFalse(free.hasPremiumAccess)
+    }
+
+    @Test
+    fun `undecided paid user and expired trial user are not re-prompted`() {
+        val paidState = TrialEntitlementCalculator.evaluateFields(
+            planStatus = MembershipStatusDocument.PLAN_ACTIVE_PAID,
+            trialStartedAtMillis = baseStartMs,
+            paidUntilMillis = baseStartMs + 30L * dayMs,
+            paymentProvider = "mtn_momo",
+            isCuratorAdmin = false,
+            isSignedIn = true,
+            trialDecision = TrialDecision.UNDECIDED,
+            nowMillis = baseStartMs + 5L * dayMs
+        )
+        assertTrue(paidState is TrialEntitlementState.ActiveSubscription)
+        assertTrue(paidState.hasPremiumAccess)
+
+        val expiredState = TrialEntitlementCalculator.evaluateFields(
+            planStatus = MembershipStatusDocument.PLAN_TRIAL,
+            trialStartedAtMillis = baseStartMs,
+            paidUntilMillis = null,
+            isCuratorAdmin = false,
+            isSignedIn = true,
+            trialDecision = TrialDecision.UNDECIDED,
+            nowMillis = baseStartMs + 8L * dayMs
+        )
+        assertTrue(expiredState is TrialEntitlementState.TrialExpired)
+        assertFalse(expiredState.hasPremiumAccess)
     }
 }

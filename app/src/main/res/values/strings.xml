@@ -6,7 +6,7 @@
     <string name="nav_vjs">VJs</string>
     <string name="nav_favorites">Favorites</string>
     <string name="auth_headline">Cinema, Live Sports &amp; Radio.</string>
-    <string name="auth_subheadline">Enjoy 7 days of full access to VJ-narrated films, Original Cinema, offline downloads, and live football.</string>
+    <string name="auth_subheadline">Enjoy 7 days of full ad-free access to VJ-narrated films, offline downloads, and live football.</string>
     <string name="auth_trial_badge">7-DAY FREE TRIAL • NO CARD REQUIRED</string>
     <string name="auth_card_note">Sign in with Google to begin. Ugandan FM Radio, Live News &amp; Football Scores remain free forever.</string>
     <string name="auth_sign_in_cta">Continue with Google</string>
@@ -23,5 +23,7 @@
     <string name="action_apply_filters">Apply Filters</string>
     <string name="action_privacy_policy">Privacy Policy</string>
     <string name="privacy_policy_subtitle">Read our data protection &amp; privacy terms</string>
+    <string name="action_terms_of_service">Terms of Service</string>
+    <string name="terms_of_service_subtitle">Read our service, trial, ads &amp; streaming terms</string>
     <string name="search_placeholder">Search movies, VJs, genres...</string>
 </resources>

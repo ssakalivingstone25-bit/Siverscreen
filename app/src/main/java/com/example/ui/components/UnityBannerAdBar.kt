@@ -7,11 +7,7 @@ import android.util.Log
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,12 +19,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -40,6 +40,7 @@ import com.unity3d.ads.UnityAds
 import com.unity3d.services.banners.BannerErrorInfo
 import com.unity3d.services.banners.BannerView
 import com.unity3d.services.banners.UnityBannerSize
+import kotlinx.coroutines.delay
 
 /**
  * Safely unwraps an [Activity] from any Compose [Context]. Returns null in non-Activity contexts
@@ -53,7 +54,8 @@ tailrec fun Context.findActivity(): Activity? = when (this) {
 
 /**
  * Adaptive bottom banner bar backed by Unity Ads [BannerView] (`BP_Banner_Android`).
- * Collapses cleanly to zero height until an ad is loaded, so there is never an empty gap.
+ * Keeps [BannerView] attached to the Activity window while loading (clipped to zero height
+ * until loaded), and retries transient failures automatically.
  */
 @Composable
 fun UnityBannerAdBar(
@@ -69,6 +71,8 @@ fun UnityBannerAdBar(
     }
 
     var isBannerLoaded by remember(activity) { mutableStateOf(false) }
+    var loadFailed by remember(activity) { mutableStateOf(false) }
+    var retryAttempt by remember(activity) { mutableIntStateOf(0) }
 
     val bannerView = remember(activity) {
         runCatching {
@@ -81,6 +85,7 @@ fun UnityBannerAdBar(
                 listener = object : BannerView.IListener {
                     override fun onBannerLoaded(bannerAdView: BannerView?) {
                         isBannerLoaded = true
+                        loadFailed = false
                     }
 
                     override fun onBannerFailedToLoad(
@@ -92,6 +97,7 @@ fun UnityBannerAdBar(
                             "Banner load skipped/failed: ${errorInfo?.errorMessage}"
                         )
                         isBannerLoaded = false
+                        loadFailed = true
                     }
 
                     override fun onBannerShown(bannerAdView: BannerView?) = Unit
@@ -107,6 +113,15 @@ fun UnityBannerAdBar(
         }.getOrNull()
     } ?: return
 
+    LaunchedEffect(bannerView, loadFailed, retryAttempt) {
+        if (loadFailed && !isBannerLoaded && retryAttempt < 3) {
+            delay(8_000L)
+            loadFailed = false
+            retryAttempt += 1
+            runCatching { bannerView.load() }
+        }
+    }
+
     DisposableEffect(bannerView) {
         onDispose {
             runCatching {
@@ -116,11 +131,17 @@ fun UnityBannerAdBar(
         }
     }
 
-    AnimatedVisibility(
-        visible = isBannerLoaded,
-        enter = fadeIn() + expandVertically(expandFrom = Alignment.Bottom),
-        exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom),
+    val animatedHeight by animateDpAsState(
+        targetValue = if (isBannerLoaded) 59.dp else 0.dp,
+        label = "unity_banner_height"
+    )
+
+    Box(
         modifier = modifier
+            .fillMaxWidth()
+            .height(animatedHeight)
+            .clipToBounds()
+            .alpha(if (isBannerLoaded) 1f else 0f)
     ) {
         Surface(
             color = MaterialTheme.colorScheme.surface,

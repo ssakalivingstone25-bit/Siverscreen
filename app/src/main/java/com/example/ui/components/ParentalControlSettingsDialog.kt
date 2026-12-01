@@ -6,18 +6,25 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -30,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -56,7 +64,9 @@ fun ParentalControlSettingsDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp)
+                .verticalScroll(rememberScrollState())
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(horizontal = 20.dp, vertical = 16.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -111,7 +121,10 @@ fun ParentalControlSettingsDialog(
                         label = { Text("PIN Code") },
                         visualTransformation = PasswordVisualTransformation(),
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("parental_pin_input")
                     )
                     errorMsg?.let { msg ->
                         Spacer(modifier = Modifier.height(4.dp))
@@ -122,22 +135,43 @@ fun ParentalControlSettingsDialog(
                         )
                     }
                     Spacer(modifier = Modifier.height(16.dp))
-                    Button(
-                        onClick = {
-                            if (pinInput == store.getPin()) {
-                                store.setKidsModeEnabled(pendingToggleState)
-                                SilverScreenAdsManager.setKidsMode(context, pendingToggleState)
-                                kidsMode = pendingToggleState
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
                                 isPinPrompt = false
                                 pinInput = ""
                                 errorMsg = null
-                            } else {
-                                errorMsg = "Incorrect PIN code. Try 1234."
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Confirm PIN")
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("parental_pin_cancel_button")
+                        ) {
+                            Text("Cancel")
+                        }
+                        Button(
+                            onClick = {
+                                if (pinInput == store.getPin()) {
+                                    store.setKidsModeEnabled(pendingToggleState)
+                                    SilverScreenAdsManager.setKidsMode(context, pendingToggleState)
+                                    kidsMode = pendingToggleState
+                                    isPinPrompt = false
+                                    pinInput = ""
+                                    errorMsg = null
+                                } else {
+                                    errorMsg = "Incorrect PIN code. Try 1234."
+                                }
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("parental_pin_confirm_button")
+                        ) {
+                            Text("Confirm PIN")
+                        }
                     }
                 }
             } else {
@@ -170,14 +204,17 @@ fun ParentalControlSettingsDialog(
                             checked = kidsMode,
                             onCheckedChange = { nextState ->
                                 pendingToggleState = nextState
+                                pinInput = ""
+                                errorMsg = null
                                 isPinPrompt = true
-                            }
+                            },
+                            modifier = Modifier.testTag("kids_mode_switch")
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(32.dp))
+            Spacer(modifier = Modifier.height(16.dp))
         }
     }
 }
