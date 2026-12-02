@@ -1,0 +1,606 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.model.FootballHighlight
+import com.example.model.FootballMatch
+import com.example.model.FootballMatchDetailHelpers
+import com.example.model.FootballMatchSummary
+import com.example.model.LiveMatchChannel
+import com.example.model.MatchDetailTab
+import com.example.model.MatchDetailUiState
+import com.example.model.MatchStatusPhase
+import com.example.ui.theme.AmberPrimary
+import com.example.ui.theme.EmeraldMatch
+import compose.icons.FontAwesomeIcons
+import compose.icons.fontawesomeicons.Regular
+import compose.icons.fontawesomeicons.Solid
+import compose.icons.fontawesomeicons.regular.Bell as RegularBell
+import compose.icons.fontawesomeicons.solid.ArrowLeft
+import compose.icons.fontawesomeicons.solid.Bell
+import compose.icons.fontawesomeicons.solid.Futbol
+import compose.icons.fontawesomeicons.solid.Play
+import compose.icons.fontawesomeicons.solid.SyncAlt
+import compose.icons.fontawesomeicons.solid.Trophy
+import compose.icons.fontawesomeicons.solid.Tv
+import compose.icons.fontawesomeicons.solid.Video
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FootballMatchDetailScreen(
+    uiState: MatchDetailUiState,
+    liveChannels: List<LiveMatchChannel> = emptyList(),
+    isReminderArmed: Boolean = false,
+    onBack: () -> Unit,
+    onRefresh: () -> Unit,
+    onSelectTab: (MatchDetailTab) -> Unit,
+    onToggleReminder: (FootballMatch) -> Unit = {},
+    onWatchLiveChannel: (LiveMatchChannel) -> Unit = {},
+    onWatchHighlight: (FootballHighlight) -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    val activeMatch = uiState.summary?.match ?: uiState.match
+    if (activeMatch == null) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .windowInsetsPadding(WindowInsets.statusBars),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                Button(onClick = onBack) {
+                    Text("Back to Football Hub")
+                }
+            }
+        }
+        return
+    }
+
+    val summary = uiState.summary ?: FootballMatchSummary(match = activeMatch)
+    val visibleTabs = remember(activeMatch.phase) {
+        FootballMatchDetailHelpers.visibleTabsForMatch(activeMatch)
+    }
+    val selectedTab = if (uiState.selectedTab in visibleTabs) uiState.selectedTab else MatchDetailTab.SUMMARY
+    val matchingChannel = remember(activeMatch, liveChannels) {
+        findMatchingLiveChannel(activeMatch, liveChannels)
+    }
+
+    PullToRefreshBox(
+        isRefreshing = uiState.isRefreshing,
+        onRefresh = onRefresh,
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .windowInsetsPadding(WindowInsets.navigationBars)
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("match_detail_list"),
+            contentPadding = PaddingValues(bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            item(key = "match_detail_top_bar") {
+                MatchDetailTopBar(
+                    leagueName = activeMatch.leagueName,
+                    isUpcoming = activeMatch.phase == MatchStatusPhase.UPCOMING && activeMatch.kickoffEpochMillis > 0L,
+                    isReminderArmed = isReminderArmed,
+                    isRefreshing = uiState.isRefreshing,
+                    onBack = onBack,
+                    onToggleReminder = { onToggleReminder(activeMatch) },
+                    onRefresh = onRefresh
+                )
+            }
+
+            item(key = "match_detail_scoreboard") {
+                MatchScoreboardHeroCard(
+                    match = activeMatch,
+                    summary = summary,
+                    matchingChannel = matchingChannel,
+                    onWatchLiveChannel = onWatchLiveChannel,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+            }
+
+            if (uiState.errorMessage != null) {
+                item(key = "match_detail_error_banner") {
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                    ) {
+                        Text(
+                            text = uiState.errorMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                }
+            }
+
+            item(key = "match_detail_tabs") {
+                MatchDetailTabRow(
+                    tabs = visibleTabs,
+                    selectedTab = selectedTab,
+                    match = activeMatch,
+                    summary = summary,
+                    onSelectTab = onSelectTab
+                )
+            }
+
+            item(key = "match_detail_active_content") {
+                when (selectedTab) {
+                    MatchDetailTab.SUMMARY -> MatchSummaryTabContent(
+                        match = activeMatch,
+                        summary = summary,
+                        isLoading = uiState.isLoading,
+                        onJumpToLineups = { onSelectTab(MatchDetailTab.LINEUPS) },
+                        onJumpToHighlights = { onSelectTab(MatchDetailTab.HIGHLIGHTS) }
+                    )
+                    MatchDetailTab.LINEUPS -> MatchLineupsTabContent(
+                        match = activeMatch,
+                        summary = summary,
+                        isLoading = uiState.isLoading
+                    )
+                    MatchDetailTab.HIGHLIGHTS -> MatchHighlightsTabContent(
+                        match = activeMatch,
+                        highlights = summary.relatedHighlights,
+                        isExactMatch = summary.isExactHighlightMatch,
+                        onWatchHighlight = onWatchHighlight
+                    )
+                    MatchDetailTab.STANDINGS -> MatchStandingsTabContent(
+                        match = activeMatch,
+                        standings = summary.standings,
+                        isLoading = uiState.isLoading
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MatchDetailTopBar(
+    leagueName: String,
+    isUpcoming: Boolean,
+    isReminderArmed: Boolean,
+    isRefreshing: Boolean,
+    onBack: () -> Unit,
+    onToggleReminder: () -> Unit,
+    onRefresh: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f)
+        ) {
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("match_detail_back")
+            ) {
+                Icon(
+                    imageVector = FontAwesomeIcons.Solid.ArrowLeft,
+                    contentDescription = "Back to Football Hub",
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Match Center",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = leagueName,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (isUpcoming) {
+                IconButton(
+                    onClick = onToggleReminder,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("match_detail_remind_button")
+                ) {
+                    Icon(
+                        imageVector = if (isReminderArmed) FontAwesomeIcons.Solid.Bell else FontAwesomeIcons.Regular.RegularBell,
+                        contentDescription = if (isReminderArmed) "Remove match alert" else "Set match alert",
+                        tint = if (isReminderArmed) AmberPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
+            }
+            IconButton(
+                onClick = onRefresh,
+                enabled = !isRefreshing,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("match_detail_refresh")
+            ) {
+                if (isRefreshing) {
+                    CircularProgressIndicator(
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                } else {
+                    Icon(
+                        imageVector = FontAwesomeIcons.Solid.SyncAlt,
+                        contentDescription = "Refresh match",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MatchScoreboardHeroCard(
+    match: FootballMatch,
+    summary: FootballMatchSummary,
+    matchingChannel: LiveMatchChannel?,
+    onWatchLiveChannel: (LiveMatchChannel) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isLive = match.phase == MatchStatusPhase.LIVE
+    val isUpcoming = match.phase == MatchStatusPhase.UPCOMING
+    val isPreMatchLineup = FootballMatchDetailHelpers.isPreMatchLineupWindow(match)
+    val minsToKickoff = FootballMatchDetailHelpers.minutesUntilKickoff(match)
+
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        border = BorderStroke(
+            width = if (isLive) 1.5.dp else 1.dp,
+            color = if (isLive) EmeraldMatch.copy(alpha = 0.75f) else MaterialTheme.colorScheme.outlineVariant
+        )
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            if (isLive) EmeraldMatch.copy(alpha = 0.14f) else AmberPrimary.copy(alpha = 0.08f),
+                            Color.Transparent
+                        )
+                    )
+                )
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = when {
+                            isLive -> EmeraldMatch.copy(alpha = 0.2f)
+                            isPreMatchLineup -> AmberPrimary.copy(alpha = 0.2f)
+                            isUpcoming -> MaterialTheme.colorScheme.primaryContainer
+                            else -> MaterialTheme.colorScheme.surfaceContainer
+                        }
+                    ) {
+                        val badgeLabel = when {
+                            isLive && match.clockLabel.isNotBlank() -> "LIVE • ${match.clockLabel}"
+                            isLive -> "LIVE NOW"
+                            isPreMatchLineup && minsToKickoff != null -> "LINEUPS IN • ${minsToKickoff}m TO KO"
+                            else -> match.statusLabel
+                        }
+                        Text(
+                            text = badgeLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = when {
+                                isLive -> EmeraldMatch
+                                isPreMatchLineup -> AmberPrimary
+                                isUpcoming -> MaterialTheme.colorScheme.primary
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                        )
+                    }
+
+                    if (match.broadcastLabel.isNotBlank()) {
+                        Text(
+                            text = "TV: ${match.broadcastLabel}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        ClubCrestSmall(
+                            logoUrl = match.homeLogoUrl,
+                            shortCode = match.homeShort,
+                            sizeDp = 48
+                        )
+                        Text(
+                            text = match.homeName,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        border = BorderStroke(
+                            1.dp,
+                            if (isLive) EmeraldMatch.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outlineVariant
+                        ),
+                        modifier = Modifier.padding(horizontal = 10.dp)
+                    ) {
+                        Text(
+                            text = if (isUpcoming) "VS" else "${match.homeScore}  :  ${match.awayScore}",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (isLive) EmeraldMatch else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                        )
+                    }
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        ClubCrestSmall(
+                            logoUrl = match.awayLogoUrl,
+                            shortCode = match.awayShort,
+                            sizeDp = 48
+                        )
+                        Text(
+                            text = match.awayName,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                val metaParts = listOfNotNull(
+                    match.venueName.takeIf { it.isNotBlank() },
+                    summary.referee.takeIf { it.isNotBlank() }?.let { "Ref: $it" },
+                    summary.attendance.takeIf { it.isNotBlank() }?.let { "Att: $it" }
+                )
+                if (metaParts.isNotEmpty()) {
+                    Text(
+                        text = metaParts.joinToString(" • "),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                }
+
+                if (matchingChannel != null) {
+                    Button(
+                        onClick = { onWatchLiveChannel(matchingChannel) },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = EmeraldMatch,
+                            contentColor = Color.Black
+                        ),
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                    ) {
+                        Icon(
+                            imageVector = FontAwesomeIcons.Solid.Tv,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Watch Live on ${matchingChannel.matchTitle}",
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Icon(
+                            imageVector = FontAwesomeIcons.Solid.Play,
+                            contentDescription = null,
+                            modifier = Modifier.size(11.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MatchDetailTabRow(
+    tabs: List<MatchDetailTab>,
+    selectedTab: MatchDetailTab,
+    match: FootballMatch,
+    summary: FootballMatchSummary,
+    onSelectTab: (MatchDetailTab) -> Unit
+) {
+    LazyRow(
+        modifier = Modifier.testTag("match_detail_tab_row"),
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        items(tabs, key = { it.name }) { tab ->
+            val selected = tab == selectedTab
+            val icon = when (tab) {
+                MatchDetailTab.SUMMARY -> FontAwesomeIcons.Solid.Futbol
+                MatchDetailTab.LINEUPS -> FontAwesomeIcons.Solid.Tv
+                MatchDetailTab.HIGHLIGHTS -> FontAwesomeIcons.Solid.Video
+                MatchDetailTab.STANDINGS -> FontAwesomeIcons.Solid.Trophy
+            }
+            val badge = when (tab) {
+                MatchDetailTab.SUMMARY -> summary.keyEvents.size.takeIf { it > 0 }?.toString()
+                MatchDetailTab.LINEUPS -> if (summary.homeLineup != null || summary.awayLineup != null) "XI" else null
+                MatchDetailTab.HIGHLIGHTS -> summary.relatedHighlights.size.takeIf { it > 0 }?.toString()
+                MatchDetailTab.STANDINGS -> summary.standings.size.takeIf { it > 0 }?.toString()
+            }
+            val tag = when (tab) {
+                MatchDetailTab.SUMMARY -> "match_tab_summary"
+                MatchDetailTab.LINEUPS -> "match_tab_lineups"
+                MatchDetailTab.HIGHLIGHTS -> "match_tab_highlights"
+                MatchDetailTab.STANDINGS -> "match_tab_standings"
+            }
+
+            Surface(
+                onClick = { onSelectTab(tab) },
+                shape = RoundedCornerShape(12.dp),
+                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                ),
+                modifier = Modifier
+                    .height(48.dp)
+                    .testTag(tag)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(horizontal = 13.dp)
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Text(
+                        text = tab.label,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                    )
+                    if (badge != null) {
+                        Surface(
+                            shape = CircleShape,
+                            color = if (selected) Color.Black.copy(alpha = 0.25f) else MaterialTheme.colorScheme.surfaceContainer
+                        ) {
+                            Text(
+                                text = badge,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimary else AmberPrimary,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun findMatchingLiveChannel(
+    match: FootballMatch,
+    channels: List<LiveMatchChannel>
+): LiveMatchChannel? {
+    val home = match.homeName.trim().lowercase()
+    val away = match.awayName.trim().lowercase()
+    return channels.firstOrNull { ch ->
+        if (!ch.active) return@firstOrNull false
+        val hay = "${ch.matchTitle} ${ch.homeTeam} ${ch.awayTeam}".lowercase()
+        (home.length >= 4 && home in hay) || (away.length >= 4 && away in hay)
+    }
+}

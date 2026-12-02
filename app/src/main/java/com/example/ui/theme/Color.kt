@@ -33,3 +33,7 @@ val TextMuted = Color(0xFF64748B)
 val CoralError = Color(0xFFFF4D6D)
 val CoralErrorContainer = Color(0xFF4A0E17)
 val CoralOnError = Color(0xFFFFE5E9)
+
+val WhatsAppGreen = Color(0xFF25D366)
+val WhatsAppGreenDeep = Color(0xFF128C7E)
+val WhatsAppOnGreen = Color(0xFFFFFFFF)

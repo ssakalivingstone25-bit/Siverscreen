@@ -62,12 +62,16 @@ import com.example.data.download.DownloadPhase
 import com.example.data.download.MovieDownloadState
 import com.example.model.PublishedMovie
 import com.example.model.UiState
+import com.example.model.isAudioOnlyRelease
+import com.example.model.isMusicRelease
+import com.example.model.parseArtistSpotlight
 import com.example.ui.components.ErrorStateCard
 import com.example.ui.components.PosterFallback
 import com.example.ui.components.PublishedMoviePosterCard
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.SeriesEpisodesSection
 import com.example.ui.components.ShimmerBox
+import com.example.ui.theme.AmberPrimary
 import com.example.ui.theme.EmeraldMatch
 import com.example.ui.viewmodel.MovieDetailUiModel
 import compose.icons.FontAwesomeIcons
@@ -78,11 +82,14 @@ import compose.icons.fontawesomeicons.regular.Heart
 import compose.icons.fontawesomeicons.regular.Star
 import compose.icons.fontawesomeicons.regular.TrashAlt
 import compose.icons.fontawesomeicons.solid.ArrowLeft
+import compose.icons.fontawesomeicons.solid.BroadcastTower
 import compose.icons.fontawesomeicons.solid.CheckCircle
 import compose.icons.fontawesomeicons.solid.Clock
 import compose.icons.fontawesomeicons.solid.Download
+import compose.icons.fontawesomeicons.solid.Headphones
 import compose.icons.fontawesomeicons.solid.Heart
 import compose.icons.fontawesomeicons.solid.MicrophoneAlt
+import compose.icons.fontawesomeicons.solid.Music
 import compose.icons.fontawesomeicons.solid.Play
 import compose.icons.fontawesomeicons.solid.Star
 import java.util.Locale
@@ -159,6 +166,9 @@ fun MovieDetailScreen(
             val isDlDone = dlState?.phase == DownloadPhase.COMPLETED && !dlState.localUri.isNullOrBlank()
             val isDlBusy = dlState?.phase == DownloadPhase.QUEUED || dlState?.phase == DownloadPhase.DOWNLOADING
             val isDlNight = dlState?.phase == DownloadPhase.SCHEDULED_NIGHT
+            val isMusic = movie.isMusicRelease()
+            val isAudioOnly = movie.isAudioOnlyRelease()
+            val spotlight = remember(movie) { movie.parseArtistSpotlight() }
             var selectedSeasonNumber by remember(movie.id, data.seasonGroups) {
                 mutableStateOf(
                     movie.seasonNumber.takeIf { s -> data.seasonGroups.any { it.seasonNumber == s } }
@@ -171,7 +181,8 @@ fun MovieDetailScreen(
                 modifier = modifier
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.background)
-                    .windowInsetsPadding(WindowInsets.navigationBars),
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .testTag("detail_lazy_list"),
                 contentPadding = PaddingValues(bottom = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
@@ -262,7 +273,52 @@ fun MovieDetailScreen(
                             }
 
                             Column(modifier = Modifier.weight(1f)) {
-                                if (movie.vjName.isNotBlank()) {
+                                if (isMusic) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f),
+                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (isAudioOnly) FontAwesomeIcons.Solid.Headphones else FontAwesomeIcons.Solid.Music,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(11.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(5.dp))
+                                                Text(
+                                                    text = "Artist: ${spotlight.artistName.ifBlank { "SilverScreen Artist" }}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        }
+                                        if (spotlight.spotlightTag.isNotBlank()) {
+                                            Surface(
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = AmberPrimary
+                                            ) {
+                                                Text(
+                                                    text = spotlight.spotlightTag,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color.Black,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                } else if (movie.vjName.isNotBlank()) {
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
                                         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f),
@@ -395,16 +451,17 @@ fun MovieDetailScreen(
                                 .testTag("detail_watch_movie")
                         ) {
                             Icon(
-                                imageVector = FontAwesomeIcons.Solid.Play,
+                                imageVector = if (isAudioOnly) FontAwesomeIcons.Solid.Headphones else FontAwesomeIcons.Solid.Play,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(9.dp))
                             Text(
-                                text = if (movie.isSeries) {
-                                    "Watch S${movie.seasonNumber} E${movie.episodeNumber}"
-                                } else {
-                                    stringResource(R.string.action_watch_movie)
+                                text = when {
+                                    isAudioOnly -> "Listen to Track"
+                                    isMusic -> "Watch Music Video"
+                                    movie.isSeries -> "Watch S${movie.seasonNumber} E${movie.episodeNumber}"
+                                    else -> stringResource(R.string.action_watch_movie)
                                 },
                                 style = MaterialTheme.typography.labelLarge
                             )
@@ -446,9 +503,11 @@ fun MovieDetailScreen(
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = when {
-                                        isDlDone -> "Play Downloaded Offline"
+                                        isDlDone -> if (isAudioOnly) "Play Downloaded Song" else "Play Downloaded Offline"
                                         isDlBusy -> "Downloading (${dlState?.progressPercent ?: 0}%)"
                                         isDlNight -> "Scheduled (12–6 AM / Wi-Fi)"
+                                        isAudioOnly -> "Download Song Offline"
+                                        isMusic -> "Download Video Offline"
                                         else -> "Download to Watch Offline"
                                     },
                                     color = if (isDlDone) EmeraldMatch else MaterialTheme.colorScheme.primary
@@ -473,7 +532,11 @@ fun MovieDetailScreen(
                         }
 
                         if (!isDlDone) {
-                            val estSize = DataUsageEstimator.formatMovieEstimate(movie.runtimeMinutes)
+                            val estSize = if (isAudioOnly) {
+                                "~${(movie.runtimeMinutes.coerceAtLeast(1L) * 2L)} MB audio"
+                            } else {
+                                DataUsageEstimator.formatMovieEstimate(movie.runtimeMinutes)
+                            }
                             Text(
                                 text = "Est. file size: $estSize • Mode: ${downloadScheduleMode.shortLabel} (Favorites → Downloads)",
                                 style = MaterialTheme.typography.labelSmall,
@@ -563,8 +626,117 @@ fun MovieDetailScreen(
                     }
                 }
 
-                // VJ / Curator Note
-                if (movie.vjName.isNotBlank() || movie.vjNote.isNotBlank()) {
+                // Artist Spotlight (Music) or VJ / Curator Note (Movies)
+                if (isMusic) {
+                    val hasSpotlightDetails = spotlight.artistName.isNotBlank() ||
+                        spotlight.originCity.isNotBlank() ||
+                        spotlight.bookingContact.isNotBlank() ||
+                        spotlight.spotlightTag.isNotBlank() ||
+                        spotlight.artistBio.isNotBlank()
+                    if (hasSpotlightDetails) {
+                        item(key = "detail_artist_spotlight") {
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp)
+                                    .testTag("detail_artist_spotlight_card"),
+                                shape = MaterialTheme.shapes.medium,
+                                colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                ),
+                                border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.6f))
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Icon(
+                                                imageVector = FontAwesomeIcons.Solid.Star,
+                                                contentDescription = null,
+                                                tint = AmberPrimary,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = spotlight.artistName.ifBlank { "Artist Spotlight" },
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                        if (spotlight.spotlightTag.isNotBlank()) {
+                                            Surface(
+                                                shape = RoundedCornerShape(6.dp),
+                                                color = AmberPrimary
+                                            ) {
+                                                Text(
+                                                    text = spotlight.spotlightTag,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color.Black,
+                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    if (spotlight.originCity.isNotBlank()) {
+                                        Text(
+                                            text = "Based in ${spotlight.originCity}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+
+                                    if (spotlight.artistBio.isNotBlank()) {
+                                        Text(
+                                            text = spotlight.artistBio,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+
+                                    if (spotlight.bookingContact.isNotBlank()) {
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = EmeraldMatch.copy(alpha = 0.14f),
+                                            border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.55f)),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = FontAwesomeIcons.Solid.BroadcastTower,
+                                                    contentDescription = null,
+                                                    tint = EmeraldMatch,
+                                                    modifier = Modifier.size(13.dp)
+                                                )
+                                                Text(
+                                                    text = "Bookings & Promo: ${spotlight.bookingContact}",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else if (movie.vjName.isNotBlank() || movie.vjNote.isNotBlank()) {
                     item(key = "detail_vj_note") {
                         Card(
                             modifier = Modifier

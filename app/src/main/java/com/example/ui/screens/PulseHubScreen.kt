@@ -57,6 +57,7 @@ fun PulseHubScreen(
     onOpenManageChannels: () -> Unit,
     onToggleAutoMatchAlerts: () -> Unit = {},
     onToggleMatchReminder: (FootballMatch) -> Unit = {},
+    onSelectMatch: (FootballMatch) -> Unit = {},
     onWatchHighlight: ((FootballHighlight) -> Unit)? = null,
     radioUiState: RadioUiState = RadioUiState(),
     radioPlaybackState: RadioPlaybackState = RadioPlaybackState(),
@@ -143,6 +144,7 @@ fun PulseHubScreen(
                     onOpenManageChannels = onOpenManageChannels,
                     onToggleAutoMatchAlerts = onToggleAutoMatchAlerts,
                     onToggleMatchReminder = onToggleMatchReminder,
+                    onSelectMatch = onSelectMatch,
                     onWatchHighlight = onWatchHighlight,
                     modifier = Modifier.weight(1f)
                 )

@@ -102,10 +102,19 @@ object StreamUrlValidator {
             )
         }
 
+        if (path.endsWith(".mp3") || path.endsWith(".m4a") || path.endsWith(".aac") ||
+            path.endsWith(".ogg") || path.endsWith(".wav") || path.endsWith(".flac")
+        ) {
+            return StreamUrlAnalysis(
+                supportsOfflineDownload = true,
+                message = "Direct audio track — supports both online streaming and offline downloads."
+            )
+        }
+
         return StreamUrlAnalysis(
             isWarning = true,
             supportsOfflineDownload = true,
-            message = "Make sure this URL points directly to a video file (recommended: H.264/AAC .mp4) — tap Test Link before publishing."
+            message = "Make sure this URL points directly to a media file (.mp4 video or .mp3/.m4a audio) — tap Test Link before publishing."
         )
     }
 

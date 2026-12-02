@@ -11,9 +11,13 @@ import com.example.data.repository.LiveMatchChannelRepository
 import com.example.model.FootballHighlight
 import com.example.model.FootballLeagueOption
 import com.example.model.FootballMatch
+import com.example.model.FootballMatchDetailHelpers
+import com.example.model.FootballMatchSummary
 import com.example.model.FootballStandingRow
 import com.example.model.HighlightFilter
 import com.example.model.LiveMatchChannel
+import com.example.model.MatchDetailTab
+import com.example.model.MatchDetailUiState
 import com.example.model.MatchStatusPhase
 import com.example.notifications.FootballMatchReminderScheduler
 import com.example.notifications.FootballMatchReminderStore
@@ -27,6 +31,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
@@ -89,8 +94,12 @@ class FootballViewModel(
     private val _events = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val events: SharedFlow<String> = _events.asSharedFlow()
 
+    private val _matchDetailState = MutableStateFlow(MatchDetailUiState())
+    val matchDetailState: StateFlow<MatchDetailUiState> = _matchDetailState.asStateFlow()
+
     private var loadJob: Job? = null
     private var highlightsJob: Job? = null
+    private var matchDetailJob: Job? = null
     private var hasInitialized = false
     private var hasLoadedHighlights = false
 
@@ -237,6 +246,103 @@ class FootballViewModel(
     fun refreshHighlights() {
         hasLoadedHighlights = true
         loadHighlights(forceRefresh = true)
+    }
+
+    fun openMatchDetail(match: FootballMatch) {
+        val initialTab = FootballMatchDetailHelpers.resolveInitialDetailTab(match)
+        val cachedPool = _allHighlights.value.ifEmpty { FootballHighlightsRepository.SEED_HIGHLIGHTS }
+        val (matchedHighlights, exactMatch) = FootballMatchDetailHelpers.matchHighlightsForFixture(
+            match = match,
+            allHighlights = cachedPool
+        )
+        val initialSummary = FootballMatchSummary(
+            match = match,
+            standings = if (!match.leagueCode.equals("all", ignoreCase = true)) _standings.value else emptyList(),
+            relatedHighlights = matchedHighlights,
+            isExactHighlightMatch = exactMatch
+        )
+        _matchDetailState.value = MatchDetailUiState(
+            match = match,
+            summary = initialSummary,
+            selectedTab = initialTab,
+            isLoading = true,
+            isRefreshing = false,
+            errorMessage = null
+        )
+        if (match.phase == MatchStatusPhase.FINISHED) {
+            ensureHighlightsLoaded()
+        }
+        loadMatchDetailInternal(match = match, forceRefresh = false)
+    }
+
+    fun refreshMatchDetail() {
+        val currentMatch = _matchDetailState.value.match ?: return
+        if (currentMatch.phase == MatchStatusPhase.FINISHED) {
+            loadHighlights(forceRefresh = true)
+        }
+        loadMatchDetailInternal(match = currentMatch, forceRefresh = true)
+    }
+
+    fun selectMatchDetailTab(tab: MatchDetailTab) {
+        val current = _matchDetailState.value
+        val activeMatch = current.match ?: return
+        val allowed = FootballMatchDetailHelpers.visibleTabsForMatch(activeMatch)
+        if (tab in allowed) {
+            _matchDetailState.value = current.copy(selectedTab = tab)
+        }
+    }
+
+    fun closeMatchDetail() {
+        matchDetailJob?.cancel()
+        _matchDetailState.value = MatchDetailUiState()
+    }
+
+    private fun loadMatchDetailInternal(match: FootballMatch, forceRefresh: Boolean) {
+        matchDetailJob?.cancel()
+        matchDetailJob = viewModelScope.launch {
+            _matchDetailState.value = _matchDetailState.value.copy(
+                isLoading = !forceRefresh && _matchDetailState.value.summary == null,
+                isRefreshing = forceRefresh,
+                errorMessage = null
+            )
+            footballRepository.getMatchSummary(
+                match = match,
+                cachedStandings = _standings.value,
+                forceRefresh = forceRefresh
+            ).onSuccess { parsed ->
+                val highlightPool = _allHighlights.value.ifEmpty { FootballHighlightsRepository.SEED_HIGHLIGHTS }
+                val (matched, exact) = FootballMatchDetailHelpers.matchHighlightsForFixture(
+                    match = parsed.match,
+                    allHighlights = highlightPool
+                )
+                val enriched = parsed.copy(
+                    relatedHighlights = matched,
+                    isExactHighlightMatch = exact
+                )
+                val current = _matchDetailState.value
+                val validTabs = FootballMatchDetailHelpers.visibleTabsForMatch(parsed.match)
+                val resolvedTab = if (current.selectedTab in validTabs) {
+                    current.selectedTab
+                } else {
+                    FootballMatchDetailHelpers.resolveInitialDetailTab(parsed.match)
+                }
+                _matchDetailState.value = current.copy(
+                    match = parsed.match,
+                    summary = enriched,
+                    selectedTab = resolvedTab,
+                    isLoading = false,
+                    isRefreshing = false,
+                    errorMessage = null
+                )
+            }.onFailure { err ->
+                val current = _matchDetailState.value
+                _matchDetailState.value = current.copy(
+                    isLoading = false,
+                    isRefreshing = false,
+                    errorMessage = err.localizedMessage ?: "Unable to load live match center details."
+                )
+            }
+        }
     }
 
     fun refresh() {
@@ -415,6 +521,20 @@ class FootballViewModel(
                 .onSuccess { items ->
                     _allHighlights.value = items
                     _highlightsError.value = null
+                    val currentDetail = _matchDetailState.value
+                    val detailMatch = currentDetail.match
+                    if (detailMatch != null && currentDetail.summary != null) {
+                        val (matched, exact) = FootballMatchDetailHelpers.matchHighlightsForFixture(
+                            match = detailMatch,
+                            allHighlights = items
+                        )
+                        _matchDetailState.value = currentDetail.copy(
+                            summary = currentDetail.summary.copy(
+                                relatedHighlights = matched,
+                                isExactHighlightMatch = exact
+                            )
+                        )
+                    }
                 }
                 .onFailure { err ->
                     _highlightsError.value = err.localizedMessage

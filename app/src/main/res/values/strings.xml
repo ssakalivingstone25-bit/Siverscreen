@@ -25,5 +25,7 @@
     <string name="privacy_policy_subtitle">Read our data protection &amp; privacy terms</string>
     <string name="action_terms_of_service">Terms of Service</string>
     <string name="terms_of_service_subtitle">Read our service, trial, ads &amp; streaming terms</string>
+    <string name="action_whatsapp_support">WhatsApp Support</string>
+    <string name="cd_whatsapp_support">Chat with SilverScreen Support on WhatsApp</string>
     <string name="search_placeholder">Search movies, VJs, genres...</string>
 </resources>

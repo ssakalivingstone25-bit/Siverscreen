@@ -17,8 +17,10 @@ import com.example.ui.components.WrappingFlowRow
 import com.example.ui.components.FestiveSnowAndSparklesCanvas
 import com.example.ui.components.FestiveTwinklingLightsStrand
 import com.example.ui.components.TermsOfServiceSheet
+import com.example.ui.components.WhatsAppSupportWidget
 import com.example.util.FestiveSeasonHelper
 import com.example.util.PrivacyPolicyHelper
+import com.example.util.WhatsAppSupportHelper
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -310,6 +312,14 @@ fun AuthScreen(
                 Spacer(modifier = Modifier.height(16.dp))
             }
         }
+        WhatsAppSupportWidget(
+            onClick = { WhatsAppSupportHelper.openSupportChat(context) },
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(top = 12.dp, end = 16.dp)
+                .testTag("auth_whatsapp_support_widget")
+        )
     }
 
     if (showTermsSheet) {

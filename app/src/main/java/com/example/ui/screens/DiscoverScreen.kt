@@ -82,8 +82,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
+import com.example.model.AudiusTrack
+import com.example.model.DiscoverTabMode
+import com.example.model.MusicGenreFilter
 import com.example.model.WatchProgressEntry
+import com.example.player.MusicPlaybackState
 import com.example.ui.viewmodel.DiscoverUiModel
+import com.example.ui.viewmodel.MusicUiState
+import compose.icons.fontawesomeicons.solid.Music
 import compose.icons.fontawesomeicons.solid.Times
 
 import compose.icons.FontAwesomeIcons
@@ -127,15 +134,102 @@ fun DiscoverScreen(
     onOpenRadioHub: () -> Unit = {},
     entitlementState: TrialEntitlementState = TrialEntitlementState.Guest,
     onOpenMembershipDetails: () -> Unit = {},
+    selectedMode: DiscoverTabMode = DiscoverTabMode.VJ_MOVIES,
+    onSelectMode: (DiscoverTabMode) -> Unit = {},
+    musicUiState: MusicUiState = MusicUiState(),
+    musicPlaybackState: MusicPlaybackState = MusicPlaybackState(),
+    onEnsureMusicLoaded: () -> Unit = {},
+    onSelectMusicGenre: (MusicGenreFilter) -> Unit = {},
+    onMusicSearchQueryChange: (String) -> Unit = {},
+    onRefreshMusic: () -> Unit = {},
+    onPlayMusicTrack: (AudiusTrack, List<AudiusTrack>) -> Unit = { _, _ -> },
+    onToggleMusicPlayPause: () -> Unit = {},
+    onNextMusicTrack: () -> Unit = {},
+    onPrevMusicTrack: () -> Unit = {},
+    onToggleMusicMute: () -> Unit = {},
+    onSeekMusicFraction: (Float) -> Unit = {},
+    onStopMusic: () -> Unit = {},
+    onPlayCuratorMusicAudio: (PublishedMovie) -> Unit = {},
+    onDownloadMusicTrack: (AudiusTrack) -> Unit = {},
+    onPlayDownloadedMusicTrack: (MovieDownloadState) -> Unit = {},
     onRetry: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val vjCount = (uiState as? UiState.Success)?.data?.publishedMovies?.size ?: 0
+    val curatorMusicReleases = (uiState as? UiState.Success)?.data?.curatorMusicReleases.orEmpty()
+    val isCuratorAdmin = (uiState as? UiState.Success)?.data?.isCuratorAdmin ?: false
     var dismissedTrialBanner by rememberSaveable { mutableStateOf(false) }
     var dismissedFestiveBanner by rememberSaveable { mutableStateOf(false) }
     val currentFestiveSeason = remember { FestiveSeasonHelper.getCurrentSeason() }
 
+    LaunchedEffect(selectedMode) {
+        if (selectedMode == DiscoverTabMode.MUSIC_VIDEOS) {
+            onEnsureMusicLoaded()
+        }
+    }
+
+    val discoverTabs = remember(vjCount) {
+        listOf(
+            SilverScreenModeTab(
+                id = DiscoverTabMode.VJ_MOVIES.id,
+                label = "VJ Movies",
+                icon = FontAwesomeIcons.Solid.Film,
+                badgeText = if (vjCount > 0) vjCount.toString() else null,
+                testTag = "discover_mode_vj_movies"
+            ),
+            SilverScreenModeTab(
+                id = DiscoverTabMode.MUSIC_VIDEOS.id,
+                label = "Music & Videos",
+                icon = FontAwesomeIcons.Solid.Music,
+                badgeText = "LIVE",
+                isLiveBadge = true,
+                testTag = "discover_mode_music_videos"
+            )
+        )
+    }
+
     Column(modifier = modifier.fillMaxSize()) {
+        SilverScreenModeTabs(
+            tabs = discoverTabs,
+            selectedTabId = selectedMode.id,
+            onSelectTab = { tabId ->
+                val nextMode = DiscoverTabMode.entries.firstOrNull { it.id == tabId }
+                    ?: DiscoverTabMode.VJ_MOVIES
+                onSelectMode(nextMode)
+            },
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+        )
+
+        if (selectedMode == DiscoverTabMode.MUSIC_VIDEOS) {
+            MusicVideosDiscoverFeed(
+                musicUiState = musicUiState,
+                musicPlaybackState = musicPlaybackState,
+                curatorMusicReleases = curatorMusicReleases,
+                isCuratorAdmin = isCuratorAdmin,
+                onSelectGenre = onSelectMusicGenre,
+                onSearchQueryChange = onMusicSearchQueryChange,
+                onRefresh = onRefreshMusic,
+                onPlayTrack = onPlayMusicTrack,
+                onTogglePlayPause = onToggleMusicPlayPause,
+                onNextTrack = onNextMusicTrack,
+                onPrevTrack = onPrevMusicTrack,
+                onToggleMute = onToggleMusicMute,
+                onSeekFraction = onSeekMusicFraction,
+                onStopMusic = onStopMusic,
+                onWatchCuratorVideo = onWatchMovie,
+                onPlayCuratorAudio = onPlayCuratorMusicAudio,
+                onOpenMovieDetail = onOpenMovieDetail,
+                onOpenCuratorStudio = onOpenCuratorStudio,
+                downloads = downloads,
+                onDownloadTrack = onDownloadMusicTrack,
+                onPlayDownloadedTrack = onPlayDownloadedMusicTrack,
+                onDownloadCuratorRelease = onDownloadMovie,
+                onPlayDownloadedMovie = onPlayDownloadedMovie,
+                modifier = Modifier.weight(1f)
+            )
+            return@Column
+        }
+
         when (uiState) {
             is UiState.Loading -> DiscoverSkeleton(modifier = Modifier.weight(1f))
             is UiState.Error -> ErrorStateCard(

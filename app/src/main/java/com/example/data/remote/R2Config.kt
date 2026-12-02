@@ -123,6 +123,20 @@ data class R2BucketObject(
                 lower.endsWith(".m3u8")
         }
 
+    val isAudioFile: Boolean
+        get() {
+            val lower = key.lowercase(Locale.US)
+            return lower.endsWith(".mp3") ||
+                lower.endsWith(".m4a") ||
+                lower.endsWith(".aac") ||
+                lower.endsWith(".ogg") ||
+                lower.endsWith(".wav") ||
+                lower.endsWith(".flac")
+        }
+
+    val isPlayableMediaFile: Boolean
+        get() = isVideoFile || isAudioFile
+
     val formattedSize: String
         get() = formatByteCount(sizeBytes)
 }

@@ -60,6 +60,8 @@ import com.example.model.MovieRatingStats
 
 import com.example.model.PublishedMovie
 import com.example.model.UiState
+import com.example.model.isAudioDownload
+import com.example.model.isAudioOnlyRelease
 import com.example.ui.components.ErrorStateCard
 import com.example.ui.components.PosterFallback
 import com.example.ui.components.ShimmerBox
@@ -74,6 +76,7 @@ import compose.icons.fontawesomeicons.solid.Bookmark
 import compose.icons.fontawesomeicons.solid.CheckCircle
 import compose.icons.fontawesomeicons.solid.Download
 import compose.icons.fontawesomeicons.solid.Film
+import compose.icons.fontawesomeicons.solid.Headphones
 import compose.icons.fontawesomeicons.solid.Heart
 import compose.icons.fontawesomeicons.solid.Play
 import compose.icons.fontawesomeicons.solid.SignInAlt
@@ -542,8 +545,15 @@ private fun DownloadRowCard(
 ) {
     val isNightScheduled = download.phase == DownloadPhase.SCHEDULED_NIGHT
     val isDone = download.phase == DownloadPhase.COMPLETED
+    val isAudio = download.isAudioDownload()
     val sizeEstimate = if (download.runtimeMinutes > 0L) {
-        " • ${DataUsageEstimator.formatMovieEstimate(download.runtimeMinutes)}"
+        if (isAudio) {
+            " • ~${(download.runtimeMinutes * 2L).coerceAtLeast(2L)} MB audio"
+        } else {
+            " • ${DataUsageEstimator.formatMovieEstimate(download.runtimeMinutes)}"
+        }
+    } else if (isAudio) {
+        " • Audio track"
     } else {
         ""
     }
@@ -573,6 +583,7 @@ private fun DownloadRowCard(
                 imageVector = when {
                     isDone -> FontAwesomeIcons.Solid.CheckCircle
                     isNightScheduled -> FontAwesomeIcons.Solid.Clock
+                    isAudio -> FontAwesomeIcons.Solid.Headphones
                     else -> FontAwesomeIcons.Solid.Download
                 },
                 contentDescription = null,
@@ -593,7 +604,9 @@ private fun DownloadRowCard(
                 )
                 Text(
                     text = when (download.phase) {
-                        DownloadPhase.COMPLETED -> "Ready to play offline$sizeEstimate"
+                        DownloadPhase.COMPLETED ->
+                            if (isAudio) "Song saved offline$sizeEstimate"
+                            else "Ready to play offline$sizeEstimate"
                         DownloadPhase.DOWNLOADING -> "Downloading (${download.progressPercent}%)$sizeEstimate"
                         DownloadPhase.QUEUED -> (download.errorMessage ?: "Queued...") + sizeEstimate
                         DownloadPhase.SCHEDULED_NIGHT -> "Scheduled 12–6 AM / Wi-Fi$sizeEstimate"
@@ -624,10 +637,12 @@ private fun DownloadRowCard(
             if (download.phase == DownloadPhase.COMPLETED && !download.localUri.isNullOrBlank()) {
                 IconButton(
                     onClick = onPlay,
-                    modifier = Modifier.minimumInteractiveComponentSize()
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("play_download_${download.movieId}")
                 ) {
                     Icon(
-                        imageVector = FontAwesomeIcons.Solid.Play,
+                        imageVector = if (isAudio) FontAwesomeIcons.Solid.Headphones else FontAwesomeIcons.Solid.Play,
                         contentDescription = "Play offline",
                         tint = EmeraldMatch,
                         modifier = Modifier.size(16.dp)
@@ -768,6 +783,7 @@ private fun FavoriteMovieRowCard(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val isAudioFav = movie.isAudioOnlyRelease()
                     Button(
                         onClick = onWatchNow,
                         contentPadding = PaddingValues(horizontal = 10.dp),
@@ -780,12 +796,12 @@ private fun FavoriteMovieRowCard(
                             .height(48.dp)
                     ) {
                         Icon(
-                            imageVector = FontAwesomeIcons.Solid.Play,
+                            imageVector = if (isAudioFav) FontAwesomeIcons.Solid.Headphones else FontAwesomeIcons.Solid.Play,
                             contentDescription = null,
                             modifier = Modifier.size(11.dp)
                         )
                         Spacer(modifier = Modifier.width(5.dp))
-                        Text("Watch", maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                        Text(if (isAudioFav) "Listen" else "Watch", maxLines = 1, style = MaterialTheme.typography.labelMedium)
                     }
 
                     OutlinedButton(

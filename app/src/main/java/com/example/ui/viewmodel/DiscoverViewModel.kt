@@ -14,6 +14,7 @@ import com.example.model.PublishedMovie
 import com.example.model.SeriesGrouping
 import com.example.model.SeriesSummary
 import com.example.model.UiState
+import com.example.model.isMusicRelease
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -48,6 +49,7 @@ data class DiscoverUiModel(
     val isCuratorAdmin: Boolean,
     val seriesSummariesByMovieId: Map<String, SeriesSummary> = emptyMap(),
     val allLiveMovies: List<PublishedMovie> = emptyList(),
+    val curatorMusicReleases: List<PublishedMovie> = emptyList(),
     val isKidsMode: Boolean = false
 )
 
@@ -123,11 +125,13 @@ class DiscoverViewModel(
 
             val grouped = SeriesGrouping.collapseForCatalog(liveMovies)
             val rawCatalog = grouped.catalogItems.distinctBy { it.id }
-            val catalogItems = if (isKidsMode) {
+            val kidsFilteredCatalog = if (isKidsMode) {
                 rawCatalog.filter { ParentalControlStore.isKidsSafe(it) }
             } else {
                 rawCatalog
             }
+            val catalogItems = kidsFilteredCatalog.filterNot { it.isMusicRelease() }
+            val musicReleases = kidsFilteredCatalog.filter { it.isMusicRelease() }
 
             val activeGenreIds = catalogItems
                 .flatMap { it.genreIds }
@@ -177,6 +181,7 @@ class DiscoverViewModel(
                     isCuratorAdmin = isCurator,
                     seriesSummariesByMovieId = grouped.seriesSummariesByMovieId,
                     allLiveMovies = liveMovies,
+                    curatorMusicReleases = musicReleases,
                     isKidsMode = isKidsMode
                 )
             )

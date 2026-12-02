@@ -143,7 +143,7 @@ class MovieDownloadManager(context: Context) {
         val dm = downloadManager
             ?: return DownloadStartResult.Failed("System Download Manager is unavailable on this device.")
 
-        val extension = detectVideoExtension(urlPath)
+        val extension = detectMediaExtension(urlPath, streamUrl)
         val safeTitle = movie.title
             .replace(Regex("[^a-zA-Z0-9._-]+"), "_")
             .trim('_')
@@ -446,10 +446,17 @@ class MovieDownloadManager(context: Context) {
         }
     }
 
-    private fun detectVideoExtension(pathLower: String): String = when {
+    private fun detectMediaExtension(pathLower: String, fullUrl: String): String = when {
+        pathLower.endsWith(".mp3") -> "mp3"
+        pathLower.endsWith(".m4a") -> "m4a"
+        pathLower.endsWith(".aac") -> "aac"
+        pathLower.endsWith(".ogg") -> "ogg"
+        pathLower.endsWith(".wav") -> "wav"
+        pathLower.endsWith(".flac") -> "flac"
         pathLower.endsWith(".mkv") -> "mkv"
         pathLower.endsWith(".webm") -> "webm"
         pathLower.endsWith(".mov") -> "mov"
+        pathLower.contains("/v1/tracks/") || fullUrl.contains("audius", ignoreCase = true) -> "mp3"
         else -> "mp4"
     }
 

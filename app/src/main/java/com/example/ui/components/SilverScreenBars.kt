@@ -72,9 +72,12 @@ import com.example.ui.theme.AmberPrimary
 import com.example.ui.theme.CinemaBrandFontFamily
 import com.example.ui.theme.CopperTertiary
 import com.example.ui.theme.EmeraldMatch
+import com.example.ui.theme.WhatsAppGreen
 import compose.icons.FontAwesomeIcons
+import compose.icons.fontawesomeicons.Brands
 import compose.icons.fontawesomeicons.Regular
 import compose.icons.fontawesomeicons.Solid
+import compose.icons.fontawesomeicons.brands.Whatsapp
 import compose.icons.fontawesomeicons.regular.Compass
 import compose.icons.fontawesomeicons.regular.Heart
 import compose.icons.fontawesomeicons.regular.Newspaper
@@ -91,6 +94,7 @@ import compose.icons.fontawesomeicons.solid.Lock
 import compose.icons.fontawesomeicons.solid.ShieldAlt
 import compose.icons.fontawesomeicons.solid.Video
 import com.example.util.PrivacyPolicyHelper
+import com.example.util.WhatsAppSupportHelper
 
 enum class TopDestination(
     val route: String,
@@ -396,6 +400,28 @@ fun SilverScreenTopBar(
                                 modifier = Modifier.testTag("profile_terms_of_service_item")
                             )
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = stringResource(R.string.action_whatsapp_support),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = FontAwesomeIcons.Brands.Whatsapp,
+                                        contentDescription = null,
+                                        tint = WhatsAppGreen,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                onClick = {
+                                    showProfileMenu = false
+                                    WhatsAppSupportHelper.openSupportChat(context)
+                                },
+                                modifier = Modifier.testTag("profile_whatsapp_support_item")
+                            )
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             if (isCuratorAdmin) {
                                 DropdownMenuItem(
                                     text = {
@@ -537,6 +563,28 @@ fun SilverScreenTopBar(
                                     showTermsSheet = true
                                 },
                                 modifier = Modifier.testTag("profile_terms_of_service_item")
+                            )
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = stringResource(R.string.action_whatsapp_support),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = FontAwesomeIcons.Brands.Whatsapp,
+                                        contentDescription = null,
+                                        tint = WhatsAppGreen,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                onClick = {
+                                    showProfileMenu = false
+                                    WhatsAppSupportHelper.openSupportChat(context)
+                                },
+                                modifier = Modifier.testTag("profile_whatsapp_support_item")
                             )
                         }
                     }

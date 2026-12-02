@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -57,6 +58,7 @@ import androidx.navigation.navArgument
 import com.example.auth.WelcomeEmailService
 import com.example.auth.attemptAutoSignIn
 import com.example.auth.signOut
+import com.example.data.download.DownloadPhase
 import com.example.data.download.DownloadStartResult
 import com.example.data.download.MovieDownloadManager
 import com.example.data.download.MovieDownloadState
@@ -89,11 +91,22 @@ import com.example.model.WatchProgressRules
 import com.example.ads.SilverScreenAdsManager
 import com.example.ads.UnityAdsUiState
 import com.example.notifications.FootballMatchReminderScheduler
+import com.example.notifications.FootballMatchReminderStore
 import com.example.notifications.NewMovieAlertScheduler
 import com.example.notifications.NewMovieMonitorStore
 import com.example.notifications.ParentalControlStore
 import com.example.notifications.SilverScreenNotifications
 import com.example.player.ActivePlaybackBridge
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.example.data.repository.AudiusRepository
+import com.example.model.DiscoverTabMode
+import com.example.model.isAudioDownload
+import com.example.model.isAudioOnlyRelease
+import com.example.model.isMusicRelease
+import com.example.model.musicArtistName
+import com.example.model.toAudiusAudioTrack
+import com.example.model.toAudiusTrack
+import com.example.player.MusicAudioManager
 import com.example.player.PipWindowHelper
 import com.example.player.RadioAudioManager
 import com.example.player.SilverScreenCastManager
@@ -101,6 +114,7 @@ import com.example.player.SilverScreenCastManager
 import com.example.ui.components.AppUpdateDialog
 import com.example.ui.components.CastDeviceDialog
 import com.example.ui.components.FestiveSplashAnimationOverlay
+import com.example.ui.components.MusicMiniPlayerBar
 import com.example.ui.components.ParentalControlSettingsDialog
 import com.example.ui.components.SignInPromptSheet
 import com.example.ui.components.SilverScreenBottomBar
@@ -110,12 +124,15 @@ import com.example.ui.components.TopDestination
 import com.example.ui.components.TrialOptInSheet
 import com.example.ui.components.TrialPaywallSheet
 import com.example.ui.components.UnityBannerAdBar
+import com.example.ui.components.WhatsAppSupportWidget
 import com.example.ui.components.findActivity
 import com.example.util.FestiveSeasonHelper
+import com.example.util.WhatsAppSupportHelper
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.CuratorStudioScreen
 import com.example.ui.screens.DiscoverScreen
 import com.example.ui.screens.FavoritesScreen
+import com.example.ui.screens.FootballMatchDetailScreen
 import com.example.ui.screens.HighlightPlayerScreen
 import com.example.ui.screens.MovieDetailScreen
 import com.example.ui.screens.MoviePlayerScreen
@@ -130,6 +147,7 @@ import com.example.ui.viewmodel.DiscoverViewModel
 import com.example.ui.viewmodel.FavoritesViewModel
 import com.example.ui.viewmodel.FootballViewModel
 import com.example.ui.viewmodel.MovieDetailViewModel
+import com.example.ui.viewmodel.MusicViewModel
 import com.example.ui.viewmodel.NewsViewModel
 import com.example.ui.viewmodel.RadioViewModel
 import com.example.ui.viewmodel.SearchFilterViewModel
@@ -166,6 +184,7 @@ private object DetailRoutes {
     const val MOVIE_DETAIL = "movie_detail/{movieId}?publishedId={publishedId}"
     const val CURATOR_STUDIO = "studio"
     const val HIGHLIGHT_PLAYER = "highlight_player/{highlightId}"
+    const val MATCH_DETAIL = "football_match_detail"
     const val MOVIE_PLAYER =
         "movie_player?mode={mode}&title={title}&subtitle={subtitle}&streamUrl={streamUrl}" +
             "&overview={overview}&competition={competition}&qualityLabel={qualityLabel}" +
@@ -175,17 +194,22 @@ private object DetailRoutes {
         "movie_detail/${movie.stableNumericId}?publishedId=${Uri.encode(movie.id)}"
 
     fun moviePlayer(movie: PublishedMovie, startPositionMs: Long = 0L): String {
+        val isMusic = movie.isMusicRelease()
         val isOriginal = movie.id.startsWith("orig_") ||
-            movie.vjName.equals("Original Audio", ignoreCase = true)
+            movie.vjName.equals("Original Audio", ignoreCase = true) ||
+            isMusic
         val mode = if (isOriginal) PlayerMode.ORIGINAL else PlayerMode.CINEMA
         val seriesInfo = movie.formattedSeasonEpisode.takeIf { it.isNotBlank() }
-        val subtitle = if (isOriginal) {
-            listOfNotNull(
+        val subtitle = when {
+            isMusic -> listOfNotNull(
+                movie.musicArtistName(),
+                movie.releaseYear.takeIf { it.isNotBlank() }
+            ).joinToString(" • ")
+            isOriginal -> listOfNotNull(
                 "Original Audio",
                 movie.releaseYear.takeIf { it.isNotBlank() }
             ).joinToString(" • ")
-        } else {
-            listOfNotNull(
+            else -> listOfNotNull(
                 seriesInfo,
                 movie.vjName.takeIf { it.isNotBlank() }?.let { "Narrated by $it" },
                 movie.releaseYear.takeIf { it.isNotBlank() }
@@ -980,6 +1004,7 @@ private fun SilverScreenAppShell(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var pulseHubTab by remember { mutableStateOf(PulseHubTab.HEADLINES) }
+    var discoverTabMode by rememberSaveable { mutableStateOf(DiscoverTabMode.VJ_MOVIES) }
     var showParentalDialog by remember { mutableStateOf(false) }
     var showCastDialog by remember { mutableStateOf(false) }
 
@@ -1069,12 +1094,22 @@ private fun SilverScreenAppShell(
 
     val watchProgressStore = remember(appContext) { WatchProgressStore(appContext) }
     val liveRadioRepository = remember { LiveRadioRepository() }
+    val audiusRepository = remember { AudiusRepository() }
 
     val radioViewModel: RadioViewModel = viewModel(
         key = "uganda_radio_hub",
         factory = viewModelFactory {
             initializer {
                 RadioViewModel(repository = liveRadioRepository)
+            }
+        }
+    )
+
+    val musicViewModel: MusicViewModel = viewModel(
+        key = "music_hub",
+        factory = viewModelFactory {
+            initializer {
+                MusicViewModel(repository = audiusRepository)
             }
         }
     )
@@ -1107,10 +1142,12 @@ private fun SilverScreenAppShell(
     }
 
     val discoverUiState by discoverViewModel.uiState.collectAsStateWithLifecycle()
+    val musicUiState by musicViewModel.uiState.collectAsStateWithLifecycle()
     val continueWatching by watchProgressStore.entries.collectAsStateWithLifecycle()
     val autoDataSaverOnMobileData by dataSaverStore.autoDataSaverOnMobileData.collectAsStateWithLifecycle()
     val downloadScheduleMode by dataSaverStore.downloadScheduleMode.collectAsStateWithLifecycle()
     val radioPlaybackState by RadioAudioManager.state.collectAsStateWithLifecycle()
+    val musicPlaybackState by MusicAudioManager.state.collectAsStateWithLifecycle()
     val discoverSuccess = (discoverUiState as? UiState.Success)?.data
     val allRawLiveMovies = discoverSuccess?.allLiveMovies.orEmpty()
     val isCuratorAdmin = isRootAdmin || (discoverSuccess?.isCuratorAdmin ?: false)
@@ -1132,6 +1169,7 @@ private fun SilverScreenAppShell(
     val isFullBleedScreen = currentRoute?.startsWith("movie_detail") == true ||
         currentRoute?.startsWith("movie_player") == true ||
         currentRoute?.startsWith("highlight_player") == true ||
+        currentRoute == DetailRoutes.MATCH_DETAIL ||
         currentRoute == DetailRoutes.CURATOR_STUDIO
 
     val hasEffectivePremiumAccess = entitlementState.hasPremiumAccess || adsUiState.hasActiveRewardedPass()
@@ -1305,28 +1343,78 @@ private fun SilverScreenAppShell(
     }
 
     val handleWatchMovie: (PublishedMovie) -> Unit = { movie ->
-        val savedStartPos = watchProgressStore.getSavedPositionMs(movie.id, movie.streamUrl)
-        val label = movie.title.ifBlank { "Cinema Streaming" }
-        requirePremiumAccess(
-            label,
-            PendingPremiumAction.WatchMovie(movie, savedStartPos)
-        ) {
-            navigateWithOptionalInterstitial(
-                DetailRoutes.moviePlayer(movie, startPositionMs = savedStartPos)
-            )
+        if (movie.isAudioOnlyRelease()) {
+            val dl = downloads[movie.id]
+            val offlineUri = dl?.takeIf {
+                it.phase == DownloadPhase.COMPLETED && !it.localUri.isNullOrBlank()
+            }?.localUri
+            val track = movie.toAudiusAudioTrack(overrideStreamUrl = offlineUri)
+            val curatorQueue = (discoverSuccess?.curatorMusicReleases.orEmpty())
+                .filter { it.isAudioOnlyRelease() && it.streamUrl.isNotBlank() }
+                .map { release ->
+                    val releaseDl = downloads[release.id]?.takeIf {
+                        it.phase == DownloadPhase.COMPLETED && !it.localUri.isNullOrBlank()
+                    }?.localUri
+                    release.toAudiusAudioTrack(overrideStreamUrl = releaseDl)
+                }
+                .ifEmpty { listOf(track) }
+            val startAudioDrop = {
+                MusicAudioManager.playTrack(
+                    context = appContext,
+                    track = track,
+                    queue = curatorQueue
+                )
+                scope.launch {
+                    snackbarHostState.showSnackbar("Playing \"${movie.title}\"")
+                }
+                Unit
+            }
+            if (isSubjectToAds && musicPlaybackState.activeTrack?.id != track.id) {
+                SilverScreenAdsManager.showInterstitialIfReady(
+                    activity = hostActivity,
+                    isKidsMode = adsUiState.isKidsMode,
+                    hasPaidSubscription = false,
+                    onProceed = startAudioDrop
+                )
+            } else {
+                startAudioDrop()
+            }
+        } else {
+            val savedStartPos = watchProgressStore.getSavedPositionMs(movie.id, movie.streamUrl)
+            val label = movie.title.ifBlank { "Cinema Streaming" }
+            requirePremiumAccess(
+                label,
+                PendingPremiumAction.WatchMovie(movie, savedStartPos)
+            ) {
+                navigateWithOptionalInterstitial(
+                    DetailRoutes.moviePlayer(movie, startPositionMs = savedStartPos)
+                )
+            }
         }
     }
 
     val handlePlayDownloadedMovie: (MovieDownloadState) -> Unit = { dl ->
-        val savedPos = watchProgressStore.getSavedPositionMs(dl.movieId, dl.localUri.orEmpty())
-        val label = dl.title.ifBlank { "Offline Playback" }
-        requirePremiumAccess(
-            label,
-            PendingPremiumAction.PlayOffline(dl, savedPos)
-        ) {
-            navigateWithOptionalInterstitial(
-                DetailRoutes.offlineMoviePlayer(dl, startPositionMs = savedPos)
+        if (dl.isAudioDownload()) {
+            val track = dl.toAudiusTrack()
+            MusicAudioManager.playTrack(
+                context = appContext,
+                track = track,
+                queue = listOf(track)
             )
+            scope.launch {
+                snackbarHostState.showSnackbar("Playing \"${dl.title}\" offline")
+            }
+        } else {
+            val savedPos = watchProgressStore.getSavedPositionMs(dl.movieId, dl.localUri.orEmpty())
+            val label = dl.title.ifBlank { "Offline Playback" }
+            requirePremiumAccess(
+                label,
+                PendingPremiumAction.PlayOffline(dl, savedPos)
+            ) {
+                navigateWithOptionalInterstitial(
+                    DetailRoutes.offlineMoviePlayer(dl, startPositionMs = savedPos)
+                )
+            }
         }
     }
 
@@ -1359,6 +1447,13 @@ private fun SilverScreenAppShell(
         Scaffold(
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+            floatingActionButton = {
+                if (!isFullBleedScreen) {
+                    WhatsAppSupportWidget(
+                        onClick = { WhatsAppSupportHelper.openSupportChat(context) }
+                    )
+                }
+            },
             topBar = {
                 if (!isFullBleedScreen) {
                     SilverScreenTopBar(
@@ -1404,6 +1499,17 @@ private fun SilverScreenAppShell(
                                 },
                                 onTogglePlayPause = { RadioAudioManager.togglePlayPause() },
                                 onStop = { RadioAudioManager.stop() }
+                            )
+                        } else if (musicPlaybackState.activeTrack != null) {
+                            MusicMiniPlayerBar(
+                                playbackState = musicPlaybackState,
+                                onOpenMusicDiscover = {
+                                    discoverTabMode = DiscoverTabMode.MUSIC_VIDEOS
+                                    navigateToTopDestination(TopDestination.DISCOVER)
+                                },
+                                onTogglePlayPause = { MusicAudioManager.togglePlayPause() },
+                                onNextTrack = { MusicAudioManager.playNext() },
+                                onStop = { MusicAudioManager.stop() }
                             )
                         }
                         UnityBannerAdBar(
@@ -1467,16 +1573,20 @@ private fun SilverScreenAppShell(
                                         (entry.movieId.isNotBlank() && movie.id == entry.movieId) ||
                                             movie.streamUrl == entry.streamUrl
                                     } ?: entry.toPublishedMovie()
-                                    requirePremiumAccess(
-                                        resolvedMovie.title.ifBlank { "Continue Watching" },
-                                        PendingPremiumAction.WatchMovie(resolvedMovie, entry.positionMs)
-                                    ) {
-                                        navigateWithOptionalInterstitial(
-                                            DetailRoutes.moviePlayer(
-                                                movie = resolvedMovie,
-                                                startPositionMs = entry.positionMs
+                                    if (resolvedMovie.isAudioOnlyRelease()) {
+                                        handleWatchMovie(resolvedMovie)
+                                    } else {
+                                        requirePremiumAccess(
+                                            resolvedMovie.title.ifBlank { "Continue Watching" },
+                                            PendingPremiumAction.WatchMovie(resolvedMovie, entry.positionMs)
+                                        ) {
+                                            navigateWithOptionalInterstitial(
+                                                DetailRoutes.moviePlayer(
+                                                    movie = resolvedMovie,
+                                                    startPositionMs = entry.positionMs
+                                                )
                                             )
-                                        )
+                                        }
                                     }
                                 },
                                 onRemoveContinueWatching = { entry ->
@@ -1542,6 +1652,105 @@ private fun SilverScreenAppShell(
                                 },
                                 entitlementState = entitlementState,
                                 onOpenMembershipDetails = { onShowTrialPaywall("") },
+                                selectedMode = discoverTabMode,
+                                onSelectMode = { mode -> discoverTabMode = mode },
+                                musicUiState = musicUiState,
+                                musicPlaybackState = musicPlaybackState,
+                                onEnsureMusicLoaded = musicViewModel::ensureLoaded,
+                                onSelectMusicGenre = musicViewModel::selectGenre,
+                                onMusicSearchQueryChange = musicViewModel::onSearchQueryChange,
+                                onRefreshMusic = musicViewModel::refresh,
+                                onPlayMusicTrack = { track, queue ->
+                                    val offlineUri = (downloads["audius_${track.id}"] ?: downloads[track.id])
+                                        ?.takeIf { it.phase == DownloadPhase.COMPLETED && !it.localUri.isNullOrBlank() }
+                                        ?.localUri
+                                    val playableTrack = if (!offlineUri.isNullOrBlank()) {
+                                        track.copy(streamUrl = offlineUri)
+                                    } else {
+                                        track
+                                    }
+                                    val resolvedQueue = queue.map { qTrack ->
+                                        val qOffline = (downloads["audius_${qTrack.id}"] ?: downloads[qTrack.id])
+                                            ?.takeIf { it.phase == DownloadPhase.COMPLETED && !it.localUri.isNullOrBlank() }
+                                            ?.localUri
+                                        if (!qOffline.isNullOrBlank()) qTrack.copy(streamUrl = qOffline) else qTrack
+                                    }
+                                    val isStartingNewTrack = musicPlaybackState.activeTrack?.id != track.id
+                                    val playAction = {
+                                        MusicAudioManager.playTrack(
+                                            context = appContext,
+                                            track = playableTrack,
+                                            queue = resolvedQueue
+                                        )
+                                    }
+                                    if (isStartingNewTrack && isSubjectToAds) {
+                                        SilverScreenAdsManager.showInterstitialIfReady(
+                                            activity = hostActivity,
+                                            isKidsMode = adsUiState.isKidsMode,
+                                            hasPaidSubscription = false,
+                                            onProceed = playAction
+                                        )
+                                    } else {
+                                        playAction()
+                                    }
+                                },
+                                onToggleMusicPlayPause = { MusicAudioManager.togglePlayPause() },
+                                onNextMusicTrack = { MusicAudioManager.playNext() },
+                                onPrevMusicTrack = { MusicAudioManager.playPrevious() },
+                                onToggleMusicMute = { MusicAudioManager.toggleMute() },
+                                onSeekMusicFraction = { fraction -> MusicAudioManager.seekToFraction(fraction) },
+                                onStopMusic = { MusicAudioManager.stop() },
+                                onPlayCuratorMusicAudio = { release ->
+                                    val releaseOffline = downloads[release.id]
+                                        ?.takeIf { it.phase == DownloadPhase.COMPLETED && !it.localUri.isNullOrBlank() }
+                                        ?.localUri
+                                    val track = release.toAudiusAudioTrack(overrideStreamUrl = releaseOffline)
+                                    val curatorQueue = (discoverSuccess?.curatorMusicReleases.orEmpty())
+                                        .filter { it.isAudioOnlyRelease() && it.streamUrl.isNotBlank() }
+                                        .map { item ->
+                                            val itemOffline = downloads[item.id]
+                                                ?.takeIf { it.phase == DownloadPhase.COMPLETED && !it.localUri.isNullOrBlank() }
+                                                ?.localUri
+                                            item.toAudiusAudioTrack(overrideStreamUrl = itemOffline)
+                                        }
+                                        .ifEmpty { listOf(track) }
+                                    val isStartingNewDrop = musicPlaybackState.activeTrack?.id != track.id
+                                    val playDropAction = {
+                                        MusicAudioManager.playTrack(
+                                            context = appContext,
+                                            track = track,
+                                            queue = curatorQueue
+                                        )
+                                    }
+                                    if (isStartingNewDrop && isSubjectToAds) {
+                                        SilverScreenAdsManager.showInterstitialIfReady(
+                                            activity = hostActivity,
+                                            isKidsMode = adsUiState.isKidsMode,
+                                            hasPaidSubscription = false,
+                                            onProceed = playDropAction
+                                        )
+                                    } else {
+                                        playDropAction()
+                                    }
+                                },
+                                onDownloadMusicTrack = { track ->
+                                    val startTrackDownload = {
+                                        val msg = onStartDownload(track.toDownloadableMovie())
+                                        scope.launch { snackbarHostState.showSnackbar(msg) }
+                                        Unit
+                                    }
+                                    if (isSubjectToAds) {
+                                        SilverScreenAdsManager.showInterstitialIfReady(
+                                            activity = hostActivity,
+                                            isKidsMode = adsUiState.isKidsMode,
+                                            hasPaidSubscription = false,
+                                            onProceed = startTrackDownload
+                                        )
+                                    } else {
+                                        startTrackDownload()
+                                    }
+                                },
+                                onPlayDownloadedMusicTrack = handlePlayDownloadedMovie,
                                 onRetry = discoverViewModel::retry
                             )
                         }
@@ -1600,6 +1809,10 @@ private fun SilverScreenAppShell(
                                 onWatchLiveChannel = handleWatchLiveChannel,
                                 onToggleAutoMatchAlerts = footballViewModel::toggleAutoMatchAlerts,
                                 onToggleMatchReminder = footballViewModel::toggleMatchReminder,
+                                onSelectMatch = { match ->
+                                    footballViewModel.openMatchDetail(match)
+                                    navigateWithOptionalInterstitial(DetailRoutes.MATCH_DETAIL)
+                                },
                                 onWatchHighlight = handleWatchHighlight,
                                 onOpenManageChannels = {
                                     if (isSignedIn) {
@@ -1797,9 +2010,21 @@ private fun SilverScreenAppShell(
                                 onTogglePublished = studioViewModel::togglePublished,
                                 onDeleteMovie = studioViewModel::deleteMovie,
                                 onTestPlay = { movie ->
-                                    runCatching {
-                                        navController.navigate(DetailRoutes.moviePlayer(movie)) {
-                                            launchSingleTop = true
+                                    if (movie.isAudioOnlyRelease()) {
+                                        val track = movie.toAudiusAudioTrack()
+                                        MusicAudioManager.playTrack(
+                                            context = appContext,
+                                            track = track,
+                                            queue = listOf(track)
+                                        )
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar("Testing audio: \"${movie.title}\"")
+                                        }
+                                    } else {
+                                        runCatching {
+                                            navController.navigate(DetailRoutes.moviePlayer(movie)) {
+                                                launchSingleTop = true
+                                            }
                                         }
                                     }
                                 },
@@ -1906,6 +2131,8 @@ private fun SilverScreenAppShell(
                             val footballUiState by footballViewModel.uiState.collectAsStateWithLifecycle()
                             val newsUiState by newsViewModel.uiState.collectAsStateWithLifecycle()
                             LaunchedEffect(mode, entitlementState, adsUiState.rewardedUnlockUntilMs) {
+                                MusicAudioManager.stop()
+                                RadioAudioManager.stop()
                                 if (mode == PlayerMode.LIVE_FOOTBALL) footballViewModel.ensureLoaded()
                                 if (mode == PlayerMode.LIVE_NEWS) newsViewModel.ensureLoaded()
                                 if (mode != PlayerMode.LIVE_NEWS &&
@@ -1996,6 +2223,8 @@ private fun SilverScreenAppShell(
                         ) { entry ->
                             val footballUiState by footballViewModel.uiState.collectAsStateWithLifecycle()
                             LaunchedEffect(entitlementState, adsUiState.rewardedUnlockUntilMs) {
+                                MusicAudioManager.stop()
+                                RadioAudioManager.stop()
                                 footballViewModel.ensureHighlightsLoaded()
                                 if (!hasEffectivePremiumAccess &&
                                     entitlementState !is TrialEntitlementState.Loading
@@ -2045,6 +2274,30 @@ private fun SilverScreenAppShell(
                                     }
                                 }
                             }
+                        }
+                        composable(DetailRoutes.MATCH_DETAIL) {
+                            val footballUiState by footballViewModel.uiState.collectAsStateWithLifecycle()
+                            val matchDetailState by footballViewModel.matchDetailState.collectAsStateWithLifecycle()
+                            val activeMatch = matchDetailState.summary?.match ?: matchDetailState.match
+                            val isReminderArmed = activeMatch != null &&
+                                FootballMatchReminderStore.stableMatchKey(activeMatch) in footballUiState.activeReminderMatchKeys
+
+                            FootballMatchDetailScreen(
+                                uiState = matchDetailState,
+                                liveChannels = footballUiState.liveChannels,
+                                isReminderArmed = isReminderArmed,
+                                onBack = {
+                                    footballViewModel.closeMatchDetail()
+                                    if (navController.previousBackStackEntry != null) {
+                                        navController.popBackStack()
+                                    }
+                                },
+                                onRefresh = footballViewModel::refreshMatchDetail,
+                                onSelectTab = footballViewModel::selectMatchDetailTab,
+                                onToggleReminder = footballViewModel::toggleMatchReminder,
+                                onWatchLiveChannel = handleWatchLiveChannel,
+                                onWatchHighlight = handleWatchHighlight
+                            )
                         }
                     }
                 }

@@ -12,6 +12,7 @@ object GenreCatalog {
         GenreItem(10751, "Family"),
         GenreItem(14, "Fantasy"),
         GenreItem(27, "Horror"),
+        GenreItem(10402, "Music"),
         GenreItem(9648, "Mystery"),
         GenreItem(10749, "Romance"),
         GenreItem(878, "Sci-Fi"),

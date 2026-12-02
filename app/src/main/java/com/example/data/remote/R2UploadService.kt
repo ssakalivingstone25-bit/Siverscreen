@@ -369,61 +369,84 @@ class R2UploadService : Service() {
                 ?.toLongOrNull() ?: 0L
             runtimeSecs = durationMs / 1000L
 
-            val posterBmp = runCatching {
-                retriever.getFrameAtTime(
-                    2_000_000L,
-                    MediaMetadataRetriever.OPTION_CLOSEST_SYNC
-                )
-            }.getOrNull()
-            if (posterBmp != null) {
-                val bytes = try {
-                    ByteArrayOutputStream().use { out ->
-                        posterBmp.compress(Bitmap.CompressFormat.JPEG, 85, out)
-                        out.toByteArray()
-                    }
-                } finally {
-                    runCatching { if (!posterBmp.isRecycled) posterBmp.recycle() }
-                }
-                val key = R2Config.sanitizeObjectKey("posters", "${baseName}_poster", "jpg")
-                CloudflareR2Client.uploadStream(
-                    config = config,
-                    objectKey = key,
-                    contentType = "image/jpeg",
-                    totalBytes = bytes.size.toLong(),
-                    openInputStream = { ByteArrayInputStream(bytes) },
-                    onProgress = { _, _, _, _ -> }
-                ).onSuccess { poster = it }
-            }
+            val hasVideo = retriever
+                .extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO)
+                ?.equals("yes", ignoreCase = true) == true
 
-            val backdropTimeUs = (durationMs * 1000L * 3) / 10
-            val backdropBmp = runCatching {
-                retriever.getFrameAtTime(
-                    backdropTimeUs,
-                    MediaMetadataRetriever.OPTION_CLOSEST_SYNC
-                )
-            }.getOrNull()
-            if (backdropBmp != null) {
-                val bytes = try {
-                    ByteArrayOutputStream().use { out ->
-                        backdropBmp.compress(Bitmap.CompressFormat.JPEG, 85, out)
-                        out.toByteArray()
+            if (hasVideo) {
+                val posterBmp = runCatching {
+                    retriever.getFrameAtTime(
+                        2_000_000L,
+                        MediaMetadataRetriever.OPTION_CLOSEST_SYNC
+                    )
+                }.getOrNull()
+                if (posterBmp != null) {
+                    val bytes = try {
+                        ByteArrayOutputStream().use { out ->
+                            posterBmp.compress(Bitmap.CompressFormat.JPEG, 85, out)
+                            out.toByteArray()
+                        }
+                    } finally {
+                        runCatching { if (!posterBmp.isRecycled) posterBmp.recycle() }
                     }
-                } finally {
-                    runCatching { if (!backdropBmp.isRecycled) backdropBmp.recycle() }
+                    val key = R2Config.sanitizeObjectKey("posters", "${baseName}_poster", "jpg")
+                    CloudflareR2Client.uploadStream(
+                        config = config,
+                        objectKey = key,
+                        contentType = "image/jpeg",
+                        totalBytes = bytes.size.toLong(),
+                        openInputStream = { ByteArrayInputStream(bytes) },
+                        onProgress = { _, _, _, _ -> }
+                    ).onSuccess { poster = it }
                 }
-                val key = R2Config.sanitizeObjectKey("backdrops", "${baseName}_backdrop", "jpg")
-                CloudflareR2Client.uploadStream(
-                    config = config,
-                    objectKey = key,
-                    contentType = "image/jpeg",
-                    totalBytes = bytes.size.toLong(),
-                    openInputStream = { ByteArrayInputStream(bytes) },
-                    onProgress = { _, _, _, _ -> }
-                ).onSuccess { backdrop = it }
+
+                val backdropTimeUs = (durationMs * 1000L * 3) / 10
+                val backdropBmp = runCatching {
+                    retriever.getFrameAtTime(
+                        backdropTimeUs,
+                        MediaMetadataRetriever.OPTION_CLOSEST_SYNC
+                    )
+                }.getOrNull()
+                if (backdropBmp != null) {
+                    val bytes = try {
+                        ByteArrayOutputStream().use { out ->
+                            backdropBmp.compress(Bitmap.CompressFormat.JPEG, 85, out)
+                            out.toByteArray()
+                        }
+                    } finally {
+                        runCatching { if (!backdropBmp.isRecycled) backdropBmp.recycle() }
+                    }
+                    val key = R2Config.sanitizeObjectKey("backdrops", "${baseName}_backdrop", "jpg")
+                    CloudflareR2Client.uploadStream(
+                        config = config,
+                        objectKey = key,
+                        contentType = "image/jpeg",
+                        totalBytes = bytes.size.toLong(),
+                        openInputStream = { ByteArrayInputStream(bytes) },
+                        onProgress = { _, _, _, _ -> }
+                    ).onSuccess { backdrop = it }
+                }
+            } else {
+                // Audio track (.mp3 / .m4a): extract embedded album art if available
+                val embeddedArt = runCatching { retriever.embeddedPicture }.getOrNull()
+                if (embeddedArt != null && embeddedArt.isNotEmpty()) {
+                    val key = R2Config.sanitizeObjectKey("posters", "${baseName}_cover", "jpg")
+                    CloudflareR2Client.uploadStream(
+                        config = config,
+                        objectKey = key,
+                        contentType = "image/jpeg",
+                        totalBytes = embeddedArt.size.toLong(),
+                        openInputStream = { ByteArrayInputStream(embeddedArt) },
+                        onProgress = { _, _, _, _ -> }
+                    ).onSuccess { artUrl ->
+                        poster = artUrl
+                        backdrop = artUrl
+                    }
+                }
             }
         } catch (t: Throwable) {
             if (t is CancellationException) throw t
-            Log.w(TAG, "Failed extracting video meta in background", t)
+            Log.w(TAG, "Failed extracting media meta in background", t)
         } finally {
             runCatching { retriever.release() }
         }
@@ -471,6 +494,12 @@ class R2UploadService : Service() {
                     "mkv" -> "video/x-matroska"
                     "webm" -> "video/webm"
                     "mov" -> "video/quicktime"
+                    "mp3" -> "audio/mpeg"
+                    "m4a" -> "audio/mp4"
+                    "aac" -> "audio/aac"
+                    "ogg" -> "audio/ogg"
+                    "wav" -> "audio/wav"
+                    "flac" -> "audio/flac"
                     "png" -> "image/png"
                     "webp" -> "image/webp"
                     "apk" -> "application/vnd.android.package-archive"

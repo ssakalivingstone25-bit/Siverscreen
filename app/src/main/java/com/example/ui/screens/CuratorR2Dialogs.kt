@@ -682,7 +682,7 @@ fun R2BucketBrowserDialog(
     val filteredObjects = remember(r2State.bucketObjects, search, onlyVideos) {
         val query = search.trim().lowercase()
         r2State.bucketObjects.filter { obj ->
-            val typeMatch = !onlyVideos || obj.isVideoFile
+            val typeMatch = !onlyVideos || obj.isPlayableMediaFile
             val queryMatch = query.isBlank() || obj.key.lowercase().contains(query)
             typeMatch && queryMatch
         }

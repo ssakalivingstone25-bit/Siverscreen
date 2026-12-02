@@ -2,8 +2,12 @@ package com.example.data.repository
 
 import com.example.model.FootballLeagueOption
 import com.example.model.FootballMatch
+import com.example.model.FootballMatchDetailHelpers
+import com.example.model.FootballMatchSummary
+import com.example.model.FootballMatchSummaryParser
 import com.example.model.FootballScoreParser
 import com.example.model.FootballStandingRow
+import com.example.model.MatchStatusPhase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -18,11 +22,17 @@ data class FootballLeagueSnapshot(
     val fetchedAtMillis: Long
 )
 
+private data class CachedMatchSummaryEntry(
+    val summary: FootballMatchSummary,
+    val fetchedAtMillis: Long
+)
+
 class FootballRepository(
     private val httpClient: OkHttpClient = defaultFootballHttpClient()
 ) {
     private val cacheMutex = Mutex()
     private val leagueCache = HashMap<String, FootballLeagueSnapshot>()
+    private val summaryCache = HashMap<String, CachedMatchSummaryEntry>()
 
     suspend fun getLeagueData(
         league: FootballLeagueOption,
@@ -75,6 +85,77 @@ class FootballRepository(
         }
     }
 
+    suspend fun getMatchSummary(
+        match: FootballMatch,
+        cachedStandings: List<FootballStandingRow> = emptyList(),
+        forceRefresh: Boolean = false
+    ): Result<FootballMatchSummary> {
+        val now = System.currentTimeMillis()
+        val ttl = if (match.phase == MatchStatusPhase.LIVE) MATCH_LIVE_CACHE_TTL_MS else MATCH_STATIC_CACHE_TTL_MS
+        val cacheKey = "${match.leagueCode}_${match.id}"
+        if (!forceRefresh) {
+            cacheMutex.withLock {
+                val cached = summaryCache[cacheKey]
+                if (cached != null && now - cached.fetchedAtMillis < ttl) {
+                    return Result.success(cached.summary)
+                }
+            }
+        }
+
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val resolvedLeague = FootballMatchDetailHelpers.resolveLeagueCodeForMatch(match)
+                val summaryJson = runCatching {
+                    val primaryUrl =
+                        "https://site.api.espn.com/apis/site/v2/sports/soccer/$resolvedLeague/summary?event=${match.id}"
+                    executeGet(primaryUrl)
+                }.getOrElse {
+                    if (resolvedLeague != "all") {
+                        val fallbackUrl =
+                            "https://site.api.espn.com/apis/site/v2/sports/soccer/all/summary?event=${match.id}"
+                        executeGet(fallbackUrl)
+                    } else {
+                        throw it
+                    }
+                }
+
+                val standingsOption = FootballMatchDetailHelpers.resolveStandingsLeagueOption(match)
+                val resolvedStandings = when {
+                    cachedStandings.isNotEmpty() && !match.leagueCode.equals("all", ignoreCase = true) -> cachedStandings
+                    standingsOption != null -> {
+                        val cachedFromLeague = cacheMutex.withLock { leagueCache[standingsOption.apiCode]?.standings }
+                        if (!cachedFromLeague.isNullOrEmpty() && !forceRefresh) {
+                            cachedFromLeague
+                        } else {
+                            runCatching {
+                                val standingsUrl =
+                                    "https://site.api.espn.com/apis/v2/sports/soccer/${standingsOption.apiCode}/standings"
+                                FootballScoreParser.parseStandings(executeGet(standingsUrl))
+                            }.getOrDefault(cachedStandings)
+                        }
+                    }
+                    else -> cachedStandings
+                }
+
+                val parsed = FootballMatchSummaryParser.parseMatchSummary(
+                    rawJson = summaryJson,
+                    fallbackMatch = match,
+                    standings = resolvedStandings
+                )
+                cacheMutex.withLock {
+                    summaryCache[cacheKey] = CachedMatchSummaryEntry(
+                        summary = parsed,
+                        fetchedAtMillis = System.currentTimeMillis()
+                    )
+                }
+                parsed
+            }.recoverCatching { err ->
+                val fallback = cacheMutex.withLock { summaryCache[cacheKey]?.summary }
+                fallback ?: throw err
+            }
+        }
+    }
+
     private fun executeGet(url: String): String {
         val request = Request.Builder()
             .url(url)
@@ -92,6 +173,8 @@ class FootballRepository(
 
     companion object {
         private const val LIVE_CACHE_TTL_MS = 45_000L
+        private const val MATCH_LIVE_CACHE_TTL_MS = 20_000L
+        private const val MATCH_STATIC_CACHE_TTL_MS = 60_000L
 
         fun defaultFootballHttpClient(): OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(12, TimeUnit.SECONDS)

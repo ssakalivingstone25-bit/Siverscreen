@@ -85,7 +85,13 @@ import com.example.data.remote.StreamUrlValidator
 import com.example.model.LiveMatchChannel
 import com.example.model.PublishedMovie
 import com.example.model.SeriesGrouping
+import com.example.model.encodeArtistSpotlightNote
+import com.example.model.encodeMusicVjName
+import com.example.model.isAudioStreamUrl
+import com.example.model.isMusicRelease
+import com.example.model.parseArtistSpotlight
 import com.example.ui.components.PosterFallback
+import com.example.ui.theme.AmberPrimary
 import com.example.ui.theme.EmeraldMatch
 import com.example.ui.viewmodel.CuratorStudioUiModel
 import com.example.ui.viewmodel.PublishingState
@@ -101,8 +107,11 @@ import compose.icons.fontawesomeicons.solid.ExternalLinkAlt
 import compose.icons.fontawesomeicons.solid.Eye
 import compose.icons.fontawesomeicons.solid.EyeSlash
 import compose.icons.fontawesomeicons.solid.Film
+import compose.icons.fontawesomeicons.solid.Headphones
+import compose.icons.fontawesomeicons.solid.Music
 import compose.icons.fontawesomeicons.solid.Play
 import compose.icons.fontawesomeicons.solid.Plus
+import compose.icons.fontawesomeicons.solid.Star
 import compose.icons.fontawesomeicons.solid.Times
 import compose.icons.fontawesomeicons.solid.Trash
 import compose.icons.fontawesomeicons.solid.Video
@@ -868,7 +877,20 @@ private fun StudioMovieItemCard(
                         overflow = TextOverflow.Ellipsis
                     )
 
-                    if (movie.vjName.isNotBlank()) {
+                    if (movie.isMusicRelease()) {
+                        val spotlight = movie.parseArtistSpotlight()
+                        val artistSummary = listOfNotNull(
+                            spotlight.artistName.takeIf { it.isNotBlank() } ?: spotlight.releaseMode,
+                            spotlight.spotlightTag.takeIf { it.isNotBlank() }
+                        ).joinToString(" • ")
+                        Text(
+                            text = "Artist: $artistSummary",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = AmberPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    } else if (movie.vjName.isNotBlank()) {
                         Text(
                             text = "VJ: ${movie.vjName}",
                             style = MaterialTheme.typography.bodySmall,
@@ -1100,6 +1122,20 @@ private fun MovieEditorDialog(
     ) -> Unit
 ) {
     val seed = initial ?: prefilledSeriesTemplate
+    val initialStreamResolved = initial?.streamUrl ?: prefilledStreamUrl
+    val initialSpotlight = remember(seed) { seed?.parseArtistSpotlight() }
+    val initialReleaseCategory = remember(seed, initialStreamResolved) {
+        when {
+            seed?.isMusicRelease() == true && initialSpotlight?.releaseMode == "Music & Audio" -> "MUSIC_AUDIO"
+            seed?.isMusicRelease() == true -> "MUSIC_VIDEO"
+            isAudioStreamUrl(initialStreamResolved) -> "MUSIC_AUDIO"
+            else -> "VJ_MOVIE"
+        }
+    }
+    var releaseCategory by remember(initial, prefilledSeriesTemplate, prefilledStreamUrl) {
+        mutableStateOf(initialReleaseCategory)
+    }
+    val isMusicCategory = releaseCategory != "VJ_MOVIE"
     var title by remember(initial, prefilledSeriesTemplate, prefilledTitle) {
         mutableStateOf(seed?.title ?: prefilledTitle)
     }
@@ -1125,8 +1161,33 @@ private fun MovieEditorDialog(
         mutableStateOf(secs)
     }
     var overview by remember(initial, prefilledSeriesTemplate) { mutableStateOf(seed?.overview.orEmpty()) }
-    var vjName by remember(initial, prefilledSeriesTemplate) { mutableStateOf(seed?.vjName.orEmpty()) }
-    var vjNote by remember(initial, prefilledSeriesTemplate) { mutableStateOf(seed?.vjNote.orEmpty()) }
+    var vjName by remember(initial, prefilledSeriesTemplate) {
+        mutableStateOf(if (seed?.isMusicRelease() == true) "" else seed?.vjName.orEmpty())
+    }
+    var vjNote by remember(initial, prefilledSeriesTemplate) {
+        mutableStateOf(if (seed?.isMusicRelease() == true) "" else seed?.vjNote.orEmpty())
+    }
+    var artistName by remember(initial, prefilledSeriesTemplate) {
+        mutableStateOf(if (seed?.isMusicRelease() == true) initialSpotlight?.artistName.orEmpty() else "")
+    }
+    var artistOriginCity by remember(initial, prefilledSeriesTemplate) {
+        mutableStateOf(if (seed?.isMusicRelease() == true) initialSpotlight?.originCity.orEmpty() else "")
+    }
+    var artistBookingContact by remember(initial, prefilledSeriesTemplate) {
+        mutableStateOf(if (seed?.isMusicRelease() == true) initialSpotlight?.bookingContact.orEmpty() else "")
+    }
+    var artistSpotlightTag by remember(initial, prefilledSeriesTemplate) {
+        mutableStateOf(
+            if (seed?.isMusicRelease() == true) {
+                initialSpotlight?.spotlightTag?.ifBlank { "New Artist" }.orEmpty()
+            } else {
+                "New Artist"
+            }
+        )
+    }
+    var artistBio by remember(initial, prefilledSeriesTemplate) {
+        mutableStateOf(if (seed?.isMusicRelease() == true) initialSpotlight?.artistBio.orEmpty() else "")
+    }
     var genreIds by remember(initial, prefilledSeriesTemplate) { mutableStateOf(seed?.genreIds?.map { it.toInt() }.orEmpty()) }
     var isPublished by remember(initial, prefilledSeriesTemplate) { mutableStateOf(initial?.isPublished ?: true) }
     var isSeries by remember(initial, prefilledSeriesTemplate) { mutableStateOf(seed?.isSeries ?: false) }
@@ -1147,6 +1208,12 @@ private fun MovieEditorDialog(
         uri?.let {
             onUploadMediaToR2(it, R2UploadTarget.VIDEO) { uploadedUrl, suggestedTitle, autoPoster, autoBackdrop, autoRuntimeSecs ->
                 streamUrl = uploadedUrl
+                if (isAudioStreamUrl(uploadedUrl)) {
+                    releaseCategory = "MUSIC_AUDIO"
+                    if (10402 !in genreIds && genreIds.size < 10) {
+                        genreIds = genreIds + 10402
+                    }
+                }
                 if (title.isBlank() && !suggestedTitle.isNullOrBlank()) {
                     title = suggestedTitle
                 }
@@ -1218,8 +1285,10 @@ private fun MovieEditorDialog(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = when {
+                                initial != null && isMusicCategory -> "Edit Music Release"
                                 initial != null -> "Edit Movie"
                                 prefilledSeriesTemplate != null -> "Add Episode (S${prefilledSeriesTemplate.seasonNumber} E${prefilledSeriesTemplate.episodeNumber})"
+                                isMusicCategory -> "Publish Song / Music Video"
                                 else -> "Publish New Movie"
                             },
                             style = MaterialTheme.typography.titleLarge,
@@ -1233,11 +1302,11 @@ private fun MovieEditorDialog(
                             val cleanTitle = title.trim()
                             val cleanStream = streamUrl.trim()
                             if (cleanTitle.isBlank()) {
-                                validationError = "Please enter a movie title."
+                                validationError = if (isMusicCategory) "Please enter a song or video title." else "Please enter a movie title."
                                 return@Button
                             }
                             if (cleanStream.isBlank()) {
-                                validationError = "Please enter or upload a video stream URL."
+                                validationError = "Please enter or upload a stream URL (.mp4 or .mp3)."
                                 return@Button
                             }
                             validationError = null
@@ -1245,6 +1314,29 @@ private fun MovieEditorDialog(
                             val finalSecs = if (extractedRuntimeSeconds > 0L) extractedRuntimeSeconds else (mins * 60L)
                             val seasonNum = seasonNumberText.toIntOrNull() ?: 1
                             val episodeNum = episodeNumberText.toIntOrNull() ?: 1
+                            val finalGenres = if (isMusicCategory && 10402 !in genreIds && genreIds.size < 10) {
+                                genreIds + 10402
+                            } else {
+                                genreIds
+                            }
+                            val finalVjName = if (isMusicCategory) {
+                                encodeMusicVjName(
+                                    mode = if (releaseCategory == "MUSIC_AUDIO") "Music & Audio" else "Music Video",
+                                    artistName = artistName
+                                )
+                            } else {
+                                vjName
+                            }
+                            val finalVjNote = if (isMusicCategory) {
+                                encodeArtistSpotlightNote(
+                                    originCity = artistOriginCity,
+                                    bookingContact = artistBookingContact,
+                                    spotlightTag = artistSpotlightTag,
+                                    artistBio = artistBio
+                                )
+                            } else {
+                                vjNote
+                            }
                             onSave(
                                 cleanTitle,
                                 overview,
@@ -1254,11 +1346,11 @@ private fun MovieEditorDialog(
                                 releaseYear,
                                 mins,
                                 finalSecs,
-                                genreIds,
-                                vjName,
-                                vjNote,
+                                finalGenres,
+                                finalVjName,
+                                finalVjNote,
                                 isPublished,
-                                isSeries,
+                                if (isMusicCategory) false else isSeries,
                                 seasonNum,
                                 episodeNum,
                                 episodeTitle
@@ -1333,16 +1425,92 @@ private fun MovieEditorDialog(
                         }
                     }
 
+                    Surface(
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "Release Category",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            WrappingFlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalSpacing = 8.dp,
+                                verticalSpacing = 6.dp
+                            ) {
+                                val categories = listOf(
+                                    Triple("VJ_MOVIE", "VJ Movie", FontAwesomeIcons.Solid.Film),
+                                    Triple("MUSIC_VIDEO", "Music Video", FontAwesomeIcons.Solid.Video),
+                                    Triple("MUSIC_AUDIO", "Music & Audio", FontAwesomeIcons.Solid.Headphones)
+                                )
+                                categories.forEach { (key, label, icon) ->
+                                    val selected = releaseCategory == key
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = {
+                                            releaseCategory = key
+                                            if (key != "VJ_MOVIE") {
+                                                isSeries = false
+                                                if (10402 !in genreIds && genreIds.size < 10) {
+                                                    genreIds = genreIds + 10402
+                                                }
+                                            }
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = icon,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(12.dp)
+                                            )
+                                        },
+                                        label = { Text(label) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                            selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
+                                        ),
+                                        modifier = Modifier.testTag("studio_category_${key.lowercase()}")
+                                    )
+                                }
+                            }
+                            Text(
+                                text = if (isMusicCategory) {
+                                    "Publishes to Discover → Music & Videos with Upcoming Artist Profile & Promo Contact attachments."
+                                } else {
+                                    "Publishes to Discover → VJ Movies & VJs Hub."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
                     OutlinedTextField(
                         value = title,
                         onValueChange = { title = it },
-                        label = { Text(if (isSeries) "Series Title *" else "Movie Title *") },
+                        label = {
+                            Text(
+                                when {
+                                    releaseCategory == "MUSIC_AUDIO" -> "Song Title *"
+                                    releaseCategory == "MUSIC_VIDEO" -> "Music Video Title *"
+                                    isSeries -> "Series Title *"
+                                    else -> "Movie Title *"
+                                }
+                            )
+                        },
                         supportingText = {
                             Text(
-                                if (isSeries) {
-                                    "Keep the exact same Series Title on all episodes so they group into one card."
-                                } else {
-                                    "Customized display title for viewers."
+                                when {
+                                    isMusicCategory -> "Displayed on Music & Videos cards and artist spotlight."
+                                    isSeries -> "Keep the exact same Series Title on all episodes so they group into one card."
+                                    else -> "Customized display title for viewers."
                                 }
                             )
                         },
@@ -1352,65 +1520,67 @@ private fun MovieEditorDialog(
                             .testTag("studio_title_input")
                     )
 
-                    Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Is this a Series Episode?",
-                                        style = MaterialTheme.typography.titleSmall
-                                    )
-                                    Text(
-                                        text = "Enable to organize under Seasons (S) and Episodes (E).",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                androidx.compose.material3.Switch(
-                                    checked = isSeries,
-                                    onCheckedChange = { isSeries = it }
-                                )
-                            }
-
-                            if (isSeries) {
+                    if (!isMusicCategory) {
+                        Surface(
+                            shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    OutlinedTextField(
-                                        value = seasonNumberText,
-                                        onValueChange = { seasonNumberText = it },
-                                        label = { Text("Season (S)") },
-                                        singleLine = true,
-                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    OutlinedTextField(
-                                        value = episodeNumberText,
-                                        onValueChange = { episodeNumberText = it },
-                                        label = { Text("Episode (E)") },
-                                        singleLine = true,
-                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                        modifier = Modifier.weight(1f)
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Is this a Series Episode?",
+                                            style = MaterialTheme.typography.titleSmall
+                                        )
+                                        Text(
+                                            text = "Enable to organize under Seasons (S) and Episodes (E).",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    androidx.compose.material3.Switch(
+                                        checked = isSeries,
+                                        onCheckedChange = { isSeries = it }
                                     )
                                 }
-                                OutlinedTextField(
-                                    value = episodeTitle,
-                                    onValueChange = { episodeTitle = it },
-                                    label = { Text("Episode Title (Optional)") },
-                                    placeholder = { Text("e.g., The Awakening") },
-                                    singleLine = true,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
+
+                                if (isSeries) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        OutlinedTextField(
+                                            value = seasonNumberText,
+                                            onValueChange = { seasonNumberText = it },
+                                            label = { Text("Season (S)") },
+                                            singleLine = true,
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        OutlinedTextField(
+                                            value = episodeNumberText,
+                                            onValueChange = { episodeNumberText = it },
+                                            label = { Text("Episode (E)") },
+                                            singleLine = true,
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                    OutlinedTextField(
+                                        value = episodeTitle,
+                                        onValueChange = { episodeTitle = it },
+                                        label = { Text("Episode Title (Optional)") },
+                                        placeholder = { Text("e.g., The Awakening") },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
                             }
                         }
                     }
@@ -1426,8 +1596,18 @@ private fun MovieEditorDialog(
                                 streamUrl = it
                                 onResetStreamCheck()
                             },
-                            label = { Text("Direct HTTPS Video URL (.mp4) *") },
-                            placeholder = { Text("https://pub-xxxx.r2.dev/movies/film.mp4") },
+                            label = {
+                                Text(
+                                    if (isMusicCategory) "Direct HTTPS Audio or Video URL (.mp3 / .mp4) *"
+                                    else "Direct HTTPS Video URL (.mp4) *"
+                                )
+                            },
+                            placeholder = {
+                                Text(
+                                    if (releaseCategory == "MUSIC_AUDIO") "https://pub-xxxx.r2.dev/tracks/song.mp3"
+                                    else "https://pub-xxxx.r2.dev/movies/film.mp4"
+                                )
+                            },
                             singleLine = true,
                             isError = urlAnalysis.isBlockingError,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
@@ -1575,7 +1755,14 @@ private fun MovieEditorDialog(
                                             "video/x-matroska",
                                             "video/webm",
                                             "video/quicktime",
-                                            "video/*"
+                                            "video/*",
+                                            "audio/mpeg",
+                                            "audio/mp4",
+                                            "audio/aac",
+                                            "audio/ogg",
+                                            "audio/wav",
+                                            "audio/flac",
+                                            "audio/*"
                                         )
                                     )
                                 } else {
@@ -1600,7 +1787,11 @@ private fun MovieEditorDialog(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = if (uiState.r2State.isConnected) "Upload Video & Auto-Generate Art" else "Connect R2 to Upload",
+                                text = when {
+                                    !uiState.r2State.isConnected -> "Connect R2 to Upload"
+                                    isMusicCategory -> "Upload Song / Video & Auto-Art"
+                                    else -> "Upload Video & Auto-Generate Art"
+                                },
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -1619,7 +1810,7 @@ private fun MovieEditorDialog(
                                     .testTag("studio_pick_bucket_video_button")
                             ) {
                                 Icon(
-                                    imageVector = FontAwesomeIcons.Solid.Film,
+                                    imageVector = if (isMusicCategory) FontAwesomeIcons.Solid.Music else FontAwesomeIcons.Solid.Film,
                                     contentDescription = null,
                                     modifier = Modifier.size(13.dp)
                                 )
@@ -1649,7 +1840,12 @@ private fun MovieEditorDialog(
                         OutlinedTextField(
                             value = posterUrl,
                             onValueChange = { posterUrl = it },
-                            label = { Text("Poster Image HTTPS URL (auto-generated or optional)") },
+                            label = {
+                                Text(
+                                    if (isMusicCategory) "Cover Art / Artist Photo HTTPS URL"
+                                    else "Poster Image HTTPS URL (auto-generated or optional)"
+                                )
+                            },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                             modifier = Modifier.weight(1f)
@@ -1680,7 +1876,12 @@ private fun MovieEditorDialog(
                         OutlinedTextField(
                             value = backdropUrl,
                             onValueChange = { backdropUrl = it },
-                            label = { Text("Backdrop Banner HTTPS URL (auto-generated or optional)") },
+                            label = {
+                                Text(
+                                    if (isMusicCategory) "Stage Banner / Promo Art HTTPS URL"
+                                    else "Backdrop Banner HTTPS URL (auto-generated or optional)"
+                                )
+                            },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                             modifier = Modifier.weight(1f)
@@ -1762,28 +1963,155 @@ private fun MovieEditorDialog(
                     OutlinedTextField(
                         value = overview,
                         onValueChange = { overview = it },
-                        label = { Text("Synopsis") },
+                        label = { Text(if (isMusicCategory) "Song Story / About Release" else "Synopsis") },
                         minLines = 3,
                         maxLines = 5,
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    OutlinedTextField(
-                        value = vjName,
-                        onValueChange = { vjName = it },
-                        label = { Text("VJ / Narrator Name (optional)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    if (isMusicCategory) {
+                        val previewEncodedNote = encodeArtistSpotlightNote(
+                            originCity = artistOriginCity,
+                            bookingContact = artistBookingContact,
+                            spotlightTag = artistSpotlightTag,
+                            artistBio = artistBio
+                        )
+                        Surface(
+                            shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.55f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("studio_artist_spotlight_card")
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = FontAwesomeIcons.Solid.Star,
+                                        contentDescription = null,
+                                        tint = AmberPrimary,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Artist Profile & Promo Attachments",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = "Introduce upcoming artists, promo contacts & story to listeners",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
 
-                    OutlinedTextField(
-                        value = vjNote,
-                        onValueChange = { vjNote = it },
-                        label = { Text("Curator / VJ Note (optional)") },
-                        minLines = 2,
-                        maxLines = 4,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                                OutlinedTextField(
+                                    value = artistName,
+                                    onValueChange = { artistName = it.take(64) },
+                                    label = { Text("Artist / Stage Name *") },
+                                    placeholder = { Text("e.g., Kato Vibe") },
+                                    singleLine = true,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("studio_artist_name_input")
+                                )
+
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        text = "Spotlight Badge",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    WrappingFlowRow(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalSpacing = 8.dp,
+                                        verticalSpacing = 6.dp
+                                    ) {
+                                        listOf("New Artist", "Rising Star", "Featured Promo", "Ugandan Vibe").forEach { tag ->
+                                            val selected = artistSpotlightTag.equals(tag, ignoreCase = true)
+                                            FilterChip(
+                                                selected = selected,
+                                                onClick = {
+                                                    artistSpotlightTag = if (selected) "" else tag
+                                                },
+                                                label = { Text(tag) },
+                                                colors = FilterChipDefaults.filterChipColors(
+                                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                                )
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    OutlinedTextField(
+                                        value = artistOriginCity,
+                                        onValueChange = { artistOriginCity = it.take(50) },
+                                        label = { Text("City / Origin") },
+                                        placeholder = { Text("Kampala, UG") },
+                                        singleLine = true,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("studio_artist_origin_input")
+                                    )
+                                    OutlinedTextField(
+                                        value = artistBookingContact,
+                                        onValueChange = { artistBookingContact = it.take(90) },
+                                        label = { Text("Bookings / Promo") },
+                                        placeholder = { Text("+256 7XX... / @handle") },
+                                        singleLine = true,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("studio_artist_contact_input")
+                                    )
+                                }
+
+                                OutlinedTextField(
+                                    value = artistBio,
+                                    onValueChange = { artistBio = it },
+                                    label = { Text("Artist Intro & Promo Bio") },
+                                    placeholder = { Text("Tell listeners who this artist is, their sound, and upcoming projects…") },
+                                    minLines = 2,
+                                    maxLines = 4,
+                                    supportingText = {
+                                        Text("${previewEncodedNote.length}/600 promo card characters")
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("studio_artist_bio_input")
+                                )
+                            }
+                        }
+                    } else {
+                        OutlinedTextField(
+                            value = vjName,
+                            onValueChange = { vjName = it },
+                            label = { Text("VJ / Narrator Name (optional)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        OutlinedTextField(
+                            value = vjNote,
+                            onValueChange = { vjNote = it },
+                            label = { Text("Curator / VJ Note (optional)") },
+                            minLines = 2,
+                            maxLines = 4,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
 
                     Surface(
                         shape = MaterialTheme.shapes.medium,
