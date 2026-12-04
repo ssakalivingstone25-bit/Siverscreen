@@ -504,6 +504,9 @@ fun TrialPaywallSheet(
 
             if (entitlementState !is TrialEntitlementState.ActiveSubscription) {
                 val rewardedRemaining = adsUiState.rewardedPassRemainingLabel()
+                val passesRemainingToday = adsUiState.remainingDailyRewardedPasses()
+                val isDailyCapReached = adsUiState.isDailyRewardedCapReached()
+                val resetLabel = adsUiState.dailyCapResetRemainingLabel()
                 Surface(
                     shape = MaterialTheme.shapes.large,
                     color = AmberPrimary.copy(alpha = 0.09f),
@@ -515,21 +518,29 @@ fun TrialPaywallSheet(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
-                            text = if (rewardedRemaining != null) {
-                                "REWARDED PASS ACTIVE • $rewardedRemaining"
-                            } else {
-                                "QUICK REWARDED ACCESS • UNITY ADS"
+                            text = when {
+                                rewardedRemaining != null ->
+                                    "REWARDED PASS ACTIVE • $rewardedRemaining"
+                                isDailyCapReached ->
+                                    "DAILY LIMIT REACHED • 5 OF 5 USED TODAY"
+                                else ->
+                                    "QUICK REWARDED ACCESS • $passesRemainingToday OF ${adsUiState.rewardedDailyLimit} LEFT TODAY"
                             },
                             style = MaterialTheme.typography.labelSmall,
                             letterSpacing = 1.1.sp,
                             fontWeight = FontWeight.Bold,
-                            color = AmberHighlight
+                            color = if (isDailyCapReached && rewardedRemaining == null) CopperTertiary else AmberHighlight
                         )
                         Text(
-                            text = if (rewardedRemaining != null) {
-                                "Your 2-hour Rewarded Pass is active — enjoy ad-free movies, live football, and downloads."
-                            } else {
-                                "Watch one short rewarded video to unlock 2 hours of movies, live football, offline downloads, and ad-free browsing."
+                            text = when {
+                                isDailyCapReached && rewardedRemaining != null ->
+                                    "Your 2-hour Rewarded Pass is active. You have used all 5 daily passes (10h max / 24h)${resetLabel?.let { " • Resets in $it" }.orEmpty()}."
+                                isDailyCapReached ->
+                                    "You have used all 5 rewarded passes (10 hours) for this 24-hour window${resetLabel?.let { ". Next pass unlocks in $it" }.orEmpty()}. Radio, News & Scores stay free!"
+                                rewardedRemaining != null ->
+                                    "Your 2-hour Rewarded Pass is active ($passesRemainingToday of ${adsUiState.rewardedDailyLimit} daily passes left)."
+                                else ->
+                                    "Watch one short rewarded video to unlock 2 hours of movies, live football, offline downloads, and ad-free browsing (up to 5 times / 10h per 24h)."
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -537,10 +548,12 @@ fun TrialPaywallSheet(
                         val isBusy = adsUiState.isShowingFullScreenAd || adsUiState.isWaitingToShowRewarded
                         Button(
                             onClick = onWatchRewardedAd,
-                            enabled = !isBusy,
+                            enabled = !isBusy && !isDailyCapReached,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = AmberPrimary,
-                                contentColor = Color.Black
+                                contentColor = Color.Black,
+                                disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -555,7 +568,7 @@ fun TrialPaywallSheet(
                                 )
                             } else {
                                 Icon(
-                                    imageVector = FontAwesomeIcons.Solid.PlayCircle,
+                                    imageVector = if (isDailyCapReached) FontAwesomeIcons.Solid.Lock else FontAwesomeIcons.Solid.PlayCircle,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp)
                                 )
@@ -563,6 +576,8 @@ fun TrialPaywallSheet(
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = when {
+                                    isDailyCapReached -> resetLabel?.let { "Daily Limit Reached • Resets in $it" }
+                                        ?: "Daily Limit Reached (5/5 in 24h)"
                                     adsUiState.isShowingFullScreenAd -> "Playing Rewarded Ad..."
                                     adsUiState.isWaitingToShowRewarded -> "Loading & Starting Ad..."
                                     rewardedRemaining != null -> "Watch Ad to Extend 2h Pass"

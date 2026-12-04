@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.repository.FavoritesRepository
 import com.example.data.repository.MovieRatingsRepository
 import com.example.data.repository.PublishedMovieRepository
+import com.example.data.repository.WatchPartyRepository
 import com.example.model.GenreCatalog
 import com.example.model.GenreItem
 import com.example.model.MovieRatingStats
@@ -14,6 +15,8 @@ import com.example.model.SeriesGrouping
 import com.example.model.SeriesSeasonGroup
 import com.example.model.SeriesSummary
 import com.example.model.UiState
+import com.example.model.WatchPartyMessage
+import com.example.model.WatchPartyReaction
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -38,6 +41,7 @@ data class MovieDetailUiModel(
     val seasonGroups: List<SeriesSeasonGroup> = emptyList(),
     val seriesSummary: SeriesSummary? = null,
     val relatedSeriesSummariesByMovieId: Map<String, SeriesSummary> = emptyMap(),
+    val watchPartyMessages: List<WatchPartyMessage> = emptyList(),
     val isSubmittingRating: Boolean = false
 )
 
@@ -47,7 +51,8 @@ class MovieDetailViewModel(
     private val publishedMovieRepository: PublishedMovieRepository,
     private val movieRatingsRepository: MovieRatingsRepository,
     private val favoritesRepository: FavoritesRepository,
-    private val currentUserId: String
+    private val currentUserId: String,
+    private val watchPartyRepository: WatchPartyRepository = WatchPartyRepository(null)
 ) : ViewModel() {
 
     private val _events = MutableSharedFlow<String>(extraBufferCapacity = 4)
@@ -97,13 +102,35 @@ class MovieDetailViewModel(
         busy to opt
     }
 
+    private val resolvedRoomKey = publishedDocId.ifBlank { "id_$fallbackNumericId" }
+    private val watchPartyRoomId = WatchPartyMessage.movieRoomId(resolvedRoomKey)
+
+    private val watchPartyMessagesFlow = watchPartyRepository.observeMessages(
+        roomId = watchPartyRoomId,
+        isSignedIn = currentUserId.isNotBlank()
+    ).catch { error ->
+        val firestoreError = generateSequence(error) { it.cause }
+            .filterIsInstance<FirebaseFirestoreException>()
+            .firstOrNull()
+        if (firestoreError == null && error is CancellationException) throw error
+        emit(emptyList())
+    }
+
+    private val interactionFlow = combine(
+        favoritesFlow,
+        ratingActionFlow,
+        watchPartyMessagesFlow
+    ) { favorites, ratingPair, watchPartyMessages ->
+        Triple(favorites, ratingPair, watchPartyMessages)
+    }
+
     val uiState: StateFlow<UiState<MovieDetailUiModel>> = combine(
         singleMovieFlow,
         liveMoviesFlow,
         ratingsFlow,
-        favoritesFlow,
-        ratingActionFlow
-    ) { directDoc, allLive, rawRatings, favorites, (isSubmittingRating, optimisticRating) ->
+        interactionFlow
+    ) { directDoc, allLive, rawRatings, (favorites, ratingPair, watchPartyMessages) ->
+        val (isSubmittingRating, optimisticRating) = ratingPair
         val movie = directDoc
             ?: allLive.firstOrNull { it.id == publishedDocId }
             ?: allLive.firstOrNull { fallbackNumericId > 0 && it.stableNumericId == fallbackNumericId }
@@ -157,6 +184,7 @@ class MovieDetailViewModel(
                     seasonGroups = seasonGroups,
                     seriesSummary = seriesSummary,
                     relatedSeriesSummariesByMovieId = collapsedRelated.seriesSummariesByMovieId,
+                    watchPartyMessages = watchPartyMessages,
                     isSubmittingRating = isSubmittingRating
                 )
             )
@@ -166,6 +194,35 @@ class MovieDetailViewModel(
         started = SharingStarted.WhileSubscribed(5000L),
         initialValue = UiState.Loading
     )
+
+    fun postWatchPartyMessage(
+        senderName: String,
+        text: String,
+        reaction: WatchPartyReaction
+    ) {
+        viewModelScope.launch {
+            watchPartyRepository.postMessage(
+                roomId = watchPartyRoomId,
+                userId = currentUserId,
+                senderName = senderName,
+                reactionType = reaction,
+                text = text
+            ).onFailure { err ->
+                _events.tryEmit(err.localizedMessage ?: "Unable to post message.")
+            }
+        }
+    }
+
+    fun cheerWatchPartyMessage(messageId: String) {
+        viewModelScope.launch {
+            watchPartyRepository.cheerMessage(
+                roomId = watchPartyRoomId,
+                messageId = messageId
+            ).onFailure { err ->
+                _events.tryEmit(err.localizedMessage ?: "Unable to cheer message.")
+            }
+        }
+    }
 
     fun toggleFavorite(movie: PublishedMovie, isCurrentlyFavorite: Boolean) {
         viewModelScope.launch {

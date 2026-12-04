@@ -64,6 +64,10 @@ import com.example.model.MatchStatPair
 import com.example.model.MatchStatusPhase
 import com.example.model.StandingTeamSide
 import com.example.model.TeamMatchLineup
+import com.example.model.WatchPartyMessage
+import com.example.model.WatchPartyReaction
+import com.example.notifications.FootballMatchReminderStore
+import com.example.ui.components.WatchPartyChatCard
 import com.example.ui.theme.AmberPrimary
 import com.example.ui.theme.EmeraldMatch
 import compose.icons.FontAwesomeIcons
@@ -81,6 +85,12 @@ internal fun MatchSummaryTabContent(
     match: FootballMatch,
     summary: FootballMatchSummary,
     isLoading: Boolean,
+    watchPartyMessages: List<WatchPartyMessage> = emptyList(),
+    isSignedIn: Boolean = false,
+    currentUserName: String = "",
+    onSendWatchPartyMessage: (String, WatchPartyReaction) -> Unit = { _, _ -> },
+    onCheerWatchPartyMessage: (String) -> Unit = {},
+    onPromptSignIn: () -> Unit = {},
     onJumpToLineups: () -> Unit,
     onJumpToHighlights: () -> Unit,
     modifier: Modifier = Modifier
@@ -311,6 +321,17 @@ internal fun MatchSummaryTabContent(
                 }
             }
         }
+
+        WatchPartyChatCard(
+            roomId = WatchPartyMessage.matchRoomId(FootballMatchReminderStore.stableMatchKey(match)),
+            targetTitle = "${match.homeShort} vs ${match.awayShort}",
+            messages = watchPartyMessages,
+            isSignedIn = isSignedIn,
+            currentUserName = currentUserName,
+            onSendMessage = onSendWatchPartyMessage,
+            onCheerMessage = onCheerWatchPartyMessage,
+            onPromptSignIn = onPromptSignIn
+        )
     }
 }
 

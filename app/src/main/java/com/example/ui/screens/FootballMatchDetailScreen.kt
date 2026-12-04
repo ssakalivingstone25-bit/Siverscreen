@@ -56,6 +56,7 @@ import com.example.model.LiveMatchChannel
 import com.example.model.MatchDetailTab
 import com.example.model.MatchDetailUiState
 import com.example.model.MatchStatusPhase
+import com.example.model.WatchPartyReaction
 import com.example.ui.theme.AmberPrimary
 import com.example.ui.theme.EmeraldMatch
 import compose.icons.FontAwesomeIcons
@@ -77,12 +78,17 @@ fun FootballMatchDetailScreen(
     uiState: MatchDetailUiState,
     liveChannels: List<LiveMatchChannel> = emptyList(),
     isReminderArmed: Boolean = false,
+    isSignedIn: Boolean = false,
+    currentUserName: String = "",
     onBack: () -> Unit,
     onRefresh: () -> Unit,
     onSelectTab: (MatchDetailTab) -> Unit,
     onToggleReminder: (FootballMatch) -> Unit = {},
     onWatchLiveChannel: (LiveMatchChannel) -> Unit = {},
     onWatchHighlight: (FootballHighlight) -> Unit = {},
+    onSendWatchPartyMessage: (String, WatchPartyReaction) -> Unit = { _, _ -> },
+    onCheerWatchPartyMessage: (String) -> Unit = {},
+    onPromptSignIn: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val activeMatch = uiState.summary?.match ?: uiState.match
@@ -188,6 +194,12 @@ fun FootballMatchDetailScreen(
                         match = activeMatch,
                         summary = summary,
                         isLoading = uiState.isLoading,
+                        watchPartyMessages = uiState.watchPartyMessages,
+                        isSignedIn = isSignedIn,
+                        currentUserName = currentUserName,
+                        onSendWatchPartyMessage = onSendWatchPartyMessage,
+                        onCheerWatchPartyMessage = onCheerWatchPartyMessage,
+                        onPromptSignIn = onPromptSignIn,
                         onJumpToLineups = { onSelectTab(MatchDetailTab.LINEUPS) },
                         onJumpToHighlights = { onSelectTab(MatchDetailTab.HIGHLIGHTS) }
                     )

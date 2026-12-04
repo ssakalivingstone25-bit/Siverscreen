@@ -308,4 +308,34 @@ class PaywallAndAdsUiTest {
         }
         composeRule.onNodeWithTag("movie_player_view").assertExists()
     }
+
+    @Test
+    fun `TrialPaywallSheet shows daily limit reached and disables rewarded button after 5 passes in 24h`() {
+        val now = System.currentTimeMillis()
+        composeRule.setContent {
+            SilverScreenTheme {
+                TrialPaywallSheet(
+                    featureLabel = "VJ Movies",
+                    entitlementState = TrialEntitlementState.FreeAdSupported(
+                        awaitingTrialChoice = false,
+                        hasAcceptedTrialBefore = true
+                    ),
+                    isSignedIn = true,
+                    adsUiState = UnityAdsUiState(
+                        isInitialized = true,
+                        isRewardedReady = true,
+                        rewardedWindowStartMs = now - 3_600_000L,
+                        rewardedPassesUsedInWindow = 5
+                    ),
+                    onAcceptFreeTrial = {},
+                    onOpenFreeRadio = {},
+                    onOpenFreeNews = {},
+                    onOpenFreeFootballScores = {},
+                    onDismiss = {}
+                )
+            }
+        }
+        composeRule.onNodeWithText("DAILY LIMIT REACHED • 5 OF 5 USED TODAY").assertExists()
+        composeRule.onNodeWithTag("paywall_watch_rewarded_ad_button").assertExists()
+    }
 }

@@ -108,7 +108,15 @@ fun FavoritesScreen(
 ) {
     val context = LocalContext.current
     var selectedTab by remember { mutableIntStateOf(0) }
+    var downloadTypeFilter by remember { mutableIntStateOf(0) } // 0=All, 1=Audio, 2=Videos
     val downloadList = remember(downloads) { downloads.values.toList() }
+    val filteredDownloads = remember(downloadList, downloadTypeFilter) {
+        when (downloadTypeFilter) {
+            1 -> downloadList.filter { it.isAudioDownload() }
+            2 -> downloadList.filterNot { it.isAudioDownload() }
+            else -> downloadList
+        }
+    }
     val favoritesCount = ((uiState as? UiState.Success)?.data?.favorites?.size ?: 0)
 
     Column(modifier = modifier.fillMaxSize()) {
@@ -149,6 +157,34 @@ fun FavoritesScreen(
                     )
                 }
 
+                if (downloadList.isNotEmpty()) {
+                    item(key = "download_type_filters") {
+                        val audioCount = downloadList.count { it.isAudioDownload() }
+                        val videoCount = downloadList.size - audioCount
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(
+                                Triple(0, "All (${downloadList.size})", "dl_filter_all"),
+                                Triple(1, "Audio ($audioCount)", "dl_filter_audio"),
+                                Triple(2, "Videos ($videoCount)", "dl_filter_video")
+                            ).forEach { (idx, label, tag) ->
+                                FilterChip(
+                                    selected = downloadTypeFilter == idx,
+                                    onClick = { downloadTypeFilter = idx },
+                                    label = { Text(label) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                    ),
+                                    modifier = Modifier.testTag(tag)
+                                )
+                            }
+                        }
+                    }
+                }
+
                 if (downloadList.isEmpty()) {
                     item(key = "empty_downloads") {
                         Card(
@@ -178,9 +214,9 @@ fun FavoritesScreen(
                                 )
                                 Text(
                                     text = if (isSignedIn) {
-                                        "Tap Download on any movie to save it on this device for offline viewing."
+                                        "Tap Download on any movie, song, or music video to save it on this device."
                                     } else {
-                                        "Watching online is free for visitors. Sign in with Google to download movies for offline viewing."
+                                        "Music tracks & free hubs save directly. Sign in with Google to download VJ movies offline."
                                     },
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -204,14 +240,23 @@ fun FavoritesScreen(
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text("Sign In to Download")
                                     } else {
-                                        Text("Browse Movies")
+                                        Text("Browse Movies & Music")
                                     }
                                 }
                             }
                         }
                     }
+                } else if (filteredDownloads.isEmpty()) {
+                    item(key = "empty_filtered_downloads") {
+                        Text(
+                            text = if (downloadTypeFilter == 1) "No downloaded audio songs yet." else "No downloaded videos yet.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 12.dp)
+                        )
+                    }
                 } else {
-                    items(downloadList.distinctBy { it.movieId }, key = { "dl_${it.movieId}" }) { dl ->
+                    items(filteredDownloads.distinctBy { it.movieId }, key = { "dl_${it.movieId}" }) { dl ->
                         DownloadRowCard(
                             download = dl,
                             onPlay = { onPlayDownloadedMovie(dl) },

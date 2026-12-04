@@ -28,16 +28,11 @@ class AudiusRepository(
         limit: Int = DEFAULT_LIMIT
     ): Result<List<AudiusTrack>> = withContext(Dispatchers.IO) {
         runCatching {
-            val seedTracks = SEED_UGANDAN_TRACKS.let { seeds ->
-                val cleanG = genreParam?.trim()?.lowercase(Locale.US)
-                if (cleanG.isNullOrBlank() || cleanG == "trending") seeds
-                else seeds.filter { it.genre.lowercase(Locale.US).contains(cleanG) || cleanG in it.genre.lowercase(Locale.US) }
-            }
-
             val hosts = resolveCandidateHosts()
             val cleanGenre = genreParam?.trim()?.takeIf { it.isNotBlank() }
 
             val fetched = ArrayList<AudiusTrack>()
+            var lastError: Exception? = null
             for (host in hosts) {
                 try {
                     val trendingUrl = buildString {
@@ -50,11 +45,22 @@ class AudiusRepository(
                         }
                     }
                     val tracks = executeAndParseTracks(trendingUrl, host)
-                    if (tracks.isNotEmpty()) {
+                    if (cleanGenre == null) {
+                        val afrobeatsUrl =
+                            "$host/v1/tracks/search?query=${Uri.encode("Afrobeats")}&app_name=${Uri.encode(APP_NAME)}&limit=15"
+                        val eastAfricaUrl =
+                            "$host/v1/tracks/search?query=${Uri.encode("Uganda")}&app_name=${Uri.encode(APP_NAME)}&limit=10"
+                        val afroTracks = runCatching { executeAndParseTracks(afrobeatsUrl, host) }.getOrDefault(emptyList())
+                        val ugandaTracks = runCatching { executeAndParseTracks(eastAfricaUrl, host) }.getOrDefault(emptyList())
+                        val combined = (ugandaTracks + afroTracks + tracks).distinctBy { it.id }
+                        if (combined.isNotEmpty()) {
+                            fetched.addAll(combined)
+                            break
+                        }
+                    } else if (tracks.isNotEmpty()) {
                         fetched.addAll(tracks)
                         break
-                    }
-                    if (cleanGenre != null) {
+                    } else {
                         val fallbackSearchUrl =
                             "$host/v1/tracks/search?query=${Uri.encode(cleanGenre)}&app_name=${Uri.encode(APP_NAME)}&limit=$limit"
                         val searchTracks = executeAndParseTracks(fallbackSearchUrl, host)
@@ -64,12 +70,15 @@ class AudiusRepository(
                         }
                     }
                 } catch (err: Exception) {
+                    lastError = err
                     Log.w(TAG, "Audius host $host failed for trending($cleanGenre): ${err.message}")
                 }
             }
 
-            // Combine seed Ugandan/African hits with fetched tracks, ensuring duplicates are removed
-            (seedTracks + fetched).distinctBy { it.id }
+            if (fetched.isEmpty() && lastError != null) {
+                throw lastError
+            }
+            fetched.distinctBy { it.id }
         }
     }
 
@@ -82,15 +91,9 @@ class AudiusRepository(
             return@withContext fetchTrendingTracks(genreParam = null, limit = limit)
         }
         runCatching {
-            val queryLower = cleanQuery.lowercase(Locale.US)
-            val matchedSeeds = SEED_UGANDAN_TRACKS.filter {
-                it.title.lowercase(Locale.US).contains(queryLower) ||
-                    it.artistName.lowercase(Locale.US).contains(queryLower) ||
-                    it.genre.lowercase(Locale.US).contains(queryLower)
-            }
-
             val hosts = resolveCandidateHosts()
             val fetched = ArrayList<AudiusTrack>()
+            var lastError: Exception? = null
             for (host in hosts) {
                 try {
                     val url =
@@ -101,14 +104,15 @@ class AudiusRepository(
                         break
                     }
                 } catch (err: Exception) {
+                    lastError = err
                     Log.w(TAG, "Audius search failed on $host: ${err.message}")
                 }
             }
 
-            (matchedSeeds + fetched).distinctBy { it.id }.ifEmpty {
-                // Fallback to all seeds if search returned nothing
-                SEED_UGANDAN_TRACKS
+            if (fetched.isEmpty() && lastError != null) {
+                throw lastError
             }
+            fetched.distinctBy { it.id }
         }
     }
 
@@ -122,7 +126,7 @@ class AudiusRepository(
             .map { it.trim().trimEnd('/') }
             .filter { it.startsWith("https://") }
             .distinct()
-            .take(4)
+            .take(5)
     }
 
     private fun fetchHealthyDiscoveryNodes(): List<String> = runCatching {
@@ -140,7 +144,7 @@ class AudiusRepository(
                     val url = arr.optString(i).trim().trimEnd('/')
                     if (url.startsWith("https://")) add(url)
                 }
-            }.take(5)
+            }.take(4)
         }
     }.getOrDefault(emptyList())
 
@@ -164,99 +168,41 @@ class AudiusRepository(
         private const val TAG = "AudiusRepository"
         const val PRIMARY_API_HOST = "https://api.audius.co"
         const val APP_NAME = "SilverScreen"
-        private const val DEFAULT_LIMIT = 30
-        private const val USER_AGENT = "SilverScreenAndroid/1.1"
+        private const val DEFAULT_LIMIT = 40
+        private const val USER_AGENT = "Mozilla/5.0 (Linux; Android 14) SilverScreen/1.1"
 
-        val SEED_UGANDAN_TRACKS = listOf(
-            AudiusTrack(
-                id = "ug_hit_1",
-                title = "Sitya Loss (Afrobeats Remix)",
-                artistName = "Eddy Kenzo",
-                artistHandle = "eddykenzo",
-                isArtistVerified = true,
-                genre = "Afrobeats",
-                mood = "Energetic",
-                durationSeconds = 214,
-                playCount = 345000L,
-                favoriteCount = 12400L,
-                artworkUrl = "https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?auto=format&fit=crop&w=800&q=80",
-                streamUrl = "https://archive.org/download/testmp3testfile/mp3test12sec.mp3"
-            ),
-            AudiusTrack(
-                id = "ug_hit_2",
-                title = "Valu Valu (Kampala Club Edit)",
-                artistName = "Jose Chameleone",
-                artistHandle = "chameleone",
-                isArtistVerified = true,
-                genre = "Afrobeats",
-                mood = "Party",
-                durationSeconds = 245,
-                playCount = 289000L,
-                favoriteCount = 9800L,
-                artworkUrl = "https://images.unsplash.com/photo-1498038432885-c6f3f1b912ee?auto=format&fit=crop&w=800&q=80",
-                streamUrl = "https://archive.org/download/Audiotrack_201605/audio.mp3"
-            ),
-            AudiusTrack(
-                id = "ug_hit_3",
-                title = "Kikyankye (East African Vibe)",
-                artistName = "Sheebah Karungi",
-                artistHandle = "sheebah",
-                isArtistVerified = true,
-                genre = "Pop",
-                mood = "Upbeat",
-                durationSeconds = 198,
-                playCount = 210000L,
-                favoriteCount = 8400L,
-                artworkUrl = "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=800&q=80",
-                streamUrl = "https://archive.org/download/testmp3testfile/mp3test12sec.mp3"
-            ),
-            AudiusTrack(
-                id = "ug_hit_4",
-                title = "Ebyaama (Soulful Ballad)",
-                artistName = "Rema Namakula",
-                artistHandle = "remanamakula",
-                isArtistVerified = true,
-                genre = "R&B/Soul",
-                mood = "Romantic",
-                durationSeconds = 230,
-                playCount = 185000L,
-                favoriteCount = 7200L,
-                artworkUrl = "https://images.unsplash.com/photo-1516280440614-37939bbacd81?auto=format&fit=crop&w=800&q=80",
-                streamUrl = "https://archive.org/download/Audiotrack_201605/audio.mp3"
-            ),
-            AudiusTrack(
-                id = "ug_hit_5",
-                title = "Binkolomye (Reggae Dancehall)",
-                artistName = "Bebe Cool",
-                artistHandle = "bebecool",
-                isArtistVerified = true,
-                genre = "Reggae",
-                mood = "Groovy",
-                durationSeconds = 260,
-                playCount = 195000L,
-                favoriteCount = 6800L,
-                artworkUrl = "https://images.unsplash.com/photo-1470225620780-dba8ba36b745?auto=format&fit=crop&w=800&q=80",
-                streamUrl = "https://archive.org/download/testmp3testfile/mp3test12sec.mp3"
-            ),
-            AudiusTrack(
-                id = "ug_hit_6",
-                title = "Yope Remix (East Africa Anthem)",
-                artistName = "Diamond Platnumz ft. Innoss'B",
-                artistHandle = "diamondplatnumz",
-                isArtistVerified = true,
-                genre = "World",
-                mood = "Lit",
-                durationSeconds = 220,
-                playCount = 980000L,
-                favoriteCount = 45000L,
-                artworkUrl = "https://images.unsplash.com/photo-1508700115892-45ecd05ae2ad?auto=format&fit=crop&w=800&q=80",
-                streamUrl = "https://archive.org/download/Audiotrack_201605/audio.mp3"
-            )
+        private val BACKUP_AUDIUS_HOSTS = listOf(
+            "https://api.audius.co",
+            "https://discoveryprovider.audius.co",
+            "https://discoveryprovider2.audius.co",
+            "https://discoveryprovider3.audius.co"
         )
 
+        fun buildCandidateStreamUrls(trackId: String, currentStreamUrl: String): List<String> {
+            val cleanUrl = currentStreamUrl.trim()
+            val rawId = trackId.removePrefix("audius_").trim()
+            val looksLikeAudius = !trackId.startsWith("curator_") &&
+                !trackId.startsWith("archive_") &&
+                (cleanUrl.contains("/v1/tracks/") || cleanUrl.contains("audius", ignoreCase = true))
+
+            if (!looksLikeAudius || rawId.isBlank()) {
+                return listOfNotNull(cleanUrl.takeIf { it.isNotBlank() })
+            }
+
+            return buildList {
+                add("$PRIMARY_API_HOST/v1/tracks/$rawId/stream?app_name=$APP_NAME")
+                if (cleanUrl.isNotBlank()) add(cleanUrl)
+                BACKUP_AUDIUS_HOSTS.forEach { host ->
+                    add("$host/v1/tracks/$rawId/stream?app_name=$APP_NAME")
+                }
+            }.distinct()
+        }
+
         fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
-            .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(15, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .connectTimeout(12, TimeUnit.SECONDS)
+            .readTimeout(18, TimeUnit.SECONDS)
             .build()
 
         private fun JSONObject.safeOptString(key: String): String =

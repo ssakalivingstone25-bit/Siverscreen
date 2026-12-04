@@ -175,23 +175,21 @@ fun SilverScreenTopBar(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(9.dp),
                         color = MaterialTheme.colorScheme.primaryContainer,
                         border = BorderStroke(
-                            1.2.dp,
-                            Brush.linearGradient(
-                                colors = listOf(AmberHighlight, AmberPrimary, CopperTertiary)
-                            )
+                            0.75.dp,
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
                         ),
-                        modifier = Modifier.size(38.dp)
+                        modifier = Modifier.size(36.dp)
                     ) {
                         Image(
                             painter = painterResource(id = R.drawable.img_app_icon),
                             contentDescription = stringResource(R.string.app_name),
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(9.dp))
                         )
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
@@ -206,17 +204,17 @@ fun SilverScreenTopBar(
                             },
                             fontFamily = CinemaBrandFontFamily,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 19.sp,
-                            lineHeight = 22.sp,
-                            letterSpacing = 1.6.sp,
+                            fontSize = 18.sp,
+                            lineHeight = 20.sp,
+                            letterSpacing = 1.8.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "CURATED CINEMA",
+                            text = "KIBANDA & CINEMA",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontSize = 9.sp,
-                                letterSpacing = 1.8.sp
+                                letterSpacing = 1.6.sp
                             ),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1
@@ -591,21 +589,9 @@ fun SilverScreenTopBar(
                 }
             }
         )
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(
-                    Brush.horizontalGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            AmberPrimary.copy(alpha = 0.55f),
-                            MaterialTheme.colorScheme.outlineVariant,
-                            AmberPrimary.copy(alpha = 0.25f),
-                            Color.Transparent
-                        )
-                    )
-                )
+        HorizontalDivider(
+            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.7f),
+            thickness = 0.5.dp
         )
     }
 
@@ -639,7 +625,7 @@ fun SilverScreenBottomBar(
     modifier: Modifier = Modifier
 ) {
     Column(modifier = modifier) {
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.7f), thickness = 0.5.dp)
         NavigationBar(
             containerColor = MaterialTheme.colorScheme.surface,
             contentColor = MaterialTheme.colorScheme.onSurface,
@@ -655,22 +641,23 @@ fun SilverScreenBottomBar(
                         Icon(
                             imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
                             contentDescription = stringResource(dest.labelRes),
-                            modifier = Modifier.size(19.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     },
                     label = {
                         Text(
                             text = stringResource(dest.labelRes),
                             style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis
                         )
                     },
                     colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = MaterialTheme.colorScheme.onPrimary,
+                        selectedIconColor = MaterialTheme.colorScheme.primary,
                         selectedTextColor = MaterialTheme.colorScheme.primary,
-                        indicatorColor = MaterialTheme.colorScheme.primary,
+                        indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
                         unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -712,9 +699,9 @@ fun SilverScreenNavRail(
                     )
                 },
                 colors = NavigationRailItemDefaults.colors(
-                    selectedIconColor = MaterialTheme.colorScheme.onPrimary,
+                    selectedIconColor = MaterialTheme.colorScheme.primary,
                     selectedTextColor = MaterialTheme.colorScheme.primary,
-                    indicatorColor = MaterialTheme.colorScheme.primary,
+                    indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
                     unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                 )

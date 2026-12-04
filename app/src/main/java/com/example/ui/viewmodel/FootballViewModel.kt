@@ -8,6 +8,7 @@ import com.example.data.repository.FootballHighlightsParser
 import com.example.data.repository.FootballHighlightsRepository
 import com.example.data.repository.FootballRepository
 import com.example.data.repository.LiveMatchChannelRepository
+import com.example.data.repository.WatchPartyRepository
 import com.example.model.FootballHighlight
 import com.example.model.FootballLeagueOption
 import com.example.model.FootballMatch
@@ -19,6 +20,8 @@ import com.example.model.LiveMatchChannel
 import com.example.model.MatchDetailTab
 import com.example.model.MatchDetailUiState
 import com.example.model.MatchStatusPhase
+import com.example.model.WatchPartyMessage
+import com.example.model.WatchPartyReaction
 import com.example.notifications.FootballMatchReminderScheduler
 import com.example.notifications.FootballMatchReminderStore
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -67,6 +70,7 @@ class FootballViewModel(
     private val footballRepository: FootballRepository,
     private val liveChannelRepository: LiveMatchChannelRepository,
     private val highlightsRepository: FootballHighlightsRepository = FootballHighlightsRepository(),
+    private val watchPartyRepository: WatchPartyRepository = WatchPartyRepository(null),
     appContext: Context? = null
 ) : ViewModel() {
 
@@ -100,6 +104,8 @@ class FootballViewModel(
     private var loadJob: Job? = null
     private var highlightsJob: Job? = null
     private var matchDetailJob: Job? = null
+    private var watchPartyJob: Job? = null
+    private var isWatchPartySignedIn: Boolean = false
     private var hasInitialized = false
     private var hasLoadedHighlights = false
 
@@ -265,6 +271,7 @@ class FootballViewModel(
             match = match,
             summary = initialSummary,
             selectedTab = initialTab,
+            watchPartyMessages = emptyList(),
             isLoading = true,
             isRefreshing = false,
             errorMessage = null
@@ -272,7 +279,68 @@ class FootballViewModel(
         if (match.phase == MatchStatusPhase.FINISHED) {
             ensureHighlightsLoaded()
         }
+        startWatchPartyObserver(match)
         loadMatchDetailInternal(match = match, forceRefresh = false)
+    }
+
+    fun updateWatchPartySignedInState(isSignedIn: Boolean) {
+        if (isWatchPartySignedIn == isSignedIn) return
+        isWatchPartySignedIn = isSignedIn
+        val active = _matchDetailState.value.match
+        if (active != null) {
+            startWatchPartyObserver(active)
+        } else if (!isSignedIn) {
+            watchPartyJob?.cancel()
+            _matchDetailState.value = _matchDetailState.value.copy(watchPartyMessages = emptyList())
+        }
+    }
+
+    fun postMatchWatchPartyMessage(
+        userId: String,
+        senderName: String,
+        text: String,
+        reaction: WatchPartyReaction
+    ) {
+        val activeMatch = _matchDetailState.value.summary?.match ?: _matchDetailState.value.match ?: return
+        val roomId = WatchPartyMessage.matchRoomId(FootballMatchReminderStore.stableMatchKey(activeMatch))
+        viewModelScope.launch {
+            watchPartyRepository.postMessage(
+                roomId = roomId,
+                userId = userId,
+                senderName = senderName,
+                reactionType = reaction,
+                text = text
+            ).onFailure { err ->
+                _events.tryEmit(err.localizedMessage ?: "Unable to post Watch Party message.")
+            }
+        }
+    }
+
+    fun cheerMatchWatchPartyMessage(messageId: String) {
+        val activeMatch = _matchDetailState.value.summary?.match ?: _matchDetailState.value.match ?: return
+        val roomId = WatchPartyMessage.matchRoomId(FootballMatchReminderStore.stableMatchKey(activeMatch))
+        viewModelScope.launch {
+            watchPartyRepository.cheerMessage(roomId = roomId, messageId = messageId)
+                .onFailure { err ->
+                    _events.tryEmit(err.localizedMessage ?: "Unable to send cheer.")
+                }
+        }
+    }
+
+    private fun startWatchPartyObserver(match: FootballMatch) {
+        watchPartyJob?.cancel()
+        if (!isWatchPartySignedIn) {
+            _matchDetailState.value = _matchDetailState.value.copy(watchPartyMessages = emptyList())
+            return
+        }
+        val roomId = WatchPartyMessage.matchRoomId(FootballMatchReminderStore.stableMatchKey(match))
+        watchPartyJob = viewModelScope.launch {
+            watchPartyRepository.observeMessages(roomId = roomId, isSignedIn = true)
+                .catch { emit(emptyList()) }
+                .collect { msgs ->
+                    _matchDetailState.value = _matchDetailState.value.copy(watchPartyMessages = msgs)
+                }
+        }
     }
 
     fun refreshMatchDetail() {
@@ -294,6 +362,7 @@ class FootballViewModel(
 
     fun closeMatchDetail() {
         matchDetailJob?.cancel()
+        watchPartyJob?.cancel()
         _matchDetailState.value = MatchDetailUiState()
     }
 

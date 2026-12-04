@@ -9,18 +9,26 @@ enum class DiscoverTabMode(val id: String) {
     MUSIC_VIDEOS("music_videos")
 }
 
+enum class MusicSubTabMode(val id: String, val label: String) {
+    ALL("all", "All"),
+    AUDIO("audio", "Audio Songs"),
+    VIDEO("video", "Music Videos")
+}
+
 enum class MusicGenreFilter(
     val id: String,
     val label: String,
     val audiusGenreParam: String?
 ) {
     TRENDING("trending", "Trending", null),
+    COUNTRY("country", "Country", "Country"),
     AFROBEATS("afrobeats", "Afrobeats", "Afrobeats"),
+    GOSPEL("gospel", "Gospel", "Gospel"),
     HIP_HOP("hiphop", "Hip-Hop/Rap", "Hip-Hop/Rap"),
     RNB("rnb", "R&B/Soul", "R&B/Soul"),
     POP("pop", "Pop", "Pop"),
-    ELECTRONIC("electronic", "Electronic", "Electronic"),
     REGGAE("reggae", "Reggae", "Reggae"),
+    ELECTRONIC("electronic", "Electronic", "Electronic"),
     WORLD("world", "World", "World")
 }
 
@@ -53,11 +61,11 @@ data class AudiusTrack(
             playCount >= 1_000_000L -> String.format(Locale.US, "%.1fM plays", playCount / 1_000_000.0)
             playCount >= 1_000L -> String.format(Locale.US, "%.1fK plays", playCount / 1_000.0)
             playCount > 0L -> "$playCount plays"
-            else -> "Fresh drop"
+            else -> "Ready to stream"
         }
 
     fun toDownloadableMovie(): PublishedMovie = PublishedMovie(
-        id = if (id.startsWith("audius_") || id.startsWith("curator_")) id else "audius_$id",
+        id = if (id.startsWith("audius_") || id.startsWith("curator_") || id.startsWith("archive_")) id else "audius_$id",
         title = title.ifBlank { "SilverScreen Audio" },
         overview = if (artistName.isNotBlank()) "Audio track by $artistName" else "",
         streamUrl = streamUrl.trim(),
@@ -67,6 +75,40 @@ data class AudiusTrack(
         runtimeSeconds = durationSeconds.toLong().coerceAtLeast(0L),
         genreIds = listOf(10402L),
         vjName = encodeMusicVjName("Music & Audio", artistName),
+        isPublished = true
+    )
+}
+
+@Immutable
+data class MusicVideoItem(
+    val id: String,
+    val title: String,
+    val artistName: String,
+    val category: String = "Music Video",
+    val durationSeconds: Int = 0,
+    val downloadsCount: Long = 0L,
+    val thumbnailUrl: String = "",
+    val streamUrl: String = ""
+) {
+    val formattedDuration: String
+        get() {
+            if (durationSeconds <= 0) return "HD Video"
+            val mins = durationSeconds / 60
+            val secs = durationSeconds % 60
+            return String.format(Locale.US, "%d:%02d", mins, secs)
+        }
+
+    fun toPublishedMovie(): PublishedMovie = PublishedMovie(
+        id = if (id.startsWith("archive_video_") || id.startsWith("curator_")) id else "archive_video_$id",
+        title = title.ifBlank { "Music Video" },
+        overview = if (artistName.isNotBlank()) "Music video & performance by $artistName" else "",
+        streamUrl = streamUrl.trim(),
+        posterUrl = thumbnailUrl,
+        backdropUrl = thumbnailUrl,
+        runtimeMinutes = ((durationSeconds + 59) / 60).toLong().coerceAtLeast(1L),
+        runtimeSeconds = durationSeconds.toLong().coerceAtLeast(0L),
+        genreIds = listOf(10402L),
+        vjName = encodeMusicVjName("Music Video", artistName),
         isPublished = true
     )
 }
@@ -207,6 +249,7 @@ fun PublishedMovie.toAudiusAudioTrack(overrideStreamUrl: String? = null): Audius
 
 fun MovieDownloadState.isAudioDownload(): Boolean =
     movieId.startsWith("audius_") ||
+        movieId.startsWith("archive_audio_") ||
         isAudioStreamUrl(localUri) ||
         isAudioStreamUrl(streamUrl)
 

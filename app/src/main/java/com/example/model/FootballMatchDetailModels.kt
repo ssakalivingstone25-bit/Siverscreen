@@ -90,6 +90,7 @@ data class MatchDetailUiState(
     val match: FootballMatch? = null,
     val summary: FootballMatchSummary? = null,
     val selectedTab: MatchDetailTab = MatchDetailTab.SUMMARY,
+    val watchPartyMessages: List<WatchPartyMessage> = emptyList(),
     val isLoading: Boolean = false,
     val isRefreshing: Boolean = false,
     val errorMessage: String? = null

@@ -2,10 +2,15 @@ package com.example.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.repository.ArchiveMediaRepository
 import com.example.data.repository.AudiusRepository
 import com.example.model.AudiusTrack
 import com.example.model.MusicGenreFilter
+import com.example.model.MusicSubTabMode
+import com.example.model.MusicVideoItem
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -16,6 +21,8 @@ import kotlinx.coroutines.launch
 data class MusicUiState(
     val tracks: List<AudiusTrack> = emptyList(),
     val featuredTracks: List<AudiusTrack> = emptyList(),
+    val musicVideos: List<MusicVideoItem> = emptyList(),
+    val selectedSubTab: MusicSubTabMode = MusicSubTabMode.ALL,
     val selectedGenre: MusicGenreFilter = MusicGenreFilter.TRENDING,
     val searchQuery: String = "",
     val isLoading: Boolean = false,
@@ -24,7 +31,8 @@ data class MusicUiState(
 )
 
 class MusicViewModel(
-    private val repository: AudiusRepository = AudiusRepository()
+    private val repository: AudiusRepository = AudiusRepository(),
+    private val archiveRepository: ArchiveMediaRepository = ArchiveMediaRepository()
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(MusicUiState())
@@ -39,6 +47,11 @@ class MusicViewModel(
             hasInitialized = true
             loadTracks(isInitial = true, isRefresh = false)
         }
+    }
+
+    fun selectSubTab(subTab: MusicSubTabMode) {
+        if (_uiState.value.selectedSubTab == subTab) return
+        _uiState.update { it.copy(selectedSubTab = subTab) }
     }
 
     fun selectGenre(genre: MusicGenreFilter) {
@@ -81,7 +94,7 @@ class MusicViewModel(
             val current = _uiState.value
             _uiState.update {
                 it.copy(
-                    isLoading = isInitial && current.tracks.isEmpty(),
+                    isLoading = isInitial && current.tracks.isEmpty() && current.musicVideos.isEmpty(),
                     isRefreshing = isRefresh,
                     errorMessage = null
                 )
@@ -89,31 +102,85 @@ class MusicViewModel(
 
             val query = _uiState.value.searchQuery.trim()
             val genre = _uiState.value.selectedGenre
-            val result = if (query.isNotBlank()) {
-                repository.searchTracks(query = query)
-            } else {
-                repository.fetchTrendingTracks(genreParam = genre.audiusGenreParam)
-            }
 
-            result.onSuccess { fetched ->
-                _uiState.update { state ->
-                    state.copy(
-                        tracks = fetched,
-                        featuredTracks = fetched.take(5),
-                        isLoading = false,
-                        isRefreshing = false,
-                        errorMessage = null
-                    )
+            coroutineScope {
+                val audiusDeferred = async {
+                    if (query.isNotBlank()) {
+                        repository.searchTracks(query = query)
+                    } else {
+                        repository.fetchTrendingTracks(genreParam = genre.audiusGenreParam)
+                    }
                 }
-            }.onFailure { err ->
+                val archiveAudioDeferred = async {
+                    runCatching {
+                        if (query.isNotBlank()) {
+                            archiveRepository.searchAudioTracks(query = query)
+                        } else {
+                            archiveRepository.fetchAudioByGenre(genre = genre)
+                        }
+                    }.getOrDefault(emptyList())
+                }
+                val archiveVideosDeferred = async {
+                    runCatching {
+                        val videoQuery = when {
+                            query.isNotBlank() -> query
+                            genre == MusicGenreFilter.COUNTRY -> "country music"
+                            genre == MusicGenreFilter.GOSPEL -> "gospel music"
+                            genre == MusicGenreFilter.REGGAE -> "reggae"
+                            genre == MusicGenreFilter.AFROBEATS -> "afrobeat"
+                            else -> ""
+                        }
+                        archiveRepository.fetchMusicVideos(query = videoQuery)
+                    }.getOrDefault(emptyList())
+                }
+
+                val audiusResult = audiusDeferred.await()
+                val archiveTracks = archiveAudioDeferred.await()
+                val archiveVideos = archiveVideosDeferred.await()
+                val audiusTracks = audiusResult.getOrDefault(emptyList())
+
+                val mergedTracks = when {
+                    query.isNotBlank() -> (archiveTracks + audiusTracks).distinctBy { it.id }
+                    genre == MusicGenreFilter.COUNTRY ||
+                        genre == MusicGenreFilter.GOSPEL ||
+                        genre == MusicGenreFilter.REGGAE ->
+                        (archiveTracks + audiusTracks).distinctBy { it.id }
+                    else -> interleaveTracks(audiusTracks, archiveTracks).distinctBy { it.id }
+                }
+
+                val failureMsg = if (mergedTracks.isEmpty() && archiveVideos.isEmpty()) {
+                    audiusResult.exceptionOrNull()?.localizedMessage
+                        ?: "Unable to connect to music feed. Check internet and tap Retry."
+                } else {
+                    null
+                }
+
                 _uiState.update { state ->
                     state.copy(
+                        tracks = mergedTracks,
+                        featuredTracks = mergedTracks.take(5),
+                        musicVideos = archiveVideos,
                         isLoading = false,
                         isRefreshing = false,
-                        errorMessage = err.localizedMessage ?: "Unable to connect to Audius music feed."
+                        errorMessage = failureMsg
                     )
                 }
             }
         }
+    }
+
+    private fun interleaveTracks(
+        primary: List<AudiusTrack>,
+        secondary: List<AudiusTrack>
+    ): List<AudiusTrack> {
+        if (primary.isEmpty()) return secondary
+        if (secondary.isEmpty()) return primary
+        val result = ArrayList<AudiusTrack>(primary.size + secondary.size)
+        val maxSize = maxOf(primary.size, secondary.size)
+        for (i in 0 until maxSize) {
+            if (i < primary.size) result.add(primary[i])
+            if (i < secondary.size) result.add(secondary[i])
+        }
+        return result
     }
 }

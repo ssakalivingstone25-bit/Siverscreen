@@ -62,6 +62,8 @@ import com.example.data.download.DownloadPhase
 import com.example.data.download.MovieDownloadState
 import com.example.model.PublishedMovie
 import com.example.model.UiState
+import com.example.model.WatchPartyMessage
+import com.example.model.WatchPartyReaction
 import com.example.model.isAudioOnlyRelease
 import com.example.model.isMusicRelease
 import com.example.model.parseArtistSpotlight
@@ -71,6 +73,7 @@ import com.example.ui.components.PublishedMoviePosterCard
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.SeriesEpisodesSection
 import com.example.ui.components.ShimmerBox
+import com.example.ui.components.WatchPartyChatCard
 import com.example.ui.theme.AmberPrimary
 import com.example.ui.theme.EmeraldMatch
 import com.example.ui.viewmodel.MovieDetailUiModel
@@ -99,6 +102,8 @@ fun MovieDetailScreen(
     uiState: UiState<MovieDetailUiModel>,
     downloads: Map<String, MovieDownloadState>,
     downloadScheduleMode: DownloadScheduleMode = DownloadScheduleMode.ANY_NETWORK,
+    isSignedIn: Boolean = false,
+    currentUserName: String = "",
     onBack: () -> Unit,
     onWatchMovie: (PublishedMovie) -> Unit,
     onDownloadMovie: (PublishedMovie) -> Unit,
@@ -108,6 +113,9 @@ fun MovieDetailScreen(
     onToggleFavorite: (PublishedMovie, Boolean) -> Unit,
     onRateMovie: (PublishedMovie, Int) -> Unit,
     onRemoveRating: (PublishedMovie) -> Unit = {},
+    onSendWatchPartyMessage: (String, WatchPartyReaction) -> Unit = { _, _ -> },
+    onCheerWatchPartyMessage: (String) -> Unit = {},
+    onPromptSignIn: () -> Unit = {},
     onRetry: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -975,6 +983,21 @@ fun MovieDetailScreen(
                             }
                         }
                     }
+                }
+
+                // Live Watch Party & Fan Chat
+                item(key = "detail_watch_party") {
+                    WatchPartyChatCard(
+                        roomId = WatchPartyMessage.movieRoomId(movie.id),
+                        targetTitle = movie.title,
+                        messages = data.watchPartyMessages,
+                        isSignedIn = isSignedIn,
+                        currentUserName = currentUserName,
+                        onSendMessage = onSendWatchPartyMessage,
+                        onCheerMessage = onCheerWatchPartyMessage,
+                        onPromptSignIn = onPromptSignIn,
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
                 }
 
                 // Related / More Uploaded Movies

@@ -35,10 +35,13 @@ class UnityAdsIntegrationTest {
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
         SilverScreenAdsManager.resetForTests()
+        SilverScreenAdsManager.clearPrefsForTests(context)
+        SilverScreenAdsManager.bypassNativeSdkForTests = true
     }
 
     @After
     fun tearDown() {
+        SilverScreenAdsManager.clearPrefsForTests(context)
         SilverScreenAdsManager.resetForTests()
     }
 
@@ -237,5 +240,60 @@ class UnityAdsIntegrationTest {
 
         store.setDecision("user_2", TrialDecision.ACCEPTED_TRIAL)
         assertEquals(TrialDecision.ACCEPTED_TRIAL, store.getDecision("user_2"))
+    }
+
+    @Test
+    fun `rewarded pass allows 5 completions in 24h, blocks 6th before ad show, and resets after 24h`() {
+        val baseNow = System.currentTimeMillis() - 600_000L
+        repeat(5) { idx ->
+            val granted = SilverScreenAdsManager.recordRewardedPassCompletion(
+                context = context,
+                nowMs = baseNow + idx * 60_000L
+            )
+            assertTrue("Expected pass #${idx + 1} to be granted", granted)
+        }
+
+        // 6th attempt inside 24h window must be rejected
+        assertFalse(
+            SilverScreenAdsManager.recordRewardedPassCompletion(
+                context = context,
+                nowMs = baseNow + 300_000L
+            )
+        )
+        assertEquals(5, SilverScreenAdsManager.state.value.rewardedPassesUsedInWindow)
+        assertTrue(SilverScreenAdsManager.state.value.isDailyRewardedCapReached(baseNow + 300_000L))
+        assertEquals(0, SilverScreenAdsManager.state.value.remainingDailyRewardedPasses(baseNow + 300_000L))
+
+        // Calling showRewardedAd when daily cap is reached must immediately call onNotCompleted without starting an ad
+        val activity = Robolectric.buildActivity(Activity::class.java).create().get()
+        SilverScreenAdsManager.setStateForTests {
+            it.copy(
+                isSupported = true,
+                isInitialized = true,
+                isRewardedReady = true
+            )
+        }
+
+        var deniedMessage: String? = null
+        SilverScreenAdsManager.showRewardedAd(
+            activity = activity,
+            onRewardGranted = {},
+            onNotCompleted = { msg -> deniedMessage = msg }
+        )
+        assertNotNull(deniedMessage)
+        assertTrue(deniedMessage!!.contains("Daily limit reached"))
+        assertFalse(SilverScreenAdsManager.state.value.isShowingFullScreenAd)
+
+        // Reset after 24h window expires
+        val after24h = baseNow + SilverScreenAdsManager.DAY_WINDOW_MS + 1_000L
+        assertFalse(SilverScreenAdsManager.state.value.isDailyRewardedCapReached(after24h))
+        assertEquals(5, SilverScreenAdsManager.state.value.remainingDailyRewardedPasses(after24h))
+
+        val grantedAfterReset = SilverScreenAdsManager.recordRewardedPassCompletion(
+            context = context,
+            nowMs = after24h
+        )
+        assertTrue(grantedAfterReset)
+        assertEquals(1, SilverScreenAdsManager.state.value.rewardedPassesUsedInWindow)
     }
 }

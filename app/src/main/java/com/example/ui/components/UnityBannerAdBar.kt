@@ -92,7 +92,9 @@ fun UnityBannerAdBar(
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
     val bannerView = remember(activity, adsState.isSupported) {
-        if (activity == null || !adsState.isSupported) return@remember null
+        if (activity == null || !adsState.isSupported || SilverScreenAdsManager.bypassNativeSdkForTests) {
+            return@remember null
+        }
         runCatching {
             if (!UnityAds.isSupported) return@runCatching null
             BannerView(

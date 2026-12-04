@@ -36,11 +36,42 @@ data class UnityAdsUiState(
     val isWaitingToShowRewarded: Boolean = false,
     val isShowingFullScreenAd: Boolean = false,
     val rewardedUnlockUntilMs: Long = 0L,
+    val rewardedPassesUsedInWindow: Int = 0,
+    val rewardedWindowStartMs: Long = 0L,
+    val rewardedDailyLimit: Int = SilverScreenAdsManager.DAILY_REWARDED_PASS_LIMIT,
     val lastInterstitialShownAtMs: Long = 0L,
     val lastError: String? = null
 ) {
     fun hasActiveRewardedPass(nowMs: Long = System.currentTimeMillis()): Boolean =
         rewardedUnlockUntilMs > nowMs
+
+    fun isRewardedWindowActive(nowMs: Long = System.currentTimeMillis()): Boolean =
+        rewardedWindowStartMs > 0L &&
+            nowMs >= rewardedWindowStartMs &&
+            (nowMs - rewardedWindowStartMs) < SilverScreenAdsManager.DAY_WINDOW_MS
+
+    fun effectivePassesUsedToday(nowMs: Long = System.currentTimeMillis()): Int =
+        if (isRewardedWindowActive(nowMs)) rewardedPassesUsedInWindow.coerceAtLeast(0) else 0
+
+    fun remainingDailyRewardedPasses(nowMs: Long = System.currentTimeMillis()): Int =
+        (rewardedDailyLimit - effectivePassesUsedToday(nowMs)).coerceAtLeast(0)
+
+    fun isDailyRewardedCapReached(nowMs: Long = System.currentTimeMillis()): Boolean =
+        remainingDailyRewardedPasses(nowMs) <= 0
+
+    fun dailyCapResetRemainingLabel(nowMs: Long = System.currentTimeMillis()): String? {
+        if (!isRewardedWindowActive(nowMs) || !isDailyRewardedCapReached(nowMs)) return null
+        val remainingMs = (rewardedWindowStartMs + SilverScreenAdsManager.DAY_WINDOW_MS) - nowMs
+        if (remainingMs <= 0L) return null
+        val totalMinutes = ((remainingMs + 59_999L) / 60_000L).toInt().coerceAtLeast(1)
+        val hours = totalMinutes / 60
+        val mins = totalMinutes % 60
+        return when {
+            hours > 0 && mins > 0 -> "${hours}h ${mins}m"
+            hours > 0 -> "${hours}h"
+            else -> "${mins}m"
+        }
+    }
 
     fun rewardedPassRemainingLabel(nowMs: Long = System.currentTimeMillis()): String? {
         val remainingMs = rewardedUnlockUntilMs - nowMs
@@ -65,6 +96,11 @@ object SilverScreenAdsManager {
     private const val PREFS_NAME = "silverscreen_ads_prefs"
     private const val KEY_REWARDED_UNTIL_MS = "rewarded_unlock_until_ms"
     private const val KEY_LAST_INTERSTITIAL_MS = "last_interstitial_shown_at_ms"
+    private const val KEY_REWARDED_WINDOW_START_MS = "rewarded_window_start_ms"
+    private const val KEY_REWARDED_DAILY_COUNT = "rewarded_daily_count"
+
+    const val DAILY_REWARDED_PASS_LIMIT = 5
+    const val DAY_WINDOW_MS = 24L * 60L * 60L * 1000L
 
     private const val MAX_AD_LOAD_RETRIES = 3
     private const val AD_RETRY_DELAY_MS = 10_000L
@@ -265,14 +301,28 @@ object SilverScreenAdsManager {
 
     private fun restorePersistedTimestamps(context: Context, isKidsMode: Boolean, testMode: Boolean) {
         runCatching {
+            val nowMs = System.currentTimeMillis()
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             val savedRewardedUntil = prefs.getLong(KEY_REWARDED_UNTIL_MS, 0L)
             val savedLastInterstitial = prefs.getLong(KEY_LAST_INTERSTITIAL_MS, 0L)
+            val savedWindowStart = prefs.getLong(KEY_REWARDED_WINDOW_START_MS, 0L)
+            val savedDailyCount = prefs.getInt(KEY_REWARDED_DAILY_COUNT, 0)
+            val windowExpired = savedWindowStart <= 0L || (nowMs - savedWindowStart) >= DAY_WINDOW_MS
+            val activeWindowStart = if (windowExpired) 0L else savedWindowStart
+            val activeDailyCount = if (windowExpired) 0 else savedDailyCount.coerceAtLeast(0)
+            if (windowExpired && (savedWindowStart > 0L || savedDailyCount > 0)) {
+                prefs.edit()
+                    .putLong(KEY_REWARDED_WINDOW_START_MS, 0L)
+                    .putInt(KEY_REWARDED_DAILY_COUNT, 0)
+                    .apply()
+            }
             _state.update {
                 it.copy(
                     isKidsMode = isKidsMode,
                     isTestMode = testMode,
                     rewardedUnlockUntilMs = maxOf(it.rewardedUnlockUntilMs, savedRewardedUntil),
+                    rewardedWindowStartMs = activeWindowStart,
+                    rewardedPassesUsedInWindow = activeDailyCount,
                     lastInterstitialShownAtMs = maxOf(it.lastInterstitialShownAtMs, savedLastInterstitial)
                 )
             }
@@ -528,7 +578,8 @@ object SilverScreenAdsManager {
 
     /**
      * Launches a Rewarded Ad (`BP_Rewarded_Android`). On full completion, grants a persistent
-     * 2-hour Rewarded Pass unlocking cinema, football, and ad-free viewing.
+     * 2-hour Rewarded Pass unlocking cinema, football, and ad-free viewing, capped at
+     * [DAILY_REWARDED_PASS_LIMIT] passes (10 hours) per 24 hours.
      */
     fun showRewardedAd(
         activity: Activity?,
@@ -540,7 +591,20 @@ object SilverScreenAdsManager {
             return
         }
         val appContext = activity.applicationContext
+        val nowMs = System.currentTimeMillis()
+        syncDailyQuotaFromPrefs(appContext, nowMs)
         val current = _state.value
+
+        if (current.isDailyRewardedCapReached(nowMs)) {
+            val resetLabel = current.dailyCapResetRemainingLabel(nowMs)
+            val limitMsg = if (resetLabel != null) {
+                "Daily limit reached: 5 of 5 rewarded passes (10 hours) used in 24h. Resets in $resetLabel."
+            } else {
+                "Daily limit reached: Maximum 5 rewarded passes (10 hours) per 24 hours."
+            }
+            onNotCompleted(limitMsg)
+            return
+        }
 
         if (!current.isSupported) {
             onNotCompleted("Unity Ads is not supported on this device.")
@@ -590,24 +654,19 @@ object SilverScreenAdsManager {
                         completionState: UnityAds.UnityAdsShowCompletionState?
                     ) {
                         val completed = completionState == UnityAds.UnityAdsShowCompletionState.COMPLETED
-                        val unlockUntil = if (completed) {
-                            System.currentTimeMillis() + SilverScreenAdsConfig.REWARDED_PASS_DURATION_MS
+                        val completionNowMs = System.currentTimeMillis()
+                        val granted = if (completed) {
+                            recordRewardedPassCompletion(appContext, completionNowMs)
                         } else {
-                            _state.value.rewardedUnlockUntilMs
-                        }
-                        if (completed) {
-                            persistRewardedUnlockUntil(appContext, unlockUntil)
+                            false
                         }
                         runOnMain {
-                            _state.update {
-                                it.copy(
-                                    isShowingFullScreenAd = false,
-                                    rewardedUnlockUntilMs = unlockUntil
-                                )
-                            }
+                            _state.update { it.copy(isShowingFullScreenAd = false) }
                             preloadRewarded(appContext)
-                            if (completed) {
+                            if (granted) {
                                 onRewardGranted()
+                            } else if (completed) {
+                                onNotCompleted("Daily limit reached: Maximum 5 rewarded passes (10 hours) per 24 hours.")
                             } else {
                                 onNotCompleted("Watch the full short ad to unlock your 2-hour Rewarded Pass.")
                             }
@@ -636,13 +695,77 @@ object SilverScreenAdsManager {
         }
     }
 
-    private fun persistRewardedUnlockUntil(context: Context, untilMs: Long) {
+    private fun syncDailyQuotaFromPrefs(context: Context, nowMs: Long) {
         runCatching {
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .putLong(KEY_REWARDED_UNTIL_MS, untilMs)
-                .apply()
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val savedStart = prefs.getLong(KEY_REWARDED_WINDOW_START_MS, 0L)
+            val savedCount = prefs.getInt(KEY_REWARDED_DAILY_COUNT, 0)
+            val windowExpired = savedStart <= 0L || nowMs < savedStart || (nowMs - savedStart) >= DAY_WINDOW_MS
+            val effectiveStart = if (windowExpired) 0L else savedStart
+            val effectiveCount = if (windowExpired) 0 else savedCount.coerceAtLeast(0)
+            if (windowExpired && (savedStart > 0L || savedCount > 0)) {
+                prefs.edit()
+                    .putLong(KEY_REWARDED_WINDOW_START_MS, 0L)
+                    .putInt(KEY_REWARDED_DAILY_COUNT, 0)
+                    .apply()
+            }
+            _state.update { current ->
+                // Preserve any higher in-memory test state if prefs haven't been initialized yet
+                val useWindowStart = if (current.isRewardedWindowActive(nowMs) && effectiveStart == 0L) {
+                    current.rewardedWindowStartMs
+                } else {
+                    effectiveStart
+                }
+                val useCount = if (current.isRewardedWindowActive(nowMs) && effectiveStart == 0L) {
+                    current.rewardedPassesUsedInWindow
+                } else {
+                    effectiveCount
+                }
+                current.copy(
+                    rewardedWindowStartMs = useWindowStart,
+                    rewardedPassesUsedInWindow = useCount
+                )
+            }
         }
+    }
+
+    @Synchronized
+    internal fun recordRewardedPassCompletion(context: Context, nowMs: Long = System.currentTimeMillis()): Boolean {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val savedStart = prefs.getLong(KEY_REWARDED_WINDOW_START_MS, 0L)
+        val savedCount = prefs.getInt(KEY_REWARDED_DAILY_COUNT, 0)
+        val windowExpired = savedStart <= 0L || nowMs < savedStart || (nowMs - savedStart) >= DAY_WINDOW_MS
+        val currentStart = if (windowExpired) nowMs else savedStart
+        val currentCount = if (windowExpired) 0 else savedCount.coerceAtLeast(0)
+
+        if (currentCount >= DAILY_REWARDED_PASS_LIMIT) {
+            _state.update {
+                it.copy(
+                    rewardedWindowStartMs = currentStart,
+                    rewardedPassesUsedInWindow = currentCount
+                )
+            }
+            return false
+        }
+
+        val nextCount = currentCount + 1
+        val unlockUntil = maxOf(nowMs, _state.value.rewardedUnlockUntilMs) +
+            SilverScreenAdsConfig.REWARDED_PASS_DURATION_MS
+
+        prefs.edit()
+            .putLong(KEY_REWARDED_WINDOW_START_MS, currentStart)
+            .putInt(KEY_REWARDED_DAILY_COUNT, nextCount)
+            .putLong(KEY_REWARDED_UNTIL_MS, unlockUntil)
+            .apply()
+
+        _state.update {
+            it.copy(
+                rewardedWindowStartMs = currentStart,
+                rewardedPassesUsedInWindow = nextCount,
+                rewardedUnlockUntilMs = unlockUntil
+            )
+        }
+        return true
     }
 
     private fun persistLastInterstitialTimestamp(context: Context, shownAtMs: Long) {
@@ -662,6 +785,12 @@ object SilverScreenAdsManager {
 
     internal fun setStateForTests(transform: (UnityAdsUiState) -> UnityAdsUiState) {
         _state.update(transform)
+    }
+
+    internal fun clearPrefsForTests(context: Context) {
+        runCatching {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit()
+        }
     }
 
     internal fun resetForTests() {

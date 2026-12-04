@@ -78,6 +78,7 @@ import com.example.data.repository.MembershipRepository
 import com.example.data.repository.MovieRatingsRepository
 import com.example.data.repository.NewsRepository
 import com.example.data.repository.PublishedMovieRepository
+import com.example.data.repository.WatchPartyRepository
 import com.example.model.AppUpdateInfo
 import com.example.model.FootballHighlight
 import com.example.model.LiveMatchChannel
@@ -429,6 +430,7 @@ fun SilverScreenRoot(
     val liveMatchChannelRepository = remember(firestore) { LiveMatchChannelRepository(firestore) }
     val liveNewsBroadcastRepository = remember(firestore) { LiveNewsBroadcastRepository(firestore) }
     val membershipRepository = remember(firestore, appContext) { MembershipRepository(firestore, appContext) }
+    val watchPartyRepository = remember(firestore) { WatchPartyRepository(firestore) }
     val newsRepository = remember { NewsRepository() }
     val dataSaverStore = remember(appContext) { DataSaverStore(appContext) }
     val footballRepository = remember { FootballRepository() }
@@ -686,6 +688,7 @@ fun SilverScreenRoot(
                     appUpdateRepository = appUpdateRepository,
                     liveMatchChannelRepository = liveMatchChannelRepository,
                     liveNewsBroadcastRepository = liveNewsBroadcastRepository,
+                    watchPartyRepository = watchPartyRepository,
                     dataSaverStore = dataSaverStore,
                     newsRepository = newsRepository,
                     footballRepository = footballRepository,
@@ -976,6 +979,7 @@ private fun SilverScreenAppShell(
     appUpdateRepository: AppUpdateRepository,
     liveMatchChannelRepository: LiveMatchChannelRepository,
     liveNewsBroadcastRepository: LiveNewsBroadcastRepository,
+    watchPartyRepository: WatchPartyRepository,
     dataSaverStore: DataSaverStore,
     newsRepository: NewsRepository,
     footballRepository: FootballRepository,
@@ -1086,11 +1090,16 @@ private fun SilverScreenAppShell(
                 FootballViewModel(
                     footballRepository = footballRepository,
                     liveChannelRepository = liveMatchChannelRepository,
+                    watchPartyRepository = watchPartyRepository,
                     appContext = appContext
                 )
             }
         }
     )
+
+    LaunchedEffect(isSignedIn) {
+        footballViewModel.updateWatchPartySignedInState(isSignedIn)
+    }
 
     val watchProgressStore = remember(appContext) { WatchProgressStore(appContext) }
     val liveRadioRepository = remember { LiveRadioRepository() }
@@ -1751,6 +1760,35 @@ private fun SilverScreenAppShell(
                                     }
                                 },
                                 onPlayDownloadedMusicTrack = handlePlayDownloadedMovie,
+                                onSelectMusicSubTab = musicViewModel::selectSubTab,
+                                onWatchMusicVideo = { video ->
+                                    val movieVideo = video.toPublishedMovie()
+                                    val savedPos = watchProgressStore.getSavedPositionMs(movieVideo.id, movieVideo.streamUrl)
+                                    navigateWithOptionalInterstitial(
+                                        DetailRoutes.moviePlayer(movieVideo, startPositionMs = savedPos)
+                                    )
+                                },
+                                onDownloadMusicVideo = { video ->
+                                    val startVideoDownload = {
+                                        val msg = onStartDownload(video.toPublishedMovie())
+                                        scope.launch { snackbarHostState.showSnackbar(msg) }
+                                        Unit
+                                    }
+                                    if (isSubjectToAds) {
+                                        SilverScreenAdsManager.showInterstitialIfReady(
+                                            activity = hostActivity,
+                                            isKidsMode = adsUiState.isKidsMode,
+                                            hasPaidSubscription = false,
+                                            onProceed = startVideoDownload
+                                        )
+                                    } else {
+                                        startVideoDownload()
+                                    }
+                                },
+                                onDownloadCuratorMusicRelease = { release ->
+                                    val msg = onStartDownload(release)
+                                    scope.launch { snackbarHostState.showSnackbar(msg) }
+                                },
                                 onRetry = discoverViewModel::retry
                             )
                         }
@@ -1932,7 +1970,8 @@ private fun SilverScreenAppShell(
                                             publishedMovieRepository = publishedMovieRepository,
                                             movieRatingsRepository = movieRatingsRepository,
                                             favoritesRepository = favoritesRepository,
-                                            currentUserId = uid
+                                            currentUserId = uid,
+                                            watchPartyRepository = watchPartyRepository
                                         )
                                     }
                                 }
@@ -1945,6 +1984,8 @@ private fun SilverScreenAppShell(
                                 uiState = detailUiState,
                                 downloads = downloads,
                                 downloadScheduleMode = downloadScheduleMode,
+                                isSignedIn = isSignedIn,
+                                currentUserName = user?.displayName.orEmpty(),
                                 onBack = { navController.popBackStack() },
                                 onWatchMovie = handleWatchMovie,
                                 onDownloadMovie = promptDownloadSignIn,
@@ -1970,6 +2011,25 @@ private fun SilverScreenAppShell(
                                         promptAccountSignIn()
                                     }
                                 },
+                                onSendWatchPartyMessage = { msgText, reaction ->
+                                    if (isSignedIn) {
+                                        detailViewModel.postWatchPartyMessage(
+                                            senderName = user?.displayName.orEmpty(),
+                                            text = msgText,
+                                            reaction = reaction
+                                        )
+                                    } else {
+                                        promptAccountSignIn()
+                                    }
+                                },
+                                onCheerWatchPartyMessage = { msgId ->
+                                    if (isSignedIn) {
+                                        detailViewModel.cheerWatchPartyMessage(msgId)
+                                    } else {
+                                        promptAccountSignIn()
+                                    }
+                                },
+                                onPromptSignIn = promptAccountSignIn,
                                 onRetry = { navController.popBackStack() }
                             )
                         }
@@ -2286,6 +2346,8 @@ private fun SilverScreenAppShell(
                                 uiState = matchDetailState,
                                 liveChannels = footballUiState.liveChannels,
                                 isReminderArmed = isReminderArmed,
+                                isSignedIn = isSignedIn,
+                                currentUserName = user?.displayName.orEmpty(),
                                 onBack = {
                                     footballViewModel.closeMatchDetail()
                                     if (navController.previousBackStackEntry != null) {
@@ -2296,7 +2358,27 @@ private fun SilverScreenAppShell(
                                 onSelectTab = footballViewModel::selectMatchDetailTab,
                                 onToggleReminder = footballViewModel::toggleMatchReminder,
                                 onWatchLiveChannel = handleWatchLiveChannel,
-                                onWatchHighlight = handleWatchHighlight
+                                onWatchHighlight = handleWatchHighlight,
+                                onSendWatchPartyMessage = { msgText, reaction ->
+                                    if (isSignedIn && uid.isNotBlank()) {
+                                        footballViewModel.postMatchWatchPartyMessage(
+                                            userId = uid,
+                                            senderName = user?.displayName.orEmpty(),
+                                            text = msgText,
+                                            reaction = reaction
+                                        )
+                                    } else {
+                                        promptAccountSignIn()
+                                    }
+                                },
+                                onCheerWatchPartyMessage = { msgId ->
+                                    if (isSignedIn) {
+                                        footballViewModel.cheerMatchWatchPartyMessage(msgId)
+                                    } else {
+                                        promptAccountSignIn()
+                                    }
+                                },
+                                onPromptSignIn = promptAccountSignIn
                             )
                         }
                     }

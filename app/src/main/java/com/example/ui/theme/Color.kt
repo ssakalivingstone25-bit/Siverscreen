@@ -2,37 +2,37 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Obsidian & Neon GenZ Cinematic Palette
-val ObsidianCanvas = Color(0xFF05070D)
-val ObsidianSurface = Color(0xFF0B101D)
-val ObsidianElevated = Color(0xFF131B2E)
-val ObsidianContainer = Color(0xFF1C2744)
-val ObsidianBorder = Color(0xFF2A3A5E)
+// Matte Cinema Charcoal & Brushed Champagne Gold Palette
+val ObsidianCanvas = Color(0xFF090A0D)
+val ObsidianSurface = Color(0xFF111318)
+val ObsidianElevated = Color(0xFF171A21)
+val ObsidianContainer = Color(0xFF20242E)
+val ObsidianBorder = Color(0xFF2B303D)
 
-val NeonAmber = Color(0xFFFFB703)
-val NeonCyan = Color(0xFF06D6A0)
-val NeonPink = Color(0xFFF72585)
-val ElectricBlue = Color(0xFF4CC9F0)
-val VioletGlow = Color(0xFF9D4EDD)
+val NeonAmber = Color(0xFFE5B567)
+val NeonCyan = Color(0xFF25C281)
+val NeonPink = Color(0xFFE0526B)
+val ElectricBlue = Color(0xFF5FA8D3)
+val VioletGlow = Color(0xFF8B72BE)
 
-val AmberPrimary = Color(0xFFFFB703)
-val AmberHighlight = Color(0xFFFFD166)
-val AmberMuted = Color(0xFFFB8500)
-val AmberOnPrimary = Color(0xFF0A0E1A)
-val AmberContainer = Color(0xFF332300)
-val AmberOnContainer = Color(0xFFFFE6A7)
+val AmberPrimary = Color(0xFFE5B567)
+val AmberHighlight = Color(0xFFF3D295)
+val AmberMuted = Color(0xFFC48B3B)
+val AmberOnPrimary = Color(0xFF120D05)
+val AmberContainer = Color(0xFF2B2214)
+val AmberOnContainer = Color(0xFFF7E2B8)
 
-val ChampagneSecondary = Color(0xFFFFE6A7)
-val CopperTertiary = Color(0xFFFB8500)
-val EmeraldMatch = Color(0xFF06D6A0)
+val ChampagneSecondary = Color(0xFFEDE0C8)
+val CopperTertiary = Color(0xFFD97746)
+val EmeraldMatch = Color(0xFF25C281)
 
-val TextPrimary = Color(0xFFF8FAFC)
-val TextSecondary = Color(0xFF94A3B8)
-val TextMuted = Color(0xFF64748B)
+val TextPrimary = Color(0xFFF4F4F6)
+val TextSecondary = Color(0xFFA0A8B8)
+val TextMuted = Color(0xFF6B7385)
 
-val CoralError = Color(0xFFFF4D6D)
-val CoralErrorContainer = Color(0xFF4A0E17)
-val CoralOnError = Color(0xFFFFE5E9)
+val CoralError = Color(0xFFE65C6E)
+val CoralErrorContainer = Color(0xFF3E131B)
+val CoralOnError = Color(0xFFFFE6EA)
 
 val WhatsAppGreen = Color(0xFF25D366)
 val WhatsAppGreenDeep = Color(0xFF128C7E)

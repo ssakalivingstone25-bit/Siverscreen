@@ -8,12 +8,27 @@ import android.util.Log
 import com.example.data.local.DataSaverStore
 import com.example.data.local.DownloadScheduleMode
 import com.example.data.local.NightBundleScheduleCalculator
+import com.example.data.repository.AudiusRepository
 import com.example.model.PublishedMovie
+import com.example.model.isAudioOnlyRelease
+import com.example.model.isMusicRelease
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 
 enum class DownloadPhase {
     IDLE,
@@ -53,6 +68,17 @@ class MovieDownloadManager(context: Context) {
     private val prefs =
         appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val dataSaverStore = DataSaverStore(appContext)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val directJobs = ConcurrentHashMap<String, Job>()
+
+    private val directClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .build()
+    }
 
     private val _downloads = MutableStateFlow<Map<String, MovieDownloadState>>(emptyMap())
     val downloads: StateFlow<Map<String, MovieDownloadState>> = _downloads.asStateFlow()
@@ -99,19 +125,19 @@ class MovieDownloadManager(context: Context) {
         val streamUrl = movie.streamUrl.trim()
         if (!streamUrl.startsWith("https://")) {
             return DownloadStartResult.UnsupportedStream(
-                "Only secure HTTPS video links can be downloaded."
+                "Only secure HTTPS media links can be downloaded."
             )
         }
         val parsedUri = runCatching { Uri.parse(streamUrl) }.getOrNull()
         if (parsedUri == null || parsedUri.host.isNullOrBlank()) {
             return DownloadStartResult.UnsupportedStream(
-                "Invalid video download link."
+                "Invalid download link."
             )
         }
-        val urlPath = parsedUri.path?.lowercase().orEmpty()
+        val urlPath = parsedUri.path?.lowercase(Locale.US).orEmpty()
         if (urlPath.endsWith(".m3u8")) {
             return DownloadStartResult.UnsupportedStream(
-                "Live HLS (.m3u8) streams play online in-app. Direct video files (.mp4/.mkv) support offline downloads."
+                "Live HLS (.m3u8) streams play online in-app. Direct media files support offline downloads."
             )
         }
 
@@ -140,25 +166,41 @@ class MovieDownloadManager(context: Context) {
             return DownloadStartResult.ScheduledForNight(scheduledState)
         }
 
-        val dm = downloadManager
-            ?: return DownloadStartResult.Failed("System Download Manager is unavailable on this device.")
+        val initialExtension = detectMediaExtension(urlPath, streamUrl)
+        val useDirectDownloader = shouldUseDirectDownloader(movie, initialExtension, streamUrl)
+        if (useDirectDownloader) {
+            return startDirectOkHttpDownload(
+                movie = movie,
+                streamUrl = streamUrl,
+                initialExtension = initialExtension,
+                scheduleMode = scheduleMode,
+                bypassSchedule = bypassSchedule
+            )
+        }
 
-        val extension = detectMediaExtension(urlPath, streamUrl)
-        val safeTitle = movie.title
-            .replace(Regex("[^a-zA-Z0-9._-]+"), "_")
-            .trim('_')
-            .take(40)
-            .ifBlank { "movie" }
-        val fileName = "SilverScreen_${safeTitle}_${movie.id.take(8)}.$extension"
+        val dm = downloadManager
+            ?: return startDirectOkHttpDownload(
+                movie = movie,
+                streamUrl = streamUrl,
+                initialExtension = initialExtension,
+                scheduleMode = scheduleMode,
+                bypassSchedule = bypassSchedule
+            )
+
+        val safeTitle = sanitizeFileTitle(movie.title)
+        val fileName = "SilverScreen_${safeTitle}_${movie.id.take(8)}.$initialExtension"
         val allowMetered = bypassSchedule || scheduleMode != DownloadScheduleMode.WIFI_ONLY
 
         return try {
             val request = DownloadManager.Request(parsedUri)
-                .setTitle(movie.title.ifBlank { "SilverScreen Movie" })
+                .setTitle(movie.title.ifBlank { "SilverScreen Media" })
                 .setDescription(
                     if (allowMetered) "Downloading for offline playback"
                     else "Waiting for Wi-Fi (Data Saver)"
                 )
+                .addRequestHeader("User-Agent", USER_AGENT)
+                .addRequestHeader("Accept", "*/*")
+                .setMimeType(detectMimeType(initialExtension))
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 .setAllowedOverMetered(allowMetered)
                 .setAllowedOverRoaming(allowMetered)
@@ -191,11 +233,199 @@ class MovieDownloadManager(context: Context) {
             }
             DownloadStartResult.Started(newState)
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to enqueue movie download for ${movie.id}", e)
-            DownloadStartResult.Failed(
-                e.localizedMessage ?: "Unable to start download. Check storage space and URL."
+            Log.e(TAG, "Failed to enqueue system download for ${movie.id}, falling back to direct download", e)
+            startDirectOkHttpDownload(
+                movie = movie,
+                streamUrl = streamUrl,
+                initialExtension = initialExtension,
+                scheduleMode = scheduleMode,
+                bypassSchedule = bypassSchedule
             )
         }
+    }
+
+    private fun shouldUseDirectDownloader(
+        movie: PublishedMovie,
+        extension: String,
+        streamUrl: String
+    ): Boolean {
+        if (movie.id.startsWith("audius_") ||
+            movie.id.startsWith("archive_") ||
+            movie.isAudioOnlyRelease() ||
+            movie.isMusicRelease()
+        ) {
+            return true
+        }
+        if (extension in AUDIO_EXTENSIONS) return true
+        return streamUrl.contains("/v1/tracks/", ignoreCase = true) ||
+            streamUrl.contains("audius", ignoreCase = true) ||
+            streamUrl.contains("archive.org", ignoreCase = true)
+    }
+
+    private fun startDirectOkHttpDownload(
+        movie: PublishedMovie,
+        streamUrl: String,
+        initialExtension: String,
+        scheduleMode: DownloadScheduleMode,
+        bypassSchedule: Boolean
+    ): DownloadStartResult {
+        if (!bypassSchedule &&
+            scheduleMode == DownloadScheduleMode.WIFI_ONLY &&
+            dataSaverStore.isOnMeteredMobileData()
+        ) {
+            val scheduledState = MovieDownloadState(
+                movieId = movie.id,
+                title = movie.title,
+                posterUrl = movie.posterUrl.ifBlank { movie.backdropUrl },
+                streamUrl = streamUrl,
+                downloadId = -1L,
+                phase = DownloadPhase.SCHEDULED_NIGHT,
+                progressPercent = 0,
+                localUri = null,
+                errorMessage = "Waiting for Wi-Fi connection (Data Saver)",
+                runtimeMinutes = movie.runtimeMinutes
+            )
+            updateEntry(scheduledState)
+            return DownloadStartResult.ScheduledForNight(scheduledState)
+        }
+
+        val downloadsDir = appContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+            ?: File(appContext.filesDir, "downloads").also { it.mkdirs() }
+        if (!downloadsDir.exists()) downloadsDir.mkdirs()
+
+        val initialState = MovieDownloadState(
+            movieId = movie.id,
+            title = movie.title,
+            posterUrl = movie.posterUrl.ifBlank { movie.backdropUrl },
+            streamUrl = streamUrl,
+            downloadId = DIRECT_DOWNLOAD_ID,
+            phase = DownloadPhase.DOWNLOADING,
+            progressPercent = 0,
+            localUri = null,
+            errorMessage = null,
+            runtimeMinutes = movie.runtimeMinutes
+        )
+        updateEntry(initialState)
+        if (!hasScheduledNightDownloads()) {
+            NightDownloadScheduler.cancel(appContext)
+        }
+
+        directJobs[movie.id]?.cancel()
+        val job = scope.launch {
+            val candidateUrls = AudiusRepository.buildCandidateStreamUrls(movie.id, streamUrl)
+            var lastError = "Unable to download track. Check your connection and try again."
+            var completedFile: File? = null
+
+            for (candidateUrl in candidateUrls) {
+                if (!isActive) break
+                val attemptResult = runCatching {
+                    val req = Request.Builder()
+                        .url(candidateUrl)
+                        .get()
+                        .header("User-Agent", USER_AGENT)
+                        .header("Accept", "*/*")
+                        .build()
+
+                    directClient.newCall(req).execute().use { resp ->
+                        if (!resp.isSuccessful) {
+                            throw IllegalStateException("HTTP ${resp.code}")
+                        }
+                        val contentType = resp.header("Content-Type").orEmpty().lowercase(Locale.US)
+                        if (contentType.contains("text/html") ||
+                            contentType.contains("application/json") ||
+                            contentType.contains("application/xml")
+                        ) {
+                            throw IllegalStateException("Source did not return a media file.")
+                        }
+                        val body = resp.body ?: throw IllegalStateException("Empty download response.")
+                        val resolvedExt = extensionFromContentType(contentType) ?: initialExtension
+                        val safeTitle = sanitizeFileTitle(movie.title)
+                        val idSuffix = movie.id.replace(Regex("[^a-zA-Z0-9_-]"), "").takeLast(12).ifBlank { "media" }
+                        val destFile = File(downloadsDir, "SilverScreen_${safeTitle}_$idSuffix.$resolvedExt")
+                        val partFile = File(downloadsDir, "${destFile.name}.part")
+                        if (partFile.exists()) partFile.delete()
+
+                        val totalBytes = body.contentLength()
+                        val buffer = ByteArray(16 * 1024)
+                        var copied = 0L
+                        var lastUiUpdateMs = 0L
+
+                        body.byteStream().use { input ->
+                            FileOutputStream(partFile).use { output ->
+                                while (isActive) {
+                                    val read = input.read(buffer)
+                                    if (read == -1) break
+                                    output.write(buffer, 0, read)
+                                    copied += read
+                                    val now = System.currentTimeMillis()
+                                    if (now - lastUiUpdateMs >= 250L) {
+                                        lastUiUpdateMs = now
+                                        val pct = if (totalBytes > 0L) {
+                                            ((copied * 100L) / totalBytes).toInt().coerceIn(1, 99)
+                                        } else {
+                                            ((copied / 65_536L).toInt()).coerceIn(5, 95)
+                                        }
+                                        _downloads.value[movie.id]?.let { cur ->
+                                            if (cur.phase == DownloadPhase.DOWNLOADING) {
+                                                updateEntry(cur.copy(progressPercent = pct))
+                                            }
+                                        }
+                                    }
+                                }
+                                output.flush()
+                            }
+                        }
+
+                        if (!isActive) {
+                            partFile.delete()
+                            throw IllegalStateException("Download cancelled.")
+                        }
+                        if (copied < 2048L) {
+                            partFile.delete()
+                            throw IllegalStateException("Media file was incomplete.")
+                        }
+                        if (destFile.exists()) destFile.delete()
+                        if (!partFile.renameTo(destFile)) {
+                            partFile.copyTo(destFile, overwrite = true)
+                            partFile.delete()
+                        }
+                        destFile
+                    }
+                }
+
+                attemptResult.onSuccess { file ->
+                    completedFile = file
+                }.onFailure { err ->
+                    lastError = err.localizedMessage ?: lastError
+                    Log.w(TAG, "Direct download attempt failed for $candidateUrl: $lastError")
+                }
+
+                if (completedFile != null) break
+            }
+
+            directJobs.remove(movie.id)
+            val savedFile = completedFile
+            if (savedFile != null) {
+                updateEntry(
+                    initialState.copy(
+                        phase = DownloadPhase.COMPLETED,
+                        progressPercent = 100,
+                        localUri = Uri.fromFile(savedFile).toString(),
+                        errorMessage = null
+                    )
+                )
+            } else if (isActive) {
+                updateEntry(
+                    initialState.copy(
+                        phase = DownloadPhase.FAILED,
+                        progressPercent = 0,
+                        errorMessage = lastError
+                    )
+                )
+            }
+        }
+        directJobs[movie.id] = job
+        return DownloadStartResult.Started(initialState)
     }
 
     fun enqueueNowOverride(movieId: String): DownloadStartResult {
@@ -247,6 +477,7 @@ class MovieDownloadManager(context: Context) {
     }
 
     fun removeDownload(movieId: String) {
+        directJobs.remove(movieId)?.cancel()
         val current = _downloads.value[movieId] ?: return
         if (current.downloadId > 0L) {
             runCatching { downloadManager?.remove(current.downloadId) }
@@ -355,7 +586,6 @@ class MovieDownloadManager(context: Context) {
             Log.w(TAG, "Error querying DownloadManager", err)
         }
 
-        // Remove stale entries whose downloads were cleared from system DownloadManager
         val staleKeys = currentMap.entries
             .filter { it.value.downloadId > 0L && it.value.downloadId !in foundIds }
             .map { it.key }
@@ -373,6 +603,7 @@ class MovieDownloadManager(context: Context) {
         }
     }
 
+    @Synchronized
     private fun updateEntry(state: MovieDownloadState) {
         val next = _downloads.value.toMutableMap()
         next[state.movieId] = state
@@ -403,14 +634,21 @@ class MovieDownloadManager(context: Context) {
                 val key = keys.next()
                 val obj = root.optJSONObject(key) ?: continue
                 val phaseName = obj.optString("phase", DownloadPhase.IDLE.name)
-                val phase = DownloadPhase.entries.firstOrNull { it.name == phaseName }
+                var phase = DownloadPhase.entries.firstOrNull { it.name == phaseName }
                     ?: DownloadPhase.IDLE
+                val dlId = obj.optLong("downloadId", -1L)
+                // If a direct OkHttp download was interrupted when process died, mark FAILED so user can retry cleanly
+                if (dlId == DIRECT_DOWNLOAD_ID &&
+                    (phase == DownloadPhase.DOWNLOADING || phase == DownloadPhase.QUEUED)
+                ) {
+                    phase = DownloadPhase.FAILED
+                }
                 loaded[key] = MovieDownloadState(
                     movieId = obj.optString("movieId", key),
-                    title = obj.optString("title", "Movie"),
+                    title = obj.optString("title", "Media"),
                     posterUrl = obj.optString("posterUrl", ""),
                     streamUrl = obj.optString("streamUrl", ""),
-                    downloadId = obj.optLong("downloadId", -1L),
+                    downloadId = dlId,
                     phase = phase,
                     progressPercent = obj.optInt("progressPercent", 0),
                     localUri = obj.optString("localUri", "").takeIf { it.isNotBlank() },
@@ -446,6 +684,12 @@ class MovieDownloadManager(context: Context) {
         }
     }
 
+    private fun sanitizeFileTitle(title: String): String = title
+        .replace(Regex("[^a-zA-Z0-9._-]+"), "_")
+        .trim('_')
+        .take(40)
+        .ifBlank { "media" }
+
     private fun detectMediaExtension(pathLower: String, fullUrl: String): String = when {
         pathLower.endsWith(".mp3") -> "mp3"
         pathLower.endsWith(".m4a") -> "m4a"
@@ -460,11 +704,36 @@ class MovieDownloadManager(context: Context) {
         else -> "mp4"
     }
 
+    private fun extensionFromContentType(contentTypeLower: String): String? = when {
+        contentTypeLower.contains("audio/mpeg") || contentTypeLower.contains("audio/mp3") -> "mp3"
+        contentTypeLower.contains("audio/mp4") || contentTypeLower.contains("audio/m4a") -> "m4a"
+        contentTypeLower.contains("audio/aac") -> "aac"
+        contentTypeLower.contains("audio/ogg") -> "ogg"
+        contentTypeLower.contains("audio/wav") -> "wav"
+        contentTypeLower.contains("audio/flac") -> "flac"
+        contentTypeLower.contains("video/mp4") -> "mp4"
+        contentTypeLower.contains("video/webm") -> "webm"
+        else -> null
+    }
+
+    private fun detectMimeType(extension: String): String = when (extension.lowercase(Locale.US)) {
+        "mp3" -> "audio/mpeg"
+        "m4a" -> "audio/mp4"
+        "aac" -> "audio/aac"
+        "ogg" -> "audio/ogg"
+        "wav" -> "audio/wav"
+        "flac" -> "audio/flac"
+        "mkv" -> "video/x-matroska"
+        "webm" -> "video/webm"
+        "mov" -> "video/quicktime"
+        else -> "video/mp4"
+    }
+
     private fun mapFailureReason(reason: Int): String = when (reason) {
         DownloadManager.ERROR_INSUFFICIENT_SPACE -> "Not enough storage space for download."
         DownloadManager.ERROR_CANNOT_RESUME -> "Download interrupted and could not resume."
         DownloadManager.ERROR_TOO_MANY_REDIRECTS -> "Download link redirected too many times."
-        DownloadManager.ERROR_HTTP_DATA_ERROR -> "Network error while downloading movie."
+        DownloadManager.ERROR_HTTP_DATA_ERROR -> "Network error while downloading media."
         else -> "Download failed (code $reason). Try again."
     }
 
@@ -472,5 +741,8 @@ class MovieDownloadManager(context: Context) {
         const val TAG = "MovieDownloadManager"
         const val PREFS_NAME = "silverscreen_downloads"
         const val KEY_DOWNLOADS_JSON = "downloads_map_json"
+        const val DIRECT_DOWNLOAD_ID = -2L
+        const val USER_AGENT = "Mozilla/5.0 (Linux; Android 14) SilverScreen/1.1"
+        val AUDIO_EXTENSIONS = setOf("mp3", "m4a", "aac", "ogg", "wav", "flac")
     }
 }

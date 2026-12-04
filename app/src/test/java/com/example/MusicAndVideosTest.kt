@@ -7,6 +7,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -15,10 +17,14 @@ import com.example.data.download.DownloadPhase
 import com.example.data.download.MovieDownloadState
 import com.example.data.remote.R2BucketObject
 import com.example.data.remote.StreamUrlValidator
+import com.example.data.repository.ArchiveMediaRepository
 import com.example.data.repository.AudiusRepository
 import com.example.model.AudiusTrack
 import com.example.model.DiscoverTabMode
 import com.example.model.MovieRatingStats
+import com.example.model.MusicGenreFilter
+import com.example.model.MusicSubTabMode
+import com.example.model.MusicVideoItem
 import com.example.model.PublishedMovie
 import com.example.model.UiState
 import com.example.model.encodeArtistSpotlightNote
@@ -313,7 +319,7 @@ class MusicAndVideosTest {
 
         composeRule.onNodeWithTag("music_videos_discover_list")
             .performScrollToNode(hasAnyDescendant(hasTestTag("music_download_aud_1")))
-        composeRule.onNodeWithText("Sunset Over Entebbe").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Sunset Over Entebbe").onFirst().assertIsDisplayed()
 
         composeRule.onNodeWithTag("music_download_aud_1").performClick()
         composeRule.waitForIdle()
@@ -375,5 +381,253 @@ class MusicAndVideosTest {
             .performScrollToNode(hasTestTag("detail_artist_spotlight_card"))
         composeRule.onNodeWithTag("detail_artist_spotlight_card").assertIsDisplayed()
         composeRule.onNodeWithText("Bookings & Promo: +256 789 368436").assertIsDisplayed()
+    }
+
+    @Test
+    fun `ArchiveMediaRepository parses Country audio and MP4 music videos accurately`() {
+        val searchJson = """
+            {
+              "response": {
+                "docs": [
+                  {
+                    "identifier": "kenny_rogers_greatest_live",
+                    "title": "The Gambler & Classics",
+                    "creator": "Kenny Rogers",
+                    "downloads": 42500
+                  }
+                ]
+              }
+            }
+        """.trimIndent()
+
+        val summaries = ArchiveMediaRepository.parseSearchResponse(searchJson)
+        assertEquals(1, summaries.size)
+        val summary = summaries.first()
+        assertEquals("kenny_rogers_greatest_live", summary.identifier)
+        assertEquals("Kenny Rogers", summary.creator)
+
+        val audioMetadataJson = """
+            {
+              "metadata": {
+                "creator": "Kenny Rogers",
+                "title": "Country Classics"
+              },
+              "files": [
+                {
+                  "name": "01_The_Gambler.mp3",
+                  "title": "The Gambler",
+                  "artist": "Kenny Rogers",
+                  "length": "3:32",
+                  "size": "3450120"
+                },
+                {
+                  "name": "01_The_Gambler_sample.mp3",
+                  "title": "Sample Clip",
+                  "length": "0:30",
+                  "size": "450000"
+                },
+                {
+                  "name": "tiny_intro.mp3",
+                  "length": "0:03",
+                  "size": "12000"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val audioTracks = ArchiveMediaRepository.parseItemAudioTracks(
+            metadataJson = audioMetadataJson,
+            summary = summary,
+            fallbackGenre = "Country"
+        )
+        assertEquals(1, audioTracks.size)
+        val track = audioTracks.first()
+        assertTrue(track.id.startsWith("archive_audio_"))
+        assertEquals("The Gambler", track.title)
+        assertEquals("Kenny Rogers", track.artistName)
+        assertEquals("Country", track.genre)
+        assertEquals(212, track.durationSeconds)
+        assertEquals(
+            "https://archive.org/download/kenny_rogers_greatest_live/01_The_Gambler.mp3",
+            track.streamUrl
+        )
+
+        val videoMetadataJson = """
+            {
+              "metadata": {
+                "creator": "Don Williams",
+                "title": "Live in Concert"
+              },
+              "files": [
+                {
+                  "name": "don_williams_live.mp4",
+                  "title": "I Believe In You (Live Video)",
+                  "length": "04:10",
+                  "size": "18450120"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val videos = ArchiveMediaRepository.parseItemMusicVideos(videoMetadataJson, summary)
+        assertEquals(1, videos.size)
+        val video = videos.first()
+        assertTrue(video.id.startsWith("archive_video_"))
+        assertEquals("Don Williams", video.artistName)
+        assertEquals(250, video.durationSeconds)
+        assertEquals(
+            "https://archive.org/download/kenny_rogers_greatest_live/don_williams_live.mp4",
+            video.streamUrl
+        )
+        val publishedVideo = video.toPublishedMovie()
+        assertTrue(publishedVideo.isMusicRelease())
+        assertFalse(publishedVideo.isAudioOnlyRelease())
+        assertEquals(3723, ArchiveMediaRepository.parseDurationSeconds("01:02:03"))
+    }
+
+    @Test
+    fun `AudiusRepository buildCandidateStreamUrls puts primary host first and keeps direct Archive urls`() {
+        val audiusCandidates = AudiusRepository.buildCandidateStreamUrls(
+            trackId = "audius_991",
+            currentStreamUrl = "https://discoveryprovider2.audius.co/v1/tracks/991/stream?app_name=SilverScreen"
+        )
+        assertTrue(audiusCandidates.isNotEmpty())
+        assertEquals(
+            "https://api.audius.co/v1/tracks/991/stream?app_name=SilverScreen",
+            audiusCandidates.first()
+        )
+        assertTrue(audiusCandidates.contains("https://discoveryprovider2.audius.co/v1/tracks/991/stream?app_name=SilverScreen"))
+
+        val archiveUrl = "https://archive.org/download/kenny_rogers_greatest_live/01_The_Gambler.mp3"
+        val archiveCandidates = AudiusRepository.buildCandidateStreamUrls(
+            trackId = "archive_audio_123",
+            currentStreamUrl = archiveUrl
+        )
+        assertEquals(listOf(archiveUrl), archiveCandidates)
+    }
+
+    @Test
+    fun `MovieDownloadState distinguishes archive audio from archive video downloads`() {
+        val audioDl = MovieDownloadState(
+            movieId = "archive_audio_kr_1",
+            title = "Lucille",
+            streamUrl = "https://archive.org/download/kr/lucille.mp3",
+            phase = DownloadPhase.COMPLETED,
+            localUri = "file:///storage/emulated/0/Download/SilverScreen_Lucille.mp3"
+        )
+        val videoDl = MovieDownloadState(
+            movieId = "archive_video_dw_1",
+            title = "Amanda (Video)",
+            streamUrl = "https://archive.org/download/dw/amanda.mp4",
+            phase = DownloadPhase.COMPLETED,
+            localUri = "file:///storage/emulated/0/Download/SilverScreen_Amanda.mp4"
+        )
+
+        assertTrue(audioDl.isAudioDownload())
+        assertFalse(videoDl.isAudioDownload())
+    }
+
+    @Test
+    fun `DiscoverScreen separates Audio Songs and Music Videos sub-tabs and supports Country chip`() {
+        val liveVideo = MusicVideoItem(
+            id = "vid_1",
+            title = "Kenny Rogers Live Special",
+            artistName = "Kenny Rogers",
+            durationSeconds = 240,
+            streamUrl = "https://archive.org/download/kr/live.mp4"
+        )
+        val audioTrack = AudiusTrack(
+            id = "aud_kr_1",
+            title = "Coward of the County",
+            artistName = "Kenny Rogers",
+            isArtistVerified = true,
+            genre = "Country",
+            durationSeconds = 258,
+            streamUrl = "https://archive.org/download/kr/coward.mp3"
+        )
+
+        var selectedSubTab by mutableStateOf(MusicSubTabMode.ALL)
+        var selectedGenre by mutableStateOf(MusicGenreFilter.TRENDING)
+
+        composeRule.setContent {
+            SilverScreenTheme {
+                DiscoverScreen(
+                    uiState = UiState.Success(
+                        DiscoverUiModel(
+                            publishedMovies = emptyList(),
+                            featuredMovies = emptyList(),
+                            topRatedMovies = emptyList(),
+                            availableGenres = emptyList(),
+                            selectedQuickGenreId = null,
+                            filteredMovies = emptyList(),
+                            genreShelves = emptyList(),
+                            vjNarrators = emptyList(),
+                            ratingStatsByMovieId = emptyMap(),
+                            favoriteMovieIds = emptySet(),
+                            isCuratorAdmin = false,
+                            curatorMusicReleases = emptyList()
+                        )
+                    ),
+                    downloads = emptyMap(),
+                    selectedMode = DiscoverTabMode.MUSIC_VIDEOS,
+                    onSelectMode = {},
+                    musicUiState = MusicUiState(
+                        selectedSubTab = selectedSubTab,
+                        selectedGenre = selectedGenre,
+                        tracks = listOf(audioTrack),
+                        featuredTracks = emptyList(),
+                        musicVideos = listOf(liveVideo)
+                    ),
+                    musicPlaybackState = MusicPlaybackState(),
+                    onSelectMusicSubTab = { selectedSubTab = it },
+                    onSelectMusicGenre = { selectedGenre = it },
+                    onOpenMovieDetail = {},
+                    onWatchMovie = {},
+                    onDownloadMovie = {},
+                    onPlayDownloadedMovie = {},
+                    onToggleFavorite = { _, _ -> },
+                    onOpenCuratorStudio = {},
+                    onSelectQuickGenre = {},
+                    onOpenVjNarrator = {},
+                    onRetry = {}
+                )
+            }
+        }
+
+        // All tab shows both Music Videos and Audio Songs
+        composeRule.onNodeWithTag("music_subtab_all").assertIsDisplayed()
+        composeRule.onNodeWithTag("music_subtab_audio").assertIsDisplayed()
+        composeRule.onNodeWithTag("music_subtab_video").assertIsDisplayed()
+        composeRule.onNodeWithTag("public_music_video_card_vid_1").assertIsDisplayed()
+        composeRule.onNodeWithTag("music_videos_discover_list")
+            .performScrollToNode(hasAnyDescendant(hasTestTag("music_download_aud_kr_1")))
+        composeRule.onNodeWithTag("music_download_aud_kr_1").assertIsDisplayed()
+
+        // Clicking Country genre chip updates genre filter
+        composeRule.onNodeWithTag("music_videos_discover_list")
+            .performScrollToNode(hasAnyDescendant(hasTestTag("music_genre_chip_country")))
+        composeRule.onNodeWithTag("music_genre_chip_country").performClick()
+        composeRule.waitForIdle()
+        assertEquals(MusicGenreFilter.COUNTRY, selectedGenre)
+
+        // Switching to Audio Songs hides Music Video cards
+        composeRule.onNodeWithTag("music_videos_discover_list")
+            .performScrollToNode(hasAnyDescendant(hasTestTag("music_subtab_audio")))
+        composeRule.onNodeWithTag("music_subtab_audio").performClick()
+        composeRule.waitForIdle()
+        assertEquals(MusicSubTabMode.AUDIO, selectedSubTab)
+        composeRule.onNodeWithTag("public_music_video_card_vid_1").assertDoesNotExist()
+        composeRule.onNodeWithTag("music_videos_discover_list")
+            .performScrollToNode(hasAnyDescendant(hasTestTag("music_download_aud_kr_1")))
+        composeRule.onNodeWithTag("music_download_aud_kr_1").assertIsDisplayed()
+
+        // Switching to Music Videos hides Audio Song cards
+        composeRule.onNodeWithTag("music_videos_discover_list")
+            .performScrollToNode(hasAnyDescendant(hasTestTag("music_subtab_video")))
+        composeRule.onNodeWithTag("music_subtab_video").performClick()
+        composeRule.waitForIdle()
+        assertEquals(MusicSubTabMode.VIDEO, selectedSubTab)
+        composeRule.onNodeWithTag("public_music_video_card_vid_1").assertIsDisplayed()
+        composeRule.onNodeWithTag("music_download_aud_kr_1").assertDoesNotExist()
     }
 }

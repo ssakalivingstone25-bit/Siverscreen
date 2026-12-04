@@ -61,6 +61,8 @@ import com.example.data.download.DownloadPhase
 import com.example.data.download.MovieDownloadState
 import com.example.model.AudiusTrack
 import com.example.model.MusicGenreFilter
+import com.example.model.MusicSubTabMode
+import com.example.model.MusicVideoItem
 import com.example.model.PublishedMovie
 import com.example.model.isAudioOnlyRelease
 import com.example.model.parseArtistSpotlight
@@ -99,6 +101,7 @@ fun MusicVideosDiscoverFeed(
     musicPlaybackState: MusicPlaybackState,
     curatorMusicReleases: List<PublishedMovie>,
     isCuratorAdmin: Boolean,
+    onSelectSubTab: (MusicSubTabMode) -> Unit = {},
     onSelectGenre: (MusicGenreFilter) -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onRefresh: () -> Unit,
@@ -118,12 +121,27 @@ fun MusicVideosDiscoverFeed(
     onPlayDownloadedTrack: (MovieDownloadState) -> Unit = {},
     onDownloadCuratorRelease: (PublishedMovie) -> Unit = {},
     onPlayDownloadedMovie: (MovieDownloadState) -> Unit = {},
+    onWatchMusicVideo: (MusicVideoItem) -> Unit = {},
+    onDownloadMusicVideo: (MusicVideoItem) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    if (musicUiState.isLoading && musicUiState.tracks.isEmpty() && curatorMusicReleases.isEmpty()) {
+    val curatorVideos = curatorMusicReleases.filterNot { it.isAudioOnlyRelease() }
+    val curatorAudioDrops = curatorMusicReleases.filter { it.isAudioOnlyRelease() }
+    val totalVideoCount = curatorVideos.size + musicUiState.musicVideos.size
+    val totalAudioCount = curatorAudioDrops.size + musicUiState.tracks.size
+
+    if (musicUiState.isLoading &&
+        musicUiState.tracks.isEmpty() &&
+        musicUiState.musicVideos.isEmpty() &&
+        curatorMusicReleases.isEmpty()
+    ) {
         MusicDiscoverSkeleton(modifier = modifier)
         return
     }
+
+    val subTab = musicUiState.selectedSubTab
+    val showAudioSection = subTab == MusicSubTabMode.ALL || subTab == MusicSubTabMode.AUDIO
+    val showVideoSection = subTab == MusicSubTabMode.ALL || subTab == MusicSubTabMode.VIDEO
 
     PullToRefreshBox(
         isRefreshing = musicUiState.isRefreshing,
@@ -137,67 +155,62 @@ fun MusicVideosDiscoverFeed(
             contentPadding = PaddingValues(top = 6.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // 1. Featured Music Hero Carousel (styled symmetrically against VJ Movies hero carousel)
-            if (musicUiState.featuredTracks.isNotEmpty()) {
-                item(key = "music_hero_pager") {
-                    val pagerState = rememberPagerState(pageCount = { musicUiState.featuredTracks.size })
-                    Column {
-                        HorizontalPager(
-                            state = pagerState,
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            pageSpacing = 12.dp
-                        ) { page ->
-                            val track = musicUiState.featuredTracks[page]
-                            val isActive = musicPlaybackState.activeTrack?.id == track.id
-                            val isPlaying = isActive && musicPlaybackState.isPlaying
-                            val isBuffering = isActive && musicPlaybackState.isBuffering
-                            val dlState = resolveTrackDownloadState(track, downloads)
-                            FeaturedMusicHeroBanner(
-                                track = track,
-                                isPlaying = isPlaying,
-                                isBuffering = isBuffering,
-                                downloadState = dlState,
-                                onPlayClick = {
-                                    onPlayTrack(track, musicUiState.tracks)
-                                },
-                                onDownloadOrPlayOffline = {
-                                    if (dlState?.phase == DownloadPhase.COMPLETED && !dlState.localUri.isNullOrBlank()) {
-                                        onPlayDownloadedTrack(dlState)
-                                    } else {
-                                        onDownloadTrack(track)
-                                    }
-                                }
-                            )
-                        }
-
-                        if (musicUiState.featuredTracks.size > 1) {
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                repeat(musicUiState.featuredTracks.size) { index ->
-                                    val selected = pagerState.currentPage == index
-                                    Box(
-                                        modifier = Modifier
-                                            .padding(horizontal = 3.dp)
-                                            .height(6.dp)
-                                            .width(if (selected) 20.dp else 6.dp)
-                                            .clip(CircleShape)
-                                            .background(
-                                                if (selected) MaterialTheme.colorScheme.primary
-                                                else MaterialTheme.colorScheme.outline
-                                            )
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+            // 1. Clean Audio vs Music Videos Separation Switcher
+            item(key = "music_subtab_switcher") {
+                MusicAudioVideoSubTabs(
+                    selectedSubTab = subTab,
+                    audioCount = totalAudioCount,
+                    videoCount = totalVideoCount,
+                    onSelectSubTab = onSelectSubTab,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
             }
 
-            // 2. Active Track Playback Deck (when a song or audio drop is loaded)
+            // 2. Search Bar (searches Audio Songs & Music Videos simultaneously)
+            item(key = "music_unified_search") {
+                OutlinedTextField(
+                    value = musicUiState.searchQuery,
+                    onValueChange = onSearchQueryChange,
+                    singleLine = true,
+                    placeholder = { Text("Search Kenny Rogers, Don Williams, Afrobeats…") },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = FontAwesomeIcons.Solid.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    },
+                    trailingIcon = {
+                        if (musicUiState.searchQuery.isNotBlank()) {
+                            IconButton(
+                                onClick = { onSearchQueryChange("") },
+                                modifier = Modifier.minimumInteractiveComponentSize()
+                            ) {
+                                Icon(
+                                    imageVector = FontAwesomeIcons.Solid.Times,
+                                    contentDescription = "Clear music search",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
+                    },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant
+                    ),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .testTag("music_search_input")
+                )
+            }
+
+            // 3. Active Track Playback Deck (always visible while playing)
             if (musicPlaybackState.activeTrack != null) {
                 item(key = "music_now_playing_deck") {
                     MusicNowPlayingCard(
@@ -213,41 +226,208 @@ fun MusicVideosDiscoverFeed(
                 }
             }
 
-            // 3. Curator Studio Music Videos & Local Audio Drops Shelf
-            if (curatorMusicReleases.isNotEmpty() || isCuratorAdmin) {
-                item(key = "curator_music_videos_shelf") {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        SectionHeader(
-                            title = "Music Videos & Local Drops",
-                            subtitle = if (curatorMusicReleases.isNotEmpty()) {
-                                "${curatorMusicReleases.size} featured music ${if (curatorMusicReleases.size == 1) "release" else "releases"}"
-                            } else {
-                                "Upload Ugandan music videos & audio in Studio"
+            // 4. DEDICATED MUSIC VIDEOS SECTION
+            if (showVideoSection && (curatorVideos.isNotEmpty() || musicUiState.musicVideos.isNotEmpty() || isCuratorAdmin)) {
+                item(key = "music_videos_section_header") {
+                    SectionHeader(
+                        title = "Music Videos",
+                        subtitle = if (totalVideoCount > 0) {
+                            "$totalVideoCount MP4 music ${if (totalVideoCount == 1) "video" else "videos"} • Stream or save offline"
+                        } else {
+                            "Upload music videos (.mp4) in Studio or search live videos"
+                        }
+                    )
+                }
+
+                if (curatorVideos.isNotEmpty()) {
+                    item(key = "curator_music_videos_row") {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            items(curatorVideos.distinctBy { it.id }, key = { it.id }) { release ->
+                                val dlState = downloads[release.id]
+                                CuratorMusicReleaseCard(
+                                    release = release,
+                                    isAudioOnly = false,
+                                    isPlayingAudio = false,
+                                    downloadState = dlState,
+                                    onPlayClick = { onWatchCuratorVideo(release) },
+                                    onDownloadOrPlayOffline = {
+                                        if (dlState?.phase == DownloadPhase.COMPLETED && !dlState.localUri.isNullOrBlank()) {
+                                            onPlayDownloadedMovie(dlState)
+                                        } else {
+                                            onDownloadCuratorRelease(release)
+                                        }
+                                    },
+                                    onDetailsClick = { onOpenMovieDetail(release) }
+                                )
                             }
+                        }
+                    }
+                } else if (isCuratorAdmin && musicUiState.musicVideos.isEmpty()) {
+                    item(key = "curator_music_upload_prompt") {
+                        CuratorMusicUploadPromptCard(
+                            onOpenCuratorStudio = onOpenCuratorStudio,
+                            modifier = Modifier.padding(horizontal = 16.dp)
                         )
-                        if (curatorMusicReleases.isNotEmpty()) {
+                    }
+                }
+
+                if (musicUiState.musicVideos.isNotEmpty()) {
+                    if (subTab == MusicSubTabMode.VIDEO) {
+                        items(musicUiState.musicVideos.distinctBy { it.id }, key = { "vid_${it.id}" }) { video ->
+                            val dlState = downloads[video.id] ?: downloads["archive_video_${video.id}"]
+                            MusicVideoCard(
+                                video = video,
+                                downloadState = dlState,
+                                fullWidth = true,
+                                onWatchClick = {
+                                    if (dlState?.phase == DownloadPhase.COMPLETED && !dlState.localUri.isNullOrBlank()) {
+                                        onPlayDownloadedMovie(dlState)
+                                    } else {
+                                        onWatchMusicVideo(video)
+                                    }
+                                },
+                                onDownloadOrPlayOffline = {
+                                    if (dlState?.phase == DownloadPhase.COMPLETED && !dlState.localUri.isNullOrBlank()) {
+                                        onPlayDownloadedMovie(dlState)
+                                    } else {
+                                        onDownloadMusicVideo(video)
+                                    }
+                                },
+                                modifier = Modifier.padding(horizontal = 16.dp)
+                            )
+                        }
+                    } else {
+                        item(key = "public_music_videos_row") {
                             LazyRow(
                                 contentPadding = PaddingValues(horizontal = 16.dp),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                items(curatorMusicReleases.distinctBy { it.id }, key = { it.id }) { release ->
-                                    val isAudioOnly = release.isAudioOnlyRelease()
-                                    val isPlayingAudio = isAudioOnly &&
-                                        musicPlaybackState.activeTrack?.id == "curator_${release.id}" &&
+                                items(musicUiState.musicVideos.distinctBy { it.id }, key = { "vid_${it.id}" }) { video ->
+                                    val dlState = downloads[video.id] ?: downloads["archive_video_${video.id}"]
+                                    MusicVideoCard(
+                                        video = video,
+                                        downloadState = dlState,
+                                        fullWidth = false,
+                                        onWatchClick = {
+                                            if (dlState?.phase == DownloadPhase.COMPLETED && !dlState.localUri.isNullOrBlank()) {
+                                                onPlayDownloadedMovie(dlState)
+                                            } else {
+                                                onWatchMusicVideo(video)
+                                            }
+                                        },
+                                        onDownloadOrPlayOffline = {
+                                            if (dlState?.phase == DownloadPhase.COMPLETED && !dlState.localUri.isNullOrBlank()) {
+                                                onPlayDownloadedMovie(dlState)
+                                            } else {
+                                                onDownloadMusicVideo(video)
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else if (subTab == MusicSubTabMode.VIDEO && curatorVideos.isEmpty()) {
+                    item(key = "music_videos_empty_state") {
+                        MusicEmptySearchCard(
+                            query = musicUiState.searchQuery,
+                            emptyTitle = "No Music Videos Found",
+                            emptyHint = "Try searching an artist or concert title, or switch back to All.",
+                            onReset = {
+                                onSearchQueryChange("")
+                                onSelectSubTab(MusicSubTabMode.ALL)
+                            },
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        )
+                    }
+                }
+            }
+
+            // 5. DEDICATED AUDIO SONGS SECTION
+            if (showAudioSection) {
+                if (musicUiState.featuredTracks.isNotEmpty() && musicUiState.searchQuery.isBlank()) {
+                    item(key = "music_hero_pager") {
+                        val pagerState = rememberPagerState(pageCount = { musicUiState.featuredTracks.size })
+                        Column {
+                            HorizontalPager(
+                                state = pagerState,
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                pageSpacing = 12.dp
+                            ) { page ->
+                                val track = musicUiState.featuredTracks[page]
+                                val isActive = musicPlaybackState.activeTrack?.id == track.id
+                                val isPlaying = isActive && musicPlaybackState.isPlaying
+                                val isBuffering = isActive && musicPlaybackState.isBuffering
+                                val dlState = resolveTrackDownloadState(track, downloads)
+                                FeaturedMusicHeroBanner(
+                                    track = track,
+                                    isPlaying = isPlaying,
+                                    isBuffering = isBuffering,
+                                    downloadState = dlState,
+                                    onPlayClick = {
+                                        onPlayTrack(track, musicUiState.tracks)
+                                    },
+                                    onDownloadOrPlayOffline = {
+                                        if (dlState?.phase == DownloadPhase.COMPLETED && !dlState.localUri.isNullOrBlank()) {
+                                            onPlayDownloadedTrack(dlState)
+                                        } else {
+                                            onDownloadTrack(track)
+                                        }
+                                    }
+                                )
+                            }
+
+                            if (musicUiState.featuredTracks.size > 1) {
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    repeat(musicUiState.featuredTracks.size) { index ->
+                                        val selected = pagerState.currentPage == index
+                                        Box(
+                                            modifier = Modifier
+                                                .padding(horizontal = 3.dp)
+                                                .height(6.dp)
+                                                .width(if (selected) 20.dp else 6.dp)
+                                                .clip(CircleShape)
+                                                .background(
+                                                    if (selected) MaterialTheme.colorScheme.primary
+                                                    else MaterialTheme.colorScheme.outline
+                                                )
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (curatorAudioDrops.isNotEmpty()) {
+                    item(key = "curator_audio_drops_shelf") {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            SectionHeader(
+                                title = "Curator Audio Drops",
+                                subtitle = "${curatorAudioDrops.size} featured MP3 audio ${if (curatorAudioDrops.size == 1) "drop" else "drops"}"
+                            )
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                items(curatorAudioDrops.distinctBy { it.id }, key = { "aud_drop_${it.id}" }) { release ->
+                                    val isPlayingAudio = musicPlaybackState.activeTrack?.id == "curator_${release.id}" &&
                                         musicPlaybackState.isPlaying
                                     val dlState = downloads[release.id]
                                     CuratorMusicReleaseCard(
                                         release = release,
-                                        isAudioOnly = isAudioOnly,
+                                        isAudioOnly = true,
                                         isPlayingAudio = isPlayingAudio,
                                         downloadState = dlState,
-                                        onPlayClick = {
-                                            if (isAudioOnly) {
-                                                onPlayCuratorAudio(release)
-                                            } else {
-                                                onWatchCuratorVideo(release)
-                                            }
-                                        },
+                                        onPlayClick = { onPlayCuratorAudio(release) },
                                         onDownloadOrPlayOffline = {
                                             if (dlState?.phase == DownloadPhase.COMPLETED && !dlState.localUri.isNullOrBlank()) {
                                                 onPlayDownloadedMovie(dlState)
@@ -259,145 +439,356 @@ fun MusicVideosDiscoverFeed(
                                     )
                                 }
                             }
-                        } else if (isCuratorAdmin) {
-                            CuratorMusicUploadPromptCard(
-                                onOpenCuratorStudio = onOpenCuratorStudio,
+                        }
+                    }
+                }
+
+                item(key = "music_audio_genres") {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        SectionHeader(
+                            title = "Audio Songs & Classics",
+                            subtitle = "Country legends, Afrobeats, Gospel & live Indie MP3s"
+                        )
+
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(MusicGenreFilter.entries, key = { it.id }) { filter ->
+                                val selected = musicUiState.selectedGenre == filter &&
+                                    musicUiState.searchQuery.isBlank()
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = { onSelectGenre(filter) },
+                                    label = { Text(filter.label) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                    ),
+                                    modifier = Modifier.testTag("music_genre_chip_${filter.id}")
+                                )
+                            }
+                        }
+                    }
+                }
+
+                when {
+                    musicUiState.errorMessage != null && musicUiState.tracks.isEmpty() -> {
+                        item(key = "music_error_state") {
+                            MusicErrorCard(
+                                message = musicUiState.errorMessage,
+                                onRetry = onRefresh,
+                                modifier = Modifier.padding(horizontal = 16.dp)
+                            )
+                        }
+                    }
+                    musicUiState.tracks.isEmpty() -> {
+                        item(key = "music_empty_state") {
+                            MusicEmptySearchCard(
+                                query = musicUiState.searchQuery,
+                                onReset = {
+                                    onSearchQueryChange("")
+                                    onSelectGenre(MusicGenreFilter.TRENDING)
+                                },
+                                modifier = Modifier.padding(horizontal = 16.dp)
+                            )
+                        }
+                    }
+                    else -> {
+                        item(key = "music_feed_header") {
+                            val headerTitle = if (musicUiState.searchQuery.isNotBlank()) {
+                                "Audio Results for \"${musicUiState.searchQuery.trim()}\""
+                            } else {
+                                "${musicUiState.selectedGenre.label} Audio"
+                            }
+                            SectionHeader(
+                                title = headerTitle,
+                                subtitle = "${musicUiState.tracks.size} playable MP3 & audio streams"
+                            )
+                        }
+
+                        items(musicUiState.tracks.distinctBy { it.id }, key = { it.id }) { track ->
+                            val isActive = musicPlaybackState.activeTrack?.id == track.id
+                            val isPlaying = isActive && musicPlaybackState.isPlaying
+                            val isBuffering = isActive && musicPlaybackState.isBuffering
+                            val dlState = resolveTrackDownloadState(track, downloads)
+                            AudiusTrackCard(
+                                track = track,
+                                isActive = isActive,
+                                isPlaying = isPlaying,
+                                isBuffering = isBuffering,
+                                downloadState = dlState,
+                                onPlayToggle = {
+                                    onPlayTrack(track, musicUiState.tracks)
+                                },
+                                onDownloadOrPlayOffline = {
+                                    if (dlState?.phase == DownloadPhase.COMPLETED && !dlState.localUri.isNullOrBlank()) {
+                                        onPlayDownloadedTrack(dlState)
+                                    } else {
+                                        onDownloadTrack(track)
+                                    }
+                                },
                                 modifier = Modifier.padding(horizontal = 16.dp)
                             )
                         }
                     }
                 }
             }
+        }
+    }
+}
 
-            // 4. Search Bar & Genre Filter Chips (matches VJ Movies Browse by Genre rhythm)
-            item(key = "music_search_and_genres") {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SectionHeader(
-                        title = "Browse Music & Audio",
-                        subtitle = "Free real-time streaming powered by Audius"
-                    )
-
-                    OutlinedTextField(
-                        value = musicUiState.searchQuery,
-                        onValueChange = onSearchQueryChange,
-                        singleLine = true,
-                        placeholder = { Text("Search artists, Afrobeats, Ugandan vibes…") },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = FontAwesomeIcons.Solid.Search,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(15.dp)
-                            )
-                        },
-                        trailingIcon = {
-                            if (musicUiState.searchQuery.isNotBlank()) {
-                                IconButton(
-                                    onClick = { onSearchQueryChange("") },
-                                    modifier = Modifier.minimumInteractiveComponentSize()
-                                ) {
-                                    Icon(
-                                        imageVector = FontAwesomeIcons.Solid.Times,
-                                        contentDescription = "Clear music search",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                }
-                            }
-                        },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant
-                        ),
-                        shape = RoundedCornerShape(14.dp),
+@Composable
+private fun MusicAudioVideoSubTabs(
+    selectedSubTab: MusicSubTabMode,
+    audioCount: Int,
+    videoCount: Int,
+    onSelectSubTab: (MusicSubTabMode) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            MusicSubTabMode.entries.forEach { tab ->
+                val selected = tab == selectedSubTab
+                val countSuffix = when (tab) {
+                    MusicSubTabMode.ALL -> ""
+                    MusicSubTabMode.AUDIO -> if (audioCount > 0) " ($audioCount)" else ""
+                    MusicSubTabMode.VIDEO -> if (videoCount > 0) " ($videoCount)" else ""
+                }
+                val icon = when (tab) {
+                    MusicSubTabMode.ALL -> FontAwesomeIcons.Solid.Music
+                    MusicSubTabMode.AUDIO -> FontAwesomeIcons.Solid.Headphones
+                    MusicSubTabMode.VIDEO -> FontAwesomeIcons.Solid.Video
+                }
+                Surface(
+                    shape = RoundedCornerShape(9.dp),
+                    color = if (selected) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent,
+                    border = if (selected) BorderStroke(0.75.dp, AmberPrimary.copy(alpha = 0.55f)) else null,
+                    modifier = Modifier
+                        .weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(9.dp))
+                        .clickable { onSelectSubTab(tab) }
+                        .testTag("music_subtab_${tab.id}")
+                ) {
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
-                            .testTag("music_search_input")
-                    )
-
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            .padding(horizontal = 8.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        items(MusicGenreFilter.entries, key = { it.id }) { filter ->
-                            val selected = musicUiState.selectedGenre == filter &&
-                                musicUiState.searchQuery.isBlank()
-                            FilterChip(
-                                selected = selected,
-                                onClick = { onSelectGenre(filter) },
-                                label = { Text(filter.label) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                                ),
-                                modifier = Modifier.testTag("music_genre_chip_${filter.id}")
-                            )
-                        }
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = if (selected) AmberPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "${tab.label}$countSuffix",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
+        }
+    }
+}
 
-            // 5. Real-time Track List / Error / Empty states
-            when {
-                musicUiState.errorMessage != null && musicUiState.tracks.isEmpty() -> {
-                    item(key = "music_error_state") {
-                        MusicErrorCard(
-                            message = musicUiState.errorMessage,
-                            onRetry = onRefresh,
-                            modifier = Modifier.padding(horizontal = 16.dp)
+@Composable
+private fun MusicVideoCard(
+    video: MusicVideoItem,
+    downloadState: MovieDownloadState?,
+    fullWidth: Boolean,
+    onWatchClick: () -> Unit,
+    onDownloadOrPlayOffline: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isDlDone = downloadState?.phase == DownloadPhase.COMPLETED && !downloadState.localUri.isNullOrBlank()
+    val isDlBusy = downloadState?.phase == DownloadPhase.QUEUED || downloadState?.phase == DownloadPhase.DOWNLOADING
+    val isDlNight = downloadState?.phase == DownloadPhase.SCHEDULED_NIGHT
+
+    Card(
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier
+            .then(if (fullWidth) Modifier.fillMaxWidth() else Modifier.width(268.dp))
+            .clickable { onWatchClick() }
+            .testTag("public_music_video_card_${video.id}")
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(if (fullWidth) 168.dp else 132.dp)
+                    .background(Color.Black)
+            ) {
+                if (video.thumbnailUrl.isNotBlank()) {
+                    SubcomposeAsyncImage(
+                        model = video.thumbnailUrl,
+                        contentDescription = video.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                        error = { PosterFallback(video.title) }
+                    )
+                } else {
+                    PosterFallback(video.title)
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f))
+                            )
+                        )
+                )
+
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = MaterialTheme.colorScheme.background.copy(alpha = 0.88f),
+                    border = BorderStroke(0.75.dp, EmeraldMatch.copy(alpha = 0.65f)),
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(8.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                    ) {
+                        Icon(
+                            imageVector = FontAwesomeIcons.Solid.Video,
+                            contentDescription = null,
+                            tint = EmeraldMatch,
+                            modifier = Modifier.size(10.dp)
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = "MUSIC VIDEO",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
                 }
-                musicUiState.tracks.isEmpty() -> {
-                    item(key = "music_empty_state") {
-                        MusicEmptySearchCard(
-                            query = musicUiState.searchQuery,
-                            onReset = {
-                                onSearchQueryChange("")
-                                onSelectGenre(MusicGenreFilter.TRENDING)
-                            },
-                            modifier = Modifier.padding(horizontal = 16.dp)
-                        )
-                    }
+
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = MaterialTheme.colorScheme.background.copy(alpha = 0.88f),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp)
+                ) {
+                    Text(
+                        text = video.formattedDuration,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = AmberPrimary,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                    )
                 }
-                else -> {
-                    item(key = "music_feed_header") {
-                        val headerTitle = if (musicUiState.searchQuery.isNotBlank()) {
-                            "Results for \"${musicUiState.searchQuery.trim()}\""
-                        } else {
-                            "${musicUiState.selectedGenre.label} Tracks"
-                        }
-                        SectionHeader(
-                            title = headerTitle,
-                            subtitle = "${musicUiState.tracks.size} real-time streams ready"
+            }
+
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = video.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = video.artistName,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = onWatchClick,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        ),
+                        shape = MaterialTheme.shapes.small,
+                        contentPadding = PaddingValues(horizontal = 10.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("watch_music_video_${video.id}")
+                    ) {
+                        Icon(
+                            imageVector = FontAwesomeIcons.Solid.Play,
+                            contentDescription = null,
+                            modifier = Modifier.size(11.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (isDlDone) "Play Offline" else "Watch Video",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
 
-                    items(musicUiState.tracks.distinctBy { it.id }, key = { it.id }) { track ->
-                        val isActive = musicPlaybackState.activeTrack?.id == track.id
-                        val isPlaying = isActive && musicPlaybackState.isPlaying
-                        val isBuffering = isActive && musicPlaybackState.isBuffering
-                        val dlState = resolveTrackDownloadState(track, downloads)
-                        AudiusTrackCard(
-                            track = track,
-                            isActive = isActive,
-                            isPlaying = isPlaying,
-                            isBuffering = isBuffering,
-                            downloadState = dlState,
-                            onPlayToggle = {
-                                onPlayTrack(track, musicUiState.tracks)
+                    OutlinedButton(
+                        onClick = onDownloadOrPlayOffline,
+                        border = BorderStroke(
+                            1.dp,
+                            if (isDlDone) EmeraldMatch else MaterialTheme.colorScheme.primary
+                        ),
+                        shape = MaterialTheme.shapes.small,
+                        contentPadding = PaddingValues(horizontal = 10.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("download_music_video_${video.id}")
+                    ) {
+                        Icon(
+                            imageVector = when {
+                                isDlDone -> FontAwesomeIcons.Solid.CheckCircle
+                                isDlNight -> FontAwesomeIcons.Solid.Clock
+                                else -> FontAwesomeIcons.Solid.Download
                             },
-                            onDownloadOrPlayOffline = {
-                                if (dlState?.phase == DownloadPhase.COMPLETED && !dlState.localUri.isNullOrBlank()) {
-                                    onPlayDownloadedTrack(dlState)
-                                } else {
-                                    onDownloadTrack(track)
-                                }
+                            contentDescription = null,
+                            tint = if (isDlDone) EmeraldMatch else MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = when {
+                                isDlDone -> "Saved"
+                                isDlBusy -> "${downloadState?.progressPercent ?: 0}%"
+                                isDlNight -> "Night"
+                                else -> "Save MP4"
                             },
-                            modifier = Modifier.padding(horizontal = 16.dp)
+                            color = if (isDlDone) EmeraldMatch else MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -424,14 +815,16 @@ private fun FeaturedMusicHeroBanner(
     val isDlDone = downloadState?.phase == DownloadPhase.COMPLETED && !downloadState.localUri.isNullOrBlank()
     val isDlBusy = downloadState?.phase == DownloadPhase.QUEUED || downloadState?.phase == DownloadPhase.DOWNLOADING
     val isDlNight = downloadState?.phase == DownloadPhase.SCHEDULED_NIGHT
+    val sourceLabel = if (track.id.startsWith("archive_")) "ARCHIVE CLASSIC" else "AUDIO STREAM"
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .height(290.dp)
+            .height(274.dp)
             .clickable { onPlayClick() }
             .testTag("hero_music_${track.id}"),
         shape = MaterialTheme.shapes.large,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             if (track.artworkUrl.isNotBlank()) {
@@ -466,7 +859,7 @@ private fun FeaturedMusicHeroBanner(
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            AmberPrimary.copy(alpha = 0.22f),
+                            AmberPrimary.copy(alpha = 0.18f),
                             Color.Transparent
                         ),
                         center = glowCenter,
@@ -477,7 +870,6 @@ private fun FeaturedMusicHeroBanner(
                 )
             }
 
-            // Top badges: AUDIUS LIVE + Play count
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -489,7 +881,7 @@ private fun FeaturedMusicHeroBanner(
                 Surface(
                     shape = RoundedCornerShape(8.dp),
                     color = MaterialTheme.colorScheme.background.copy(alpha = 0.85f),
-                    border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.65f))
+                    border = BorderStroke(0.75.dp, EmeraldMatch.copy(alpha = 0.65f))
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -503,7 +895,7 @@ private fun FeaturedMusicHeroBanner(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "AUDIUS LIVE",
+                            text = sourceLabel,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -514,7 +906,7 @@ private fun FeaturedMusicHeroBanner(
                 Surface(
                     shape = RoundedCornerShape(8.dp),
                     color = MaterialTheme.colorScheme.background.copy(alpha = 0.85f),
-                    border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.55f))
+                    border = BorderStroke(0.75.dp, AmberPrimary.copy(alpha = 0.55f))
                 ) {
                     Text(
                         text = track.formattedPlays,
@@ -526,7 +918,6 @@ private fun FeaturedMusicHeroBanner(
                 }
             }
 
-            // Bottom details & Play CTA
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -542,7 +933,7 @@ private fun FeaturedMusicHeroBanner(
                         Surface(
                             shape = RoundedCornerShape(6.dp),
                             color = AmberPrimary.copy(alpha = 0.18f),
-                            border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.5f))
+                            border = BorderStroke(0.75.dp, AmberPrimary.copy(alpha = 0.5f))
                         ) {
                             Text(
                                 text = track.genre,
@@ -564,7 +955,7 @@ private fun FeaturedMusicHeroBanner(
                     text = track.title,
                     style = MaterialTheme.typography.headlineSmall.copy(
                         fontFamily = CinemaBrandFontFamily,
-                        fontWeight = FontWeight.ExtraBold
+                        fontWeight = FontWeight.Bold
                     ),
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
@@ -660,7 +1051,7 @@ private fun FeaturedMusicHeroBanner(
                             }
                             Spacer(modifier = Modifier.width(7.dp))
                             Text(
-                                text = if (isPlaying) "Pause" else "Play Track",
+                                text = if (isPlaying) "Pause" else "Play",
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -694,7 +1085,7 @@ private fun MusicNowPlayingCard(
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainer
         ),
-        border = BorderStroke(1.2.dp, AmberPrimary.copy(alpha = 0.65f))
+        border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.6f))
     ) {
         Column(
             modifier = Modifier
@@ -709,7 +1100,7 @@ private fun MusicNowPlayingCard(
                 Surface(
                     shape = RoundedCornerShape(10.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.size(52.dp)
                 ) {
                     if (track.artworkUrl.isNotBlank()) {
@@ -747,7 +1138,7 @@ private fun MusicNowPlayingCard(
                         text = when {
                             playbackState.errorMessage != null -> playbackState.errorMessage
                             playbackState.isBuffering -> "Buffering stream…"
-                            playbackState.isPlaying -> "Playing now • Free Music"
+                            playbackState.isPlaying -> "Playing now • Audio"
                             else -> "Paused"
                         },
                         style = MaterialTheme.typography.labelSmall,
@@ -902,7 +1293,7 @@ private fun CuratorMusicReleaseCard(
     Card(
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier
             .width(268.dp)
             .clickable { onDetailsClick() }
@@ -942,7 +1333,7 @@ private fun CuratorMusicReleaseCard(
                     shape = RoundedCornerShape(6.dp),
                     color = MaterialTheme.colorScheme.background.copy(alpha = 0.85f),
                     border = BorderStroke(
-                        1.dp,
+                        0.75.dp,
                         if (isAudioOnly) AmberPrimary.copy(alpha = 0.6f) else EmeraldMatch.copy(alpha = 0.6f)
                     ),
                     modifier = Modifier
@@ -1103,7 +1494,7 @@ private fun CuratorMusicUploadPromptCard(
     Card(
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outline),
         modifier = modifier.fillMaxWidth()
     ) {
         Row(
@@ -1185,7 +1576,7 @@ private fun AudiusTrackCard(
             }
         ),
         border = BorderStroke(
-            width = if (isActive) 1.3.dp else 1.dp,
+            width = if (isActive) 1.dp else 0.75.dp,
             color = if (isActive) AmberPrimary else MaterialTheme.colorScheme.outlineVariant
         )
     ) {
@@ -1197,9 +1588,9 @@ private fun AudiusTrackCard(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(10.dp),
                 color = MaterialTheme.colorScheme.surfaceContainer,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier.size(56.dp)
             ) {
                 if (track.artworkUrl.isNotBlank()) {
@@ -1209,7 +1600,7 @@ private fun AudiusTrackCard(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxSize()
-                            .clip(RoundedCornerShape(12.dp)),
+                            .clip(RoundedCornerShape(10.dp)),
                         error = { MusicThumbFallback() }
                     )
                 } else {
@@ -1225,21 +1616,19 @@ private fun AudiusTrackCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    if (track.genre.isNotBlank()) {
-                        Surface(
-                            shape = RoundedCornerShape(4.dp),
-                            color = AmberPrimary.copy(alpha = 0.16f),
-                            border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.45f))
-                        ) {
-                            Text(
-                                text = track.genre,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = AmberPrimary,
-                                maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                            )
-                        }
+                    Surface(
+                        shape = RoundedCornerShape(4.dp),
+                        color = AmberPrimary.copy(alpha = 0.16f),
+                        border = BorderStroke(0.5.dp, AmberPrimary.copy(alpha = 0.45f))
+                    ) {
+                        Text(
+                            text = track.genre.ifBlank { "AUDIO" },
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = AmberPrimary,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                        )
                     }
                     Text(
                         text = track.formattedDuration,
@@ -1325,7 +1714,7 @@ private fun AudiusTrackCard(
                 shape = CircleShape,
                 color = if (isPlaying) AmberPrimary else MaterialTheme.colorScheme.primaryContainer,
                 border = BorderStroke(
-                    1.dp,
+                    0.75.dp,
                     if (isPlaying) AmberPrimary else MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
                 )
             ) {
@@ -1381,7 +1770,7 @@ private fun MusicErrorCard(
     Card(
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
+        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
         modifier = modifier.fillMaxWidth()
     ) {
         Column(
@@ -1430,13 +1819,15 @@ private fun MusicErrorCard(
 @Composable
 private fun MusicEmptySearchCard(
     query: String,
+    emptyTitle: String = "No Matching Tracks",
+    emptyHint: String? = null,
     onReset: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Card(
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier.fillMaxWidth()
     ) {
         Column(
@@ -1453,14 +1844,14 @@ private fun MusicEmptySearchCard(
                 modifier = Modifier.size(28.dp)
             )
             Text(
-                text = "No Matching Tracks",
+                text = emptyTitle,
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center
             )
             Text(
-                text = if (query.isNotBlank()) {
-                    "Nothing matched \"$query\". Try another artist name or browse Trending tracks."
+                text = emptyHint ?: if (query.isNotBlank()) {
+                    "Nothing matched \"$query\". Try another artist name like Kenny Rogers or browse Country."
                 } else {
                     "No tracks returned for this category right now. Pull to refresh or switch genres."
                 },
@@ -1489,7 +1880,7 @@ private fun MusicDiscoverSkeleton(modifier: Modifier = Modifier) {
             ShimmerBox(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(280.dp)
+                    .height(270.dp)
                     .clip(MaterialTheme.shapes.large)
             )
         }

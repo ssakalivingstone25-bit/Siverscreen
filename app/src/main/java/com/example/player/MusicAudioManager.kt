@@ -3,6 +3,7 @@ package com.example.player
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -15,10 +16,22 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import com.example.data.repository.AudiusRepository
 import com.example.model.AudiusTrack
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 
 data class MusicPlaybackState(
     val activeTrack: AudiusTrack? = null,
@@ -43,9 +56,25 @@ data class MusicPlaybackState(
 @OptIn(UnstableApi::class)
 object MusicAudioManager {
 
+    private const val TAG = "MusicAudioManager"
+    private const val USER_AGENT = "Mozilla/5.0 (Linux; Android 14) SilverScreen/1.1"
+
     private var appContext: Context? = null
     private var exoPlayer: ExoPlayer? = null
+    private var resolveJob: Job? = null
+    private val playGeneration = AtomicLong(0L)
+    private var remainingFallbackUrls: List<String> = emptyList()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mainHandler = Handler(Looper.getMainLooper())
+
+    private val probeClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .connectTimeout(12, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .build()
+    }
 
     private val _state = MutableStateFlow(MusicPlaybackState())
     val state: StateFlow<MusicPlaybackState> = _state.asStateFlow()
@@ -77,7 +106,7 @@ object MusicAudioManager {
         appContext = ctx
         val current = _state.value
 
-        if (current.activeTrack?.id == track.id && exoPlayer != null) {
+        if (current.activeTrack?.id == track.id && exoPlayer != null && current.errorMessage == null) {
             togglePlayPause()
             return
         }
@@ -93,7 +122,6 @@ object MusicAudioManager {
             return
         }
 
-        // Prevent simultaneous Radio + Music audio overlap
         if (RadioAudioManager.state.value.activeStation != null) {
             RadioAudioManager.stop()
         }
@@ -103,34 +131,7 @@ object MusicAudioManager {
             if (idx >= 0) idx else 0
         }
 
-        val player = runCatching { ensurePlayer(ctx) }.getOrNull() ?: return
-        _state.value = MusicPlaybackState(
-            activeTrack = track,
-            queue = normalizedQueue,
-            currentIndex = resolvedIndex,
-            isPlaying = false,
-            isBuffering = true,
-            isMuted = current.isMuted,
-            positionMs = 0L,
-            durationMs = (track.durationSeconds * 1000L).coerceAtLeast(0L),
-            errorMessage = null
-        )
-
-        registerMusicBridge(track, isPlayingNow = false)
-
-        runCatching {
-            player.volume = if (current.isMuted) 0f else 1f
-            player.setMediaItem(MediaItem.fromUri(cleanUrl))
-            player.prepare()
-            player.playWhenReady = true
-            scheduleProgressTicker()
-        }.onFailure {
-            _state.value = _state.value.copy(
-                isPlaying = false,
-                isBuffering = false,
-                errorMessage = "Unable to play this track right now."
-            )
-        }
+        startTrackInternal(ctx, track, normalizedQueue, resolvedIndex)
     }
 
     fun playNext() {
@@ -147,7 +148,7 @@ object MusicAudioManager {
             exoPlayer?.play()
             return
         }
-        playTrackForceNew(ctx, nextTrack, queue, nextIndex)
+        startTrackInternal(ctx, nextTrack, queue, nextIndex)
     }
 
     fun playPrevious() {
@@ -160,17 +161,21 @@ object MusicAudioManager {
             return
         }
         val prevIndex = if (current.currentIndex > 0) current.currentIndex - 1 else queue.lastIndex
-        playTrackForceNew(ctx, queue[prevIndex], queue, prevIndex)
+        startTrackInternal(ctx, queue[prevIndex], queue, prevIndex)
     }
 
-    private fun playTrackForceNew(
+    private fun startTrackInternal(
         context: Context,
         track: AudiusTrack,
         queue: List<AudiusTrack>,
         index: Int
     ) {
+        val generation = playGeneration.incrementAndGet()
+        resolveJob?.cancel()
         val player = runCatching { ensurePlayer(context) }.getOrNull() ?: return
         val muted = _state.value.isMuted
+        val cleanUrl = track.streamUrl.trim()
+
         _state.value = MusicPlaybackState(
             activeTrack = track,
             queue = queue,
@@ -183,18 +188,101 @@ object MusicAudioManager {
             errorMessage = null
         )
         registerMusicBridge(track, isPlayingNow = false)
+
+        val isLocalUri = cleanUrl.startsWith("file://", ignoreCase = true) ||
+            cleanUrl.startsWith("content://", ignoreCase = true) ||
+            cleanUrl.startsWith("/")
+
+        if (isLocalUri) {
+            remainingFallbackUrls = emptyList()
+            prepareExoPlayerUrl(player, cleanUrl, muted)
+            return
+        }
+
+        val candidates = AudiusRepository.buildCandidateStreamUrls(track.id, cleanUrl)
+        remainingFallbackUrls = candidates.drop(1)
+
+        resolveJob = scope.launch {
+            val resolved = withContext(Dispatchers.IO) {
+                resolveFirstWorkingStreamUrl(candidates)
+            }
+            if (playGeneration.get() != generation) return@launch
+
+            val targetUrl = resolved?.resolvedUrl ?: cleanUrl
+            remainingFallbackUrls = resolved?.remainingCandidates ?: candidates.drop(1)
+            prepareExoPlayerUrl(player, targetUrl, _state.value.isMuted)
+        }
+    }
+
+    private fun prepareExoPlayerUrl(player: ExoPlayer, url: String, muted: Boolean) {
         runCatching {
+            player.stop()
             player.volume = if (muted) 0f else 1f
-            player.setMediaItem(MediaItem.fromUri(track.streamUrl.trim()))
+            player.setMediaItem(MediaItem.fromUri(url))
             player.prepare()
             player.playWhenReady = true
             scheduleProgressTicker()
+        }.onFailure { err ->
+            Log.w(TAG, "ExoPlayer prepare failed for $url", err)
+            _state.value = _state.value.copy(
+                isPlaying = false,
+                isBuffering = false,
+                errorMessage = "Unable to play this track right now."
+            )
         }
     }
+
+    private data class ResolvedStreamCandidate(
+        val resolvedUrl: String,
+        val remainingCandidates: List<String>
+    )
+
+    private fun resolveFirstWorkingStreamUrl(candidates: List<String>): ResolvedStreamCandidate? {
+        candidates.forEachIndexed { idx, candidate ->
+            val resolved = probePlayableRedirectUrl(candidate)
+            if (!resolved.isNullOrBlank()) {
+                return ResolvedStreamCandidate(
+                    resolvedUrl = resolved,
+                    remainingCandidates = candidates.drop(idx + 1)
+                )
+            }
+        }
+        return null
+    }
+
+    private fun probePlayableRedirectUrl(url: String): String? = runCatching {
+        val req = Request.Builder()
+            .url(url)
+            .get()
+            .header("User-Agent", USER_AGENT)
+            .header("Accept", "audio/*,*/*;q=0.9")
+            .header("Range", "bytes=0-1023")
+            .build()
+        probeClient.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful && resp.code != 206) {
+                Log.w(TAG, "Stream probe HTTP ${resp.code} for $url")
+                return null
+            }
+            val contentType = resp.header("Content-Type").orEmpty().lowercase(Locale.US)
+            if (contentType.contains("text/html") ||
+                contentType.contains("application/json") ||
+                contentType.contains("application/xml")
+            ) {
+                Log.w(TAG, "Stream probe non-audio Content-Type=$contentType for $url")
+                return null
+            }
+            resp.request.url.toString()
+        }
+    }.getOrNull()
 
     fun togglePlayPause() {
         val player = exoPlayer ?: return
         val track = _state.value.activeTrack ?: return
+        val ctx = appContext
+        if (_state.value.errorMessage != null && ctx != null) {
+            startTrackInternal(ctx, track, _state.value.queue.ifEmpty { listOf(track) }, _state.value.currentIndex.coerceAtLeast(0))
+            return
+        }
         runCatching {
             if (player.isPlaying) {
                 player.pause()
@@ -227,6 +315,10 @@ object MusicAudioManager {
     }
 
     fun stop() {
+        playGeneration.incrementAndGet()
+        resolveJob?.cancel()
+        resolveJob = null
+        remainingFallbackUrls = emptyList()
         mainHandler.removeCallbacks(progressTicker)
         val ctx = appContext
         val currentPlayer = exoPlayer
@@ -254,9 +346,10 @@ object MusicAudioManager {
 
         val httpFactory = DefaultHttpDataSource.Factory()
             .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(10_000)
-            .setReadTimeoutMs(15_000)
-            .setUserAgent("Mozilla/5.0 (Linux; Android 14) SilverScreenMusic/1.1")
+            .setConnectTimeoutMs(15_000)
+            .setReadTimeoutMs(20_000)
+            .setDefaultRequestProperties(mapOf("Accept" to "audio/*,*/*;q=0.9"))
+            .setUserAgent(USER_AGENT)
         val mediaSourceFactory = DefaultMediaSourceFactory(DefaultDataSource.Factory(context, httpFactory))
 
         val loadControl = DefaultLoadControl.Builder()
@@ -344,6 +437,17 @@ object MusicAudioManager {
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            val player = exoPlayer
+            val fallbacks = remainingFallbackUrls
+            if (player != null && fallbacks.isNotEmpty()) {
+                val nextUrl = fallbacks.first()
+                remainingFallbackUrls = fallbacks.drop(1)
+                Log.w(TAG, "Playback error (${error.errorCodeName}), trying fallback: $nextUrl")
+                _state.value = _state.value.copy(isBuffering = true, errorMessage = null)
+                prepareExoPlayerUrl(player, nextUrl, _state.value.isMuted)
+                return
+            }
+            Log.w(TAG, "Music playback failed: ${error.errorCodeName} - ${error.message}")
             _state.value = _state.value.copy(
                 isPlaying = false,
                 isBuffering = false,

@@ -86,6 +86,8 @@ import androidx.compose.runtime.LaunchedEffect
 import com.example.model.AudiusTrack
 import com.example.model.DiscoverTabMode
 import com.example.model.MusicGenreFilter
+import com.example.model.MusicSubTabMode
+import com.example.model.MusicVideoItem
 import com.example.model.WatchProgressEntry
 import com.example.player.MusicPlaybackState
 import com.example.ui.viewmodel.DiscoverUiModel
@@ -108,6 +110,7 @@ import compose.icons.fontawesomeicons.solid.MicrophoneAlt
 import compose.icons.fontawesomeicons.solid.Newspaper
 import compose.icons.fontawesomeicons.solid.Play
 import compose.icons.fontawesomeicons.solid.Plus
+import compose.icons.fontawesomeicons.solid.ShieldAlt
 import compose.icons.fontawesomeicons.solid.Star
 import compose.icons.fontawesomeicons.solid.Video
 import java.util.Locale
@@ -152,6 +155,10 @@ fun DiscoverScreen(
     onPlayCuratorMusicAudio: (PublishedMovie) -> Unit = {},
     onDownloadMusicTrack: (AudiusTrack) -> Unit = {},
     onPlayDownloadedMusicTrack: (MovieDownloadState) -> Unit = {},
+    onSelectMusicSubTab: (MusicSubTabMode) -> Unit = {},
+    onWatchMusicVideo: (MusicVideoItem) -> Unit = {},
+    onDownloadMusicVideo: (MusicVideoItem) -> Unit = {},
+    onDownloadCuratorMusicRelease: (PublishedMovie) -> Unit = onDownloadMovie,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -206,6 +213,7 @@ fun DiscoverScreen(
                 musicPlaybackState = musicPlaybackState,
                 curatorMusicReleases = curatorMusicReleases,
                 isCuratorAdmin = isCuratorAdmin,
+                onSelectSubTab = onSelectMusicSubTab,
                 onSelectGenre = onSelectMusicGenre,
                 onSearchQueryChange = onMusicSearchQueryChange,
                 onRefresh = onRefreshMusic,
@@ -223,8 +231,10 @@ fun DiscoverScreen(
                 downloads = downloads,
                 onDownloadTrack = onDownloadMusicTrack,
                 onPlayDownloadedTrack = onPlayDownloadedMusicTrack,
-                onDownloadCuratorRelease = onDownloadMovie,
+                onDownloadCuratorRelease = onDownloadCuratorMusicRelease,
                 onPlayDownloadedMovie = onPlayDownloadedMovie,
+                onWatchMusicVideo = onWatchMusicVideo,
+                onDownloadMusicVideo = onDownloadMusicVideo,
                 modifier = Modifier.weight(1f)
             )
             return@Column
@@ -277,11 +287,22 @@ fun DiscoverScreen(
                                 modifier = Modifier.padding(14.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = "👶",
-                                    fontSize = 24.sp,
-                                    modifier = Modifier.padding(end = 12.dp)
-                                )
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.14f),
+                                    modifier = Modifier
+                                        .padding(end = 12.dp)
+                                        .size(38.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = FontAwesomeIcons.Solid.ShieldAlt,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = "Kids Mode Active",
@@ -885,7 +906,7 @@ private fun PulseShortcutTile(
     Card(
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outline),
         modifier = modifier
             .minimumInteractiveComponentSize()
             .clickable { onClick() }
