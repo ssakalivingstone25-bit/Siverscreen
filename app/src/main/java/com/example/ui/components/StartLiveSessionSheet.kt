@@ -1,7 +1,14 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,11 +20,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -46,11 +56,17 @@ import com.example.ui.theme.EmeraldMatch
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.BroadcastTower
+import compose.icons.fontawesomeicons.solid.ChevronDown
+import compose.icons.fontawesomeicons.solid.ChevronUp
 import compose.icons.fontawesomeicons.solid.Clock
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StartLiveSessionSheet(
+    initialFormat: LiveSessionFormat = LiveSessionFormat.PODCAST_DESK,
+    isSubmitting: Boolean = false,
+    submitError: String? = null,
+    onClearError: () -> Unit = {},
     onDismiss: () -> Unit,
     onCreateSession: (
         title: String,
@@ -65,18 +81,36 @@ fun StartLiveSessionSheet(
     ) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var selectedFormat by remember { mutableStateOf(LiveSessionFormat.PODCAST_DESK) }
-    var selectedQuality by remember { mutableStateOf(LiveQualityPreset.FHD_1080P) }
+    var selectedFormat by remember(initialFormat) { mutableStateOf(initialFormat) }
+    var selectedQuality by remember(initialFormat) {
+        mutableStateOf(
+            if (initialFormat == LiveSessionFormat.PODCAST_DESK) LiveQualityPreset.FHD_1080P
+            else LiveQualityPreset.FHD_1080P
+        )
+    }
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
-    var agendaText by remember { mutableStateOf("Opening Remarks\nMain Discussion\nAudience Q&A") }
+    var agendaText by remember(initialFormat) {
+        mutableStateOf(
+            when (initialFormat) {
+                LiveSessionFormat.MEETING_ROOM -> "Roll Call & Welcome\nKey Agenda Updates\nAction Items & Q&A"
+                LiveSessionFormat.ROUNDTABLE -> "Opening Topic\nGuest Perspectives\nAudience Open Floor"
+                else -> "Welcome & Intro\nMain Studio Segment\nAudience Q&A"
+            }
+        )
+    }
     var streamUrl by remember { mutableStateOf("") }
-    var enableCameraOnStart by remember { mutableStateOf(true) }
-    var isPublicRoom by remember { mutableStateOf(true) }
+    var showAdvancedSource by remember { mutableStateOf(false) }
+    var enableCameraOnStart by remember(initialFormat) {
+        mutableStateOf(initialFormat == LiveSessionFormat.HD_VIDEO_CAST || initialFormat == LiveSessionFormat.ROUNDTABLE)
+    }
+    var isPublicRoom by remember(initialFormat) {
+        mutableStateOf(initialFormat != LiveSessionFormat.MEETING_ROOM)
+    }
 
     val cleanStreamUrl = streamUrl.trim()
     val streamUrlValid = cleanStreamUrl.isBlank() || cleanStreamUrl.startsWith("https://")
-    val canSubmit = title.trim().isNotBlank() && streamUrlValid
+    val canSubmit = !isSubmitting && title.trim().isNotBlank() && streamUrlValid
 
     val parseAgenda: () -> List<String> = {
         agendaText
@@ -87,7 +121,7 @@ fun StartLiveSessionSheet(
     }
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isSubmitting) onDismiss() },
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface
     ) {
@@ -96,41 +130,63 @@ fun StartLiveSessionSheet(
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp),
+                .padding(horizontal = 20.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            // Studio Launch Header
+            val headerAccent = liveFormatAccent(selectedFormat)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = EmeraldMatch.copy(alpha = 0.16f)
+                    shape = CircleShape,
+                    color = headerAccent.copy(alpha = 0.16f),
+                    border = BorderStroke(1.dp, headerAccent.copy(alpha = 0.45f)),
+                    modifier = Modifier.size(44.dp)
                 ) {
-                    Icon(
-                        imageVector = FontAwesomeIcons.Solid.BroadcastTower,
-                        contentDescription = null,
-                        tint = EmeraldMatch,
-                        modifier = Modifier
-                            .padding(10.dp)
-                            .size(18.dp)
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = liveFormatIcon(selectedFormat),
+                            contentDescription = null,
+                            tint = headerAccent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Launch Studio Broadcast",
+                        text = "Configure Live Broadcast",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Free forever • 1080p Studio Camera, Podcast Desk & Live Lounge",
+                        text = "1080p Studio Camera • Real Mic Desk • Live Lounge",
                         style = MaterialTheme.typography.labelSmall,
-                        color = EmeraldMatch,
+                        color = headerAccent,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
             }
 
+            if (!submitError.isNullOrBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = submitError,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
+
+            // Stage Format Selector
             Text(
                 text = "STAGE FORMAT",
                 style = MaterialTheme.typography.labelSmall,
@@ -151,12 +207,16 @@ fun StartLiveSessionSheet(
                             val accent = liveFormatAccent(format)
                             Surface(
                                 onClick = {
+                                    onClearError()
                                     selectedFormat = format
-                                    if (format == LiveSessionFormat.HD_VIDEO_CAST) {
-                                        enableCameraOnStart = true
+                                    when (format) {
+                                        LiveSessionFormat.HD_VIDEO_CAST -> enableCameraOnStart = true
+                                        LiveSessionFormat.PODCAST_DESK -> enableCameraOnStart = false
+                                        LiveSessionFormat.ROUNDTABLE -> enableCameraOnStart = true
+                                        LiveSessionFormat.MEETING_ROOM -> Unit
                                     }
                                 },
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(14.dp),
                                 color = if (selected) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainerLow,
                                 border = BorderStroke(
                                     width = if (selected) 1.25.dp else 0.75.dp,
@@ -167,7 +227,7 @@ fun StartLiveSessionSheet(
                                     .testTag("sheet_format_${format.id}")
                             ) {
                                 Column(
-                                    modifier = Modifier.padding(10.dp),
+                                    modifier = Modifier.padding(12.dp),
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Row(
@@ -203,6 +263,7 @@ fun StartLiveSessionSheet(
                 }
             }
 
+            // Broadcast Quality
             Text(
                 text = "BROADCAST QUALITY",
                 style = MaterialTheme.typography.labelSmall,
@@ -231,7 +292,7 @@ fun StartLiveSessionSheet(
                             .testTag("sheet_quality_${preset.id}")
                     ) {
                         Column(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 9.dp),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
@@ -248,10 +309,14 @@ fun StartLiveSessionSheet(
 
             OutlinedTextField(
                 value = title,
-                onValueChange = { title = it },
+                onValueChange = {
+                    onClearError()
+                    title = it
+                },
                 label = { Text("Session Title *") },
                 placeholder = { Text("e.g., Kampala Creators Late Night Desk") },
                 singleLine = true,
+                enabled = !isSubmitting,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("sheet_title_input")
@@ -259,11 +324,15 @@ fun StartLiveSessionSheet(
 
             OutlinedTextField(
                 value = description,
-                onValueChange = { description = it },
+                onValueChange = {
+                    onClearError()
+                    description = it
+                },
                 label = { Text("Topic / Briefing Summary") },
                 placeholder = { Text("What will speakers and audience discuss?") },
                 minLines = 2,
                 maxLines = 3,
+                enabled = !isSubmitting,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("sheet_description_input")
@@ -275,21 +344,13 @@ fun StartLiveSessionSheet(
                 label = { Text("Live Agenda Chapters (one per line)") },
                 minLines = 2,
                 maxLines = 4,
+                enabled = !isSubmitting,
                 modifier = Modifier.fillMaxWidth()
             )
 
-            OutlinedTextField(
-                value = streamUrl,
-                onValueChange = { streamUrl = it },
-                label = { Text("Optional External HLS/MP4 Feed (https://)") },
-                placeholder = { Text("Leave blank to use CameraX & Acoustic Mic") },
-                isError = !streamUrlValid,
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-
+            // Studio Controls Card
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(14.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
@@ -301,12 +362,16 @@ fun StartLiveSessionSheet(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Start with 1080p Studio Camera",
+                                text = "1080p Studio Camera",
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = "Turn off for Acoustic Audio Podcast mode",
+                                text = if (enableCameraOnStart) {
+                                    "Opens with live camera, 2025 filters & emoji AR"
+                                } else {
+                                    "Opens in Acoustic Audio Podcast Desk mode"
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -314,9 +379,15 @@ fun StartLiveSessionSheet(
                         Switch(
                             checked = enableCameraOnStart,
                             onCheckedChange = { enableCameraOnStart = it },
+                            enabled = !isSubmitting,
                             modifier = Modifier.testTag("sheet_camera_switch")
                         )
                     }
+
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                        modifier = Modifier.padding(vertical = 4.dp)
+                    )
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -330,7 +401,11 @@ fun StartLiveSessionSheet(
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = "Visible in SilverScreen Live Stage lobby",
+                                text = if (isPublicRoom) {
+                                    "Visible in SilverScreen Live Stage lobby"
+                                } else {
+                                    "Private room — visible only to you unless shared"
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -338,7 +413,57 @@ fun StartLiveSessionSheet(
                         Switch(
                             checked = isPublicRoom,
                             onCheckedChange = { isPublicRoom = it },
+                            enabled = !isSubmitting,
                             modifier = Modifier.testTag("sheet_public_switch")
+                        )
+                    }
+
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                        modifier = Modifier.padding(vertical = 4.dp)
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showAdvancedSource = !showAdvancedSource }
+                            .padding(vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Optional External HLS/MP4 Video Feed",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Icon(
+                            imageVector = if (showAdvancedSource) FontAwesomeIcons.Solid.ChevronUp else FontAwesomeIcons.Solid.ChevronDown,
+                            contentDescription = "Toggle external feed URL",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(12.dp)
+                        )
+                    }
+
+                    AnimatedVisibility(
+                        visible = showAdvancedSource,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut()
+                    ) {
+                        OutlinedTextField(
+                            value = streamUrl,
+                            onValueChange = { streamUrl = it },
+                            label = { Text("HTTPS Stream URL (optional)") },
+                            placeholder = { Text("https://example.com/live.m3u8") },
+                            isError = !streamUrlValid,
+                            supportingText = if (!streamUrlValid) {
+                                { Text("Must start with https:// or leave blank") }
+                            } else null,
+                            singleLine = true,
+                            enabled = !isSubmitting,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 6.dp)
                         )
                     }
                 }
@@ -347,7 +472,7 @@ fun StartLiveSessionSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 12.dp),
+                    .padding(bottom = 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 OutlinedButton(
@@ -400,17 +525,27 @@ fun StartLiveSessionSheet(
                         contentColor = MaterialTheme.colorScheme.onPrimary
                     ),
                     modifier = Modifier
-                        .weight(1.3f)
+                        .weight(1.35f)
                         .height(48.dp)
                         .testTag("sheet_go_live_button")
                 ) {
-                    Icon(
-                        imageVector = FontAwesomeIcons.Solid.BroadcastTower,
-                        contentDescription = null,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(modifier = Modifier.width(7.dp))
-                    Text("Go On Air", fontWeight = FontWeight.Bold)
+                    if (isSubmitting) {
+                        CircularProgressIndicator(
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Launching...", fontWeight = FontWeight.Bold)
+                    } else {
+                        Icon(
+                            imageVector = FontAwesomeIcons.Solid.BroadcastTower,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(7.dp))
+                        Text("Go On Air", fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }

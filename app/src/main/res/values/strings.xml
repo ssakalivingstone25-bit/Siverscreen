@@ -38,6 +38,8 @@
     <string name="live_stage_headline">SilverScreen Live Stage</string>
     <string name="live_stage_subheadline">1080p Studio Broadcasts, Live Podcasts &amp; Interactive Stages</string>
     <string name="action_go_live">Start Broadcast</string>
+    <string name="action_sign_in_go_live">Sign In to Start Broadcast</string>
     <string name="action_watch_replay">Watch Studio Take</string>
     <string name="action_join_stage">Enter Stage</string>
+    <string name="cd_share_take">Share studio take</string>
 </resources>

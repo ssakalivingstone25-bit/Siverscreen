@@ -229,6 +229,11 @@ fun ViewfinderHudOverlay(
     recordingSeconds: Long,
     hasTorchUnit: Boolean,
     torchEnabled: Boolean,
+    linearZoom: Float = 0f,
+    captureMode: com.example.model.CameraBoothCaptureMode = com.example.model.CameraBoothCaptureMode.CONTINUOUS,
+    isBakingFilter: Boolean = false,
+    onSelectZoom: (Float) -> Unit = {},
+    onSelectCaptureMode: (com.example.model.CameraBoothCaptureMode) -> Unit = {},
     onFlipCamera: () -> Unit,
     onToggleTorch: () -> Unit,
     modifier: Modifier = Modifier
@@ -238,6 +243,16 @@ fun ViewfinderHudOverlay(
         "%02d:%02d",
         recordingSeconds / 60L,
         recordingSeconds % 60L
+    )
+    val recTransition = rememberInfiniteTransition(label = "rec_dot_pulse")
+    val recAlpha by recTransition.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(650, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "rec_alpha"
     )
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -249,7 +264,18 @@ fun ViewfinderHudOverlay(
                 .align(Alignment.TopCenter)
                 .background(
                     Brush.verticalGradient(
-                        listOf(Color.Black.copy(alpha = 0.65f), Color.Transparent)
+                        listOf(Color.Black.copy(alpha = 0.68f), Color.Transparent)
+                    )
+                )
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+                .align(Alignment.BottomCenter)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.68f))
                     )
                 )
         )
@@ -264,19 +290,22 @@ fun ViewfinderHudOverlay(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.weight(1f)
             ) {
                 Surface(
                     shape = RoundedCornerShape(8.dp),
-                    color = Color.Black.copy(alpha = 0.65f),
+                    color = Color.Black.copy(alpha = 0.68f),
                     border = BorderStroke(0.75.dp, EmeraldMatch.copy(alpha = 0.65f))
                 ) {
                     Text(
-                        text = "STUDIO CAM • $qualityBadge",
+                        text = qualityBadge,
                         style = MaterialTheme.typography.labelSmall,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = EmeraldMatch,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
@@ -284,14 +313,39 @@ fun ViewfinderHudOverlay(
                 if (isRecording) {
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = CoralError.copy(alpha = 0.90f)
+                        color = CoralError.copy(alpha = 0.92f)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = recAlpha))
+                            )
+                            Text(
+                                text = "REC $formattedRec",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White
+                            )
+                        }
+                    }
+                } else if (isBakingFilter) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = AmberPrimary.copy(alpha = 0.90f)
                     ) {
                         Text(
-                            text = "● REC $formattedRec",
+                            text = "SAVING FX...",
                             style = MaterialTheme.typography.labelSmall,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            color = Color.White,
+                            color = Color.Black,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
@@ -307,7 +361,7 @@ fun ViewfinderHudOverlay(
                     Surface(
                         onClick = onToggleTorch,
                         shape = CircleShape,
-                        color = if (torchEnabled) AmberPrimary else Color.Black.copy(alpha = 0.6f),
+                        color = if (torchEnabled) AmberPrimary else Color.Black.copy(alpha = 0.62f),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .testTag("studio_torch_button")
@@ -329,7 +383,7 @@ fun ViewfinderHudOverlay(
                 Surface(
                     onClick = onFlipCamera,
                     shape = CircleShape,
-                    color = Color.Black.copy(alpha = 0.6f),
+                    color = Color.Black.copy(alpha = 0.62f),
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .testTag("studio_flip_camera_button")
@@ -345,6 +399,65 @@ fun ViewfinderHudOverlay(
                             modifier = Modifier.size(14.dp)
                         )
                     }
+                }
+            }
+        }
+
+        // Bottom camera studio controls: Zoom presets + Recording Clip Length selector
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                val zoomPresets = listOf(0f to "1x", 0.35f to "1.5x", 0.7f to "2x")
+                zoomPresets.forEach { (zoomVal, label) ->
+                    val active = kotlin.math.abs(linearZoom - zoomVal) < 0.16f
+                    Surface(
+                        onClick = { onSelectZoom(zoomVal) },
+                        shape = CircleShape,
+                        color = if (active) AmberPrimary else Color.Black.copy(alpha = 0.62f),
+                        border = BorderStroke(
+                            0.75.dp,
+                            if (active) AmberPrimary else Color.White.copy(alpha = 0.28f)
+                        ),
+                        modifier = Modifier.testTag("studio_zoom_$label")
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (active) Color.Black else Color.White,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+
+            if (!isRecording) {
+                Surface(
+                    onClick = {
+                        val entries = com.example.model.CameraBoothCaptureMode.entries
+                        val next = entries[(entries.indexOf(captureMode) + 1) % entries.size]
+                        onSelectCaptureMode(next)
+                    },
+                    shape = RoundedCornerShape(8.dp),
+                    color = Color.Black.copy(alpha = 0.65f),
+                    border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.30f)),
+                    modifier = Modifier.testTag("studio_capture_mode_pill")
+                ) {
+                    Text(
+                        text = captureMode.label,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                    )
                 }
             }
         }
@@ -382,23 +495,29 @@ fun OrbitalPodiumRow(
                 letterSpacing = 1.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Text(
-                text = buildString {
-                    append("${session.participantCount.coerceAtLeast(participants.size)} tuned in")
-                    if (listenerCount > 0) append(" • $listenerCount audience")
-                    if (raisedCount > 0) append(" • $raisedCount raised")
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = accent,
-                fontWeight = FontWeight.SemiBold
-            )
+            Surface(
+                shape = CircleShape,
+                color = accent.copy(alpha = 0.12f)
+            ) {
+                Text(
+                    text = buildString {
+                        append("${session.participantCount.coerceAtLeast(participants.size)} tuned in")
+                        if (listenerCount > 0) append(" • $listenerCount audience")
+                        if (raisedCount > 0) append(" • $raisedCount raised")
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    fontSize = 10.sp,
+                    color = accent,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                )
+            }
         }
 
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             contentPadding = PaddingValues(vertical = 2.dp)
         ) {
-            // Primary Host Anchor Pill
             item(key = "podium_host_${session.hostId}") {
                 PodiumSpeakerChip(
                     displayName = hostParticipant?.displayName?.ifBlank { session.hostName } ?: session.hostName,
@@ -411,7 +530,6 @@ fun OrbitalPodiumRow(
                 )
             }
 
-            // Invited Co-Hosts / Speakers
             items(coHosts, key = { "cohost_${it.userId}" }) { coHost ->
                 PodiumSpeakerChip(
                     displayName = coHost.displayName.ifBlank { "Speaker" },
@@ -437,12 +555,13 @@ private fun PodiumSpeakerChip(
     isSpeaking: Boolean,
     isCameraOn: Boolean
 ) {
+    val activeVoice = isSpeaking && !isMuted
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(
-            width = if (isSpeaking && !isMuted) 1.25.dp else 0.75.dp,
-            color = if (isSpeaking && !isMuted) accentColor else MaterialTheme.colorScheme.outlineVariant
+            width = if (activeVoice) 1.25.dp else 0.75.dp,
+            color = if (activeVoice) accentColor else MaterialTheme.colorScheme.outlineVariant
         )
     ) {
         Row(
@@ -452,10 +571,14 @@ private fun PodiumSpeakerChip(
         ) {
             Box(
                 modifier = Modifier
-                    .size(30.dp)
+                    .size(32.dp)
                     .clip(CircleShape)
                     .background(accentColor.copy(alpha = 0.16f))
-                    .border(1.dp, accentColor.copy(alpha = 0.6f), CircleShape),
+                    .border(
+                        width = if (activeVoice) 1.5.dp else 1.dp,
+                        color = if (activeVoice) EmeraldMatch else accentColor.copy(alpha = 0.6f),
+                        shape = CircleShape
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 if (photoUrl.startsWith("https://")) {

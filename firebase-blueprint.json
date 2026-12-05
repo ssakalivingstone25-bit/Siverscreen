@@ -525,6 +525,60 @@
         }
       },
       "required": ["userId", "recipientEmail", "status", "provider", "sentAt", "updatedAt"]
+    },
+    "LiveSession": {
+      "title": "LiveSession",
+      "description": "An interactive podcast desk, 1080p HD video cast, roundtable, or structured meeting room hosted on SilverScreen Live Stage.",
+      "type": "object",
+      "properties": {
+        "hostId": { "type": "string" },
+        "hostName": { "type": "string" },
+        "hostPhotoUrl": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "format": { "type": "string", "enum": ["podcast_desk", "hd_video_cast", "roundtable", "meeting_room"] },
+        "qualityPreset": { "type": "string", "enum": ["1080p_fhd", "720p_hd", "audio_studio"] },
+        "streamUrl": { "type": "string" },
+        "replayUrl": { "type": "string" },
+        "agendaItems": { "type": "array" },
+        "activeAgendaIndex": { "type": "integer" },
+        "speakerIds": { "type": "array" },
+        "participantCount": { "type": "integer" },
+        "status": { "type": "string", "enum": ["live", "scheduled", "ended"] },
+        "isPublic": { "type": "boolean" },
+        "isRecording": { "type": "boolean" },
+        "cameraActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "hostId", "hostName", "hostPhotoUrl", "title", "description",
+        "format", "qualityPreset", "streamUrl", "replayUrl", "agendaItems",
+        "activeAgendaIndex", "speakerIds", "participantCount", "status",
+        "isPublic", "isRecording", "cameraActive", "createdAt", "updatedAt"
+      ]
+    },
+    "LiveSessionParticipant": {
+      "title": "LiveSessionParticipant",
+      "description": "Presence, role, mic, hand-raise, and camera state of a participant inside a LiveSession.",
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string" },
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "role": { "type": "string", "enum": ["host", "co_host", "listener"] },
+        "handRaised": { "type": "boolean" },
+        "muted": { "type": "boolean" },
+        "speaking": { "type": "boolean" },
+        "cameraOn": { "type": "boolean" },
+        "joinedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "sessionId", "userId", "displayName", "photoUrl", "role",
+        "handRaised", "muted", "speaking", "cameraOn", "joinedAt", "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -571,6 +625,14 @@
     "/liveMatchChannels/{channelId}": {
       "schema": { "$ref": "#/entities/LiveMatchChannel" },
       "description": "Curator-managed live football match channels playable inside the Football Hub."
+    },
+    "/liveSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/LiveSession" },
+      "description": "Interactive Live Stage sessions supporting podcasts, 1080p broadcasts, roundtables, and meetings."
+    },
+    "/liveSessions/{sessionId}/participants/{participantId}": {
+      "schema": { "$ref": "#/entities/LiveSessionParticipant" },
+      "description": "Per-session live speaker and listener roster."
     },
     "/admins/{adminId}": {
       "schema": { "$ref": "#/entities/AdminUser" },

@@ -34,16 +34,13 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -55,7 +52,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -69,11 +65,13 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
-import coil.compose.SubcomposeAsyncImage
 import com.example.R
+import com.example.model.CameraBoothCaptureMode
 import com.example.model.CameraBoothFilter
 import com.example.model.CameraEmojiLens
 import com.example.model.LiveSession
@@ -90,14 +88,12 @@ import com.example.ui.components.TikTokEmojiFountainOverlay
 import com.example.ui.components.ViewfinderHudOverlay
 import com.example.ui.components.WatchPartyChatCard
 import com.example.ui.components.liveFormatAccent
-import com.example.ui.components.liveFormatIcon
 import com.example.ui.theme.AmberPrimary
 import com.example.ui.theme.EmeraldMatch
-import com.example.util.MediaShareHelper
 import com.example.ui.viewmodel.ActiveLiveStageUiState
+import com.example.util.MediaShareHelper
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
-import compose.icons.fontawesomeicons.solid.ArrowLeft
 import compose.icons.fontawesomeicons.solid.BroadcastTower
 import compose.icons.fontawesomeicons.solid.Camera
 import compose.icons.fontawesomeicons.solid.CheckCircle
@@ -107,6 +103,7 @@ import compose.icons.fontawesomeicons.solid.Compress
 import compose.icons.fontawesomeicons.solid.Lock
 import compose.icons.fontawesomeicons.solid.Microphone
 import compose.icons.fontawesomeicons.solid.Play
+import compose.icons.fontawesomeicons.solid.ShareAlt
 import compose.icons.fontawesomeicons.solid.Times
 import compose.icons.fontawesomeicons.solid.Video
 import compose.icons.fontawesomeicons.solid.VolumeMute
@@ -117,18 +114,21 @@ private enum class RoomConsoleTab(val label: String, val tag: String) {
     AGENDA_TAKES("Agenda & Takes", "room_tab_agenda")
 }
 
-@kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LiveSessionRoomScreen(
     stageState: ActiveLiveStageUiState,
     onMinimize: () -> Unit,
     onLeaveOrEnd: (endForEveryone: Boolean) -> Unit,
     onToggleMute: () -> Unit,
+    onSyncMicMonitor: (Boolean) -> Unit = {},
     onSetCameraEnabled: (Boolean) -> Unit,
     onBindCameraPreview: (androidx.lifecycle.LifecycleOwner, PreviewView, Boolean) -> Unit,
+    onUnbindCamera: () -> Unit = {},
     onFlipCamera: (androidx.lifecycle.LifecycleOwner, PreviewView) -> Unit,
     onToggleTorch: () -> Unit,
     onToggleHdRecording: () -> Unit,
+    onSelectZoom: (Float) -> Unit = {},
+    onSelectCaptureMode: (CameraBoothCaptureMode) -> Unit = {},
     onToggleRaiseHand: () -> Unit,
     onPromoteToCoHost: (LiveSessionParticipant) -> Unit,
     onMoveToAudience: (LiveSessionParticipant) -> Unit,
@@ -142,7 +142,6 @@ fun LiveSessionRoomScreen(
     onSelectBoothFilter: (CameraBoothFilter) -> Unit = {},
     onFilterIntensityChange: (Float) -> Unit = {},
     onSelectEmojiLens: (CameraEmojiLens) -> Unit = {},
-    onSnapBoothPhoto: () -> Unit = {},
     onTriggerEmojiBurst: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -180,7 +179,6 @@ fun LiveSessionRoomScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     var selectedConsoleTabIndex by rememberSaveable(session.id) { mutableIntStateOf(0) }
     var showRoomBoothFx by rememberSaveable(session.id) { mutableStateOf(false) }
-    var inspectingPhoto by remember { mutableStateOf<LocalStudioRecording?>(null) }
     val consoleTab = RoomConsoleTab.entries[selectedConsoleTabIndex]
     val accent = liveFormatAccent(session.format)
 
@@ -208,23 +206,33 @@ fun LiveSessionRoomScreen(
         hasAudioPerm = grants[Manifest.permission.RECORD_AUDIO] == true ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
-
-        if (hasCameraPerm && stageState.isCameraOn) {
-            previewViewRef?.let { view ->
-                onBindCameraPreview(lifecycleOwner, view, stageState.hardwareState.useFrontCamera)
-            }
-        }
     }
 
-    LaunchedEffect(stageState.isCameraOn, hasCameraPerm) {
+    LaunchedEffect(stageState.isCameraOn, hasCameraPerm, previewViewRef) {
         if (stageState.isCameraOn && !hasCameraPerm) {
             permissionLauncher.launch(
                 arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
             )
         } else if (stageState.isCameraOn && hasCameraPerm) {
-            previewViewRef?.let { view ->
+            val view = previewViewRef
+            if (view != null) {
                 onBindCameraPreview(lifecycleOwner, view, stageState.hardwareState.useFrontCamera)
             }
+        }
+    }
+
+    LaunchedEffect(
+        hasAudioPerm,
+        stageState.isMuted,
+        stageState.isCameraOn,
+        stageState.hardwareState.isVideoRecording
+    ) {
+        onSyncMicMonitor(hasAudioPerm)
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            onUnbindCamera()
         }
     }
 
@@ -357,7 +365,7 @@ fun LiveSessionRoomScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
-                .height(232.dp)
+                .height(if (stageState.isCameraOn && hasCameraPerm && showRoomBoothFx) 188.dp else 212.dp)
                 .testTag("room_spotlight_viewport"),
             shape = MaterialTheme.shapes.large,
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
@@ -376,15 +384,12 @@ fun LiveSessionRoomScreen(
                                     scaleType = PreviewView.ScaleType.FILL_CENTER
                                     implementationMode = PreviewView.ImplementationMode.COMPATIBLE
                                     previewViewRef = this
-                                    onBindCameraPreview(
-                                        lifecycleOwner,
-                                        this,
-                                        stageState.hardwareState.useFrontCamera
-                                    )
                                 }
                             },
                             update = { view ->
-                                previewViewRef = view
+                                if (previewViewRef !== view) {
+                                    previewViewRef = view
+                                }
                             },
                             modifier = Modifier.fillMaxSize()
                         )
@@ -402,6 +407,11 @@ fun LiveSessionRoomScreen(
                             recordingSeconds = stageState.hardwareState.recordingElapsedSeconds,
                             hasTorchUnit = stageState.hardwareState.hasTorchUnit,
                             torchEnabled = stageState.hardwareState.torchEnabled,
+                            linearZoom = stageState.hardwareState.linearZoom,
+                            captureMode = stageState.hardwareState.captureMode,
+                            isBakingFilter = stageState.hardwareState.isBakingVideoFilter,
+                            onSelectZoom = onSelectZoom,
+                            onSelectCaptureMode = onSelectCaptureMode,
                             onFlipCamera = { previewViewRef?.let { onFlipCamera(lifecycleOwner, it) } },
                             onToggleTorch = onToggleTorch
                         )
@@ -617,7 +627,13 @@ fun LiveSessionRoomScreen(
                             ?: session.hostName,
                         onSendMessage = onSendLoungeMessage,
                         onCheerMessage = onCheerLoungeMessage,
-                        onPromptSignIn = onPromptSignIn
+                        onPromptSignIn = onPromptSignIn,
+                        fillAvailableHeight = true,
+                        headerEyebrow = "STAGE LIVE LOUNGE",
+                        signedOutHint = "Sign in with Google to join the live stage conversation and drop emoji bursts.",
+                        emptyStateHint = "Live lounge is open — greet speakers or drop a reaction!",
+                        signInButtonText = "Sign in with Google to Join Lounge",
+                        modifier = Modifier.fillMaxSize()
                     )
                 }
 
@@ -638,7 +654,6 @@ fun LiveSessionRoomScreen(
                         isHost = stageState.isHost,
                         localTakes = stageState.localTakes,
                         onSelectAgendaChapter = onSelectAgendaChapter,
-                        onInspectPhoto = { inspectingPhoto = it },
                         onPlayLocalTake = onPlayLocalTake
                     )
                 }
@@ -684,65 +699,8 @@ fun LiveSessionRoomScreen(
             onToggleCamera = { onSetCameraEnabled(!stageState.isCameraOn) },
             onToggleHdRecording = onToggleHdRecording,
             onToggleRaiseHand = onToggleRaiseHand,
-            onToggleBoothFx = { showRoomBoothFx = !showRoomBoothFx },
-            onSnapBoothPhoto = onSnapBoothPhoto
+            onToggleBoothFx = { showRoomBoothFx = !showRoomBoothFx }
         )
-    }
-
-    inspectingPhoto?.let { photo ->
-        ModalBottomSheet(
-            onDismissRequest = { inspectingPhoto = null },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                SubcomposeAsyncImage(
-                    model = photo.contentUri,
-                    contentDescription = photo.title,
-                    contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(340.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                )
-                Text(
-                    text = photo.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "${photo.qualityLabel} • ${photo.formattedSize}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Button(
-                    onClick = {
-                        MediaShareHelper.shareLocalMedia(
-                            context = context,
-                            title = photo.title,
-                            rawUriString = photo.contentUri,
-                            isPhoto = true
-                        )
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = EmeraldMatch,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("room_share_photo_button")
-                ) {
-                    Text("Share HD Booth Photo", fontWeight = FontWeight.Bold)
-                }
-            }
-        }
     }
 }
 
@@ -753,6 +711,8 @@ private fun LiveStageRemoteStreamViewport(
     qualityBadge: String
 ) {
     val context = LocalContext.current
+    var streamError by remember(streamUrl) { mutableStateOf<String?>(null) }
+
     val player = remember(streamUrl) {
         ExoPlayer.Builder(context)
             .setAudioAttributes(
@@ -771,8 +731,21 @@ private fun LiveStageRemoteStreamViewport(
     }
 
     DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) {
+                streamError = "Unable to connect to live video feed."
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_READY) {
+                    streamError = null
+                }
+            }
+        }
+        player.addListener(listener)
         onDispose {
             runCatching {
+                player.removeListener(listener)
                 player.stop()
                 player.release()
             }
@@ -806,6 +779,37 @@ private fun LiveStageRemoteStreamViewport(
                 color = EmeraldMatch,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
             )
+        }
+        streamError?.let { errText ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.92f))
+                    .padding(16.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = errText,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.error,
+                        fontWeight = FontWeight.Bold
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            streamError = null
+                            player.setMediaItem(MediaItem.fromUri(streamUrl))
+                            player.prepare()
+                            player.playWhenReady = true
+                        }
+                    ) {
+                        Text("Retry Stream")
+                    }
+                }
+            }
         }
     }
 }
@@ -1000,9 +1004,9 @@ private fun AgendaAndTakesPanel(
     isHost: Boolean,
     localTakes: List<LocalStudioRecording>,
     onSelectAgendaChapter: (Int) -> Unit,
-    onInspectPhoto: (LocalStudioRecording) -> Unit,
     onPlayLocalTake: (LocalStudioRecording) -> Unit
 ) {
+    val takeContext = LocalContext.current
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1074,7 +1078,7 @@ private fun AgendaAndTakesPanel(
             }
             items(localTakes, key = { it.id }) { take ->
                 Surface(
-                    onClick = { if (take.isPhoto) onInspectPhoto(take) else onPlayLocalTake(take) },
+                    onClick = { onPlayLocalTake(take) },
                     shape = RoundedCornerShape(10.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant,
                     border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant)
@@ -1086,23 +1090,12 @@ private fun AgendaAndTakesPanel(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        if (take.isPhoto) {
-                            SubcomposeAsyncImage(
-                                model = take.contentUri,
-                                contentDescription = take.title,
-                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(RoundedCornerShape(6.dp))
-                            )
-                        } else {
-                            Icon(
-                                imageVector = FontAwesomeIcons.Solid.Play,
-                                contentDescription = null,
-                                tint = EmeraldMatch,
-                                modifier = Modifier.size(13.dp)
-                            )
-                        }
+                        Icon(
+                            imageVector = FontAwesomeIcons.Solid.Play,
+                            contentDescription = null,
+                            tint = EmeraldMatch,
+                            modifier = Modifier.size(13.dp)
+                        )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = take.title,
@@ -1115,6 +1108,26 @@ private fun AgendaAndTakesPanel(
                                 text = "${take.qualityLabel} • ${take.formattedDuration} • ${take.formattedSize}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                MediaShareHelper.shareLocalMedia(
+                                    context = takeContext,
+                                    title = take.title,
+                                    rawUriString = take.contentUri,
+                                    isPhoto = false
+                                )
+                            },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("room_share_take_${take.id}")
+                        ) {
+                            Icon(
+                                imageVector = FontAwesomeIcons.Solid.ShareAlt,
+                                contentDescription = stringResource(R.string.cd_share_take),
+                                tint = AmberPrimary,
+                                modifier = Modifier.size(14.dp)
                             )
                         }
                     }
@@ -1134,8 +1147,7 @@ private fun BroadcastControlDock(
     onToggleCamera: () -> Unit,
     onToggleHdRecording: () -> Unit,
     onToggleRaiseHand: () -> Unit,
-    onToggleBoothFx: () -> Unit,
-    onSnapBoothPhoto: () -> Unit
+    onToggleBoothFx: () -> Unit
 ) {
     Surface(
         modifier = Modifier
@@ -1184,24 +1196,13 @@ private fun BroadcastControlDock(
                 if (stageState.isCameraOn) {
                     DockActionPill(
                         icon = FontAwesomeIcons.Solid.Camera,
-                        label = if (showBoothFx) "Hide FX" else "Booth FX",
+                        label = if (showBoothFx) "Hide FX" else "FX Filters",
                         highlighted = showBoothFx || stageState.hardwareState.activeFilter != CameraBoothFilter.NATURAL ||
                             stageState.hardwareState.activeEmojiLens != CameraEmojiLens.NONE,
                         highlightColor = AmberPrimary,
-                        contentDesc = "Toggle 2025 camera booth filters and emoji AR",
+                        contentDesc = "Toggle live stage video filters and emoji AR",
                         testTag = "dock_booth_fx_button",
                         onClick = onToggleBoothFx,
-                        modifier = Modifier.weight(1f)
-                    )
-
-                    DockActionPill(
-                        icon = FontAwesomeIcons.Solid.Camera,
-                        label = "Snap HD",
-                        highlighted = stageState.hardwareState.isCapturingPhoto,
-                        highlightColor = EmeraldMatch,
-                        contentDesc = "Snap filtered HD booth photo",
-                        testTag = "dock_snap_photo_button",
-                        onClick = onSnapBoothPhoto,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -1210,11 +1211,17 @@ private fun BroadcastControlDock(
                     icon = FontAwesomeIcons.Solid.BroadcastTower,
                     label = when {
                         stageState.hardwareState.isVideoRecording -> "Stop"
+                        stageState.hardwareState.isBakingVideoFilter -> "Saving"
                         stageState.isCameraOn -> "REC"
                         else -> "REC HD"
                     },
-                    highlighted = stageState.hardwareState.isVideoRecording,
-                    highlightColor = MaterialTheme.colorScheme.error,
+                    highlighted = stageState.hardwareState.isVideoRecording ||
+                        stageState.hardwareState.isBakingVideoFilter,
+                    highlightColor = if (stageState.hardwareState.isBakingVideoFilter) {
+                        AmberPrimary
+                    } else {
+                        MaterialTheme.colorScheme.error
+                    },
                     contentDesc = stringResource(R.string.cd_record_toggle),
                     testTag = "dock_record_button",
                     onClick = onToggleHdRecording,

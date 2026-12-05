@@ -72,6 +72,11 @@ fun WatchPartyChatCard(
     onSendMessage: (text: String, reaction: WatchPartyReaction) -> Unit,
     onCheerMessage: (messageId: String) -> Unit = {},
     onPromptSignIn: () -> Unit,
+    fillAvailableHeight: Boolean = false,
+    headerEyebrow: String = "KIBANDA LIVE WATCH PARTY",
+    signedOutHint: String = "Sign in with Google to view live Kibanda reactions and chat with fellow fans.",
+    emptyStateHint: String = "Room is open — write a message or drop an emoji!",
+    signInButtonText: String = "Sign in with Google to Join Watch Party",
     modifier: Modifier = Modifier
 ) {
     var textInput by remember(roomId) { mutableStateOf("") }
@@ -89,6 +94,7 @@ fun WatchPartyChatCard(
     Card(
         modifier = modifier
             .fillMaxWidth()
+            .then(if (fillAvailableHeight) Modifier.fillMaxSize() else Modifier)
             .testTag("watch_party_chat_card"),
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
@@ -97,8 +103,9 @@ fun WatchPartyChatCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .then(if (fillAvailableHeight) Modifier.fillMaxSize() else Modifier)
+                .padding(if (fillAvailableHeight) 12.dp else 16.dp),
+            verticalArrangement = Arrangement.spacedBy(if (fillAvailableHeight) 8.dp else 12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -107,7 +114,7 @@ fun WatchPartyChatCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "KIBANDA LIVE WATCH PARTY",
+                        text = headerEyebrow,
                         style = MaterialTheme.typography.labelSmall,
                         letterSpacing = 1.sp,
                         fontWeight = FontWeight.Bold,
@@ -142,7 +149,10 @@ fun WatchPartyChatCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(170.dp)
+                    .then(
+                        if (fillAvailableHeight) Modifier.weight(1f)
+                        else Modifier.height(170.dp)
+                    )
                     .clip(MaterialTheme.shapes.medium)
                     .background(MaterialTheme.colorScheme.surfaceContainer)
                     .padding(10.dp)
@@ -154,7 +164,7 @@ fun WatchPartyChatCard(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "Sign in with Google to view live Kibanda reactions and chat with fellow fans.",
+                                text = signedOutHint,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -166,7 +176,7 @@ fun WatchPartyChatCard(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "Room is open — write a message or drop an emoji!",
+                                text = emptyStateHint,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -210,7 +220,7 @@ fun WatchPartyChatCard(
                         .testTag("watch_party_signin_button")
                 ) {
                     Text(
-                        text = "Sign in with Google to Join Watch Party",
+                        text = signInButtonText,
                         fontWeight = FontWeight.Bold
                     )
                 }

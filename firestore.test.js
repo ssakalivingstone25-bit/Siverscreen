@@ -1016,6 +1016,133 @@ test("WelcomeEmailRecord: owner-only create once for 'welcome_email', strict sch
   await assertFails(aliceWelcomeRef.delete());
 });
 
+test("LiveSessions: authenticated host CRUD, public queries, participant join/leave & host moderation", async () => {
+  const aliceDb = dbFor(ALICE_UID);
+  const bobDb = dbFor(BOB_UID);
+  const unauthDb = dbFor(null);
+  const ts = new Date(Date.now() - 5000);
+  const sessionId = "stage_test_001";
+
+  const validSession = {
+    hostId: ALICE_UID,
+    hostName: "Alice Host",
+    hostPhotoUrl: "https://lh3.googleusercontent.com/a/alice",
+    title: "Uganda Indie Film Roundtable",
+    description: "Weekly cinema talk and live Q&A.",
+    format: "podcast_desk",
+    qualityPreset: "1080p_fhd",
+    streamUrl: "",
+    replayUrl: "",
+    agendaItems: ["Intro", "Trailer breakdown"],
+    activeAgendaIndex: 0,
+    speakerIds: [ALICE_UID],
+    participantCount: 1,
+    status: "live",
+    isPublic: true,
+    isRecording: false,
+    cameraActive: true,
+    createdAt: ts,
+    updatedAt: ts,
+  };
+
+  // Visitors & signed-in users can query public sessions even on an empty collection
+  await assertSucceeds(unauthDb.collection("liveSessions").where("isPublic", "==", true).get());
+  await assertSucceeds(aliceDb.collection("liveSessions").where("isPublic", "==", true).get());
+  await assertSucceeds(aliceDb.collection("liveSessions").where("hostId", "==", ALICE_UID).get());
+
+  // Unauthenticated cannot create a session
+  await assertFails(unauthDb.collection("liveSessions").doc(sessionId).set({ ...validSession, hostId: "anon" }));
+
+  // Authenticated cannot spoof hostId or pass extra ghost fields
+  await assertFails(bobDb.collection("liveSessions").doc(sessionId).set(validSession));
+  await assertFails(aliceDb.collection("liveSessions").doc(sessionId).set({ ...validSession, extraField: true }));
+
+  // Host creates session + host participant doc sequentially
+  const sessionRef = aliceDb.collection("liveSessions").doc(sessionId);
+  await assertSucceeds(sessionRef.set(validSession));
+
+  const hostParticipant = {
+    sessionId,
+    userId: ALICE_UID,
+    displayName: "Alice Host",
+    photoUrl: "https://lh3.googleusercontent.com/a/alice",
+    role: "host",
+    handRaised: false,
+    muted: false,
+    speaking: true,
+    cameraOn: true,
+    joinedAt: ts,
+    updatedAt: ts,
+  };
+  await assertSucceeds(sessionRef.collection("participants").doc(ALICE_UID).set(hostParticipant));
+
+  // Signed-in Bob can list participants and join as a listener (cannot self-assign host!)
+  await assertSucceeds(bobDb.collection("liveSessions").doc(sessionId).collection("participants").get());
+  await assertFails(
+    bobDb.collection("liveSessions").doc(sessionId).collection("participants").doc(BOB_UID).set({
+      ...hostParticipant,
+      userId: BOB_UID,
+      displayName: "Bob Member",
+      role: "host",
+    })
+  );
+  await assertSucceeds(
+    bobDb.collection("liveSessions").doc(sessionId).collection("participants").doc(BOB_UID).set({
+      sessionId,
+      userId: BOB_UID,
+      displayName: "Bob Member",
+      photoUrl: "",
+      role: "listener",
+      handRaised: false,
+      muted: true,
+      speaking: false,
+      cameraOn: false,
+      joinedAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Bob can toggle his handRaised / muted / cameraOn, but cannot promote himself to co_host
+  await assertSucceeds(
+    bobDb.collection("liveSessions").doc(sessionId).collection("participants").doc(BOB_UID).update({
+      handRaised: true,
+      muted: true,
+      cameraOn: false,
+      speaking: false,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertFails(
+    bobDb.collection("liveSessions").doc(sessionId).collection("participants").doc(BOB_UID).update({
+      role: "co_host",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Host Alice can promote Bob to co_host and advance agenda
+  await assertSucceeds(
+    sessionRef.collection("participants").doc(BOB_UID).update({
+      role: "co_host",
+      muted: false,
+      handRaised: false,
+      speaking: true,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertSucceeds(
+    sessionRef.update({
+      activeAgendaIndex: 1,
+      status: "ended",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Bob cannot delete Alice's session; host Alice can delete
+  await assertFails(bobDb.collection("liveSessions").doc(sessionId).delete());
+  await assertSucceeds(sessionRef.delete());
+});
+
+
 
 
 

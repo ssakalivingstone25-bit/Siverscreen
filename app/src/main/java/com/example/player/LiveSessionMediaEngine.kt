@@ -6,17 +6,10 @@ import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.content.pm.PackageManager
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
-import android.graphics.Matrix
 import android.graphics.Paint
-import android.graphics.RadialGradient
 import android.graphics.RenderEffect
-import android.graphics.Shader
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaMetadataRetriever
@@ -30,22 +23,25 @@ import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup
 import androidx.annotation.OptIn
+import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
-import androidx.camera.core.ImageCapture
-import androidx.camera.core.ImageCaptureException
+import androidx.camera.core.ExperimentalGetImage
+import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
-import androidx.camera.mlkit.vision.MlKitAnalyzer
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.video.FallbackStrategy
 import androidx.camera.video.FileOutputOptions
+import androidx.camera.video.MediaStoreOutputOptions
 import androidx.camera.video.Quality
 import androidx.camera.video.QualitySelector
+import androidx.camera.video.Recorder
 import androidx.camera.video.Recording
+import androidx.camera.video.VideoCapture
 import androidx.camera.video.VideoRecordEvent
-import androidx.camera.view.CameraController
-import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.PreviewView
-import androidx.camera.view.video.AudioConfig
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.media3.common.Effect
 import androidx.media3.common.MediaItem
@@ -63,6 +59,7 @@ import com.example.model.CameraEmojiLens
 import com.example.model.LiveQualityPreset
 import com.example.model.LocalStudioRecording
 import com.example.model.TrackedFaceOverlay
+import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.face.Face
 import com.google.mlkit.vision.face.FaceDetection
 import com.google.mlkit.vision.face.FaceDetector
@@ -81,11 +78,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileInputStream
-import java.nio.ByteBuffer
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -95,7 +95,6 @@ data class StudioHardwareState(
     val torchEnabled: Boolean = false,
     val hasTorchUnit: Boolean = false,
     val isVideoRecording: Boolean = false,
-    val isCapturingPhoto: Boolean = false,
     val isBakingVideoFilter: Boolean = false,
     val recordingElapsedSeconds: Long = 0L,
     val linearZoom: Float = 0f,
@@ -105,7 +104,7 @@ data class StudioHardwareState(
     val activeFilter: CameraBoothFilter = CameraBoothFilter.NATURAL,
     val filterIntensity: Float = 1f,
     val activeEmojiLens: CameraEmojiLens = CameraEmojiLens.NONE,
-    val captureMode: CameraBoothCaptureMode = CameraBoothCaptureMode.STUDIO_60S,
+    val captureMode: CameraBoothCaptureMode = CameraBoothCaptureMode.CONTINUOUS,
     val trackedFaces: List<TrackedFaceOverlay> = emptyList(),
     val previewWidthPx: Int = 0,
     val previewHeightPx: Int = 0,
@@ -117,12 +116,19 @@ class LiveSessionMediaEngine(context: Context) {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    private var cameraController: LifecycleCameraController? = null
+    private var cameraProvider: ProcessCameraProvider? = null
+    private var boundCamera: Camera? = null
+    private var videoCapture: VideoCapture<Recorder>? = null
+    private var imageAnalysis: ImageAnalysis? = null
+    private var analysisExecutor: ExecutorService? = null
     private var boundPreviewView: PreviewView? = null
+    private var boundLifecycleOwner: LifecycleOwner? = null
+    private var boundQualityPreset: LiveQualityPreset = LiveQualityPreset.FHD_1080P
     private var activeRecording: Recording? = null
     private var micMeterJob: Job? = null
     private var faceDetector: FaceDetector? = null
     private var activeTransformer: Transformer? = null
+    private var lastFaceAnalysisMs: Long = 0L
 
     private val _hardwareState = MutableStateFlow(StudioHardwareState())
     val hardwareState: StateFlow<StudioHardwareState> = _hardwareState.asStateFlow()
@@ -143,7 +149,7 @@ class LiveSessionMediaEngine(context: Context) {
     fun selectFilter(filter: CameraBoothFilter) {
         _hardwareState.value = _hardwareState.value.copy(activeFilter = filter)
         boundPreviewView?.let {
-            applyPreviewColorFilter(it, filter, _hardwareState.value.filterIntensity)
+            runCatching { applyPreviewColorFilter(it, filter, _hardwareState.value.filterIntensity) }
         }
     }
 
@@ -151,43 +157,37 @@ class LiveSessionMediaEngine(context: Context) {
         val clamped = intensity.coerceIn(0f, 1f)
         _hardwareState.value = _hardwareState.value.copy(filterIntensity = clamped)
         boundPreviewView?.let {
-            applyPreviewColorFilter(it, _hardwareState.value.activeFilter, clamped)
+            runCatching { applyPreviewColorFilter(it, _hardwareState.value.activeFilter, clamped) }
         }
     }
 
     fun selectEmojiLens(lens: CameraEmojiLens) {
-        _hardwareState.value = _hardwareState.value.copy(activeEmojiLens = lens)
+        val prevNeedsTracking = _hardwareState.value.activeEmojiLens.needsFaceTracking
+        _hardwareState.value = _hardwareState.value.copy(
+            activeEmojiLens = lens,
+            trackedFaces = if (lens.needsFaceTracking) _hardwareState.value.trackedFaces else emptyList()
+        )
+        if (prevNeedsTracking != lens.needsFaceTracking &&
+            _hardwareState.value.cameraBound &&
+            !_hardwareState.value.isVideoRecording
+        ) {
+            val owner = boundLifecycleOwner
+            val view = boundPreviewView
+            if (owner != null && view != null) {
+                bindStudioCamera(owner, view, _hardwareState.value.useFrontCamera, boundQualityPreset)
+            }
+        }
     }
 
     fun setLinearZoom(zoom: Float) {
         val clamped = zoom.coerceIn(0f, 1f)
-        cameraController?.setLinearZoom(clamped)
+        runCatching { boundCamera?.cameraControl?.setLinearZoom(clamped) }
         _hardwareState.value = _hardwareState.value.copy(linearZoom = clamped)
     }
 
-    fun setBoothCaptureMode(
-        mode: CameraBoothCaptureMode,
-        lifecycleOwner: LifecycleOwner? = null,
-        previewView: PreviewView? = null,
-        qualityPreset: LiveQualityPreset = LiveQualityPreset.FHD_1080P
-    ) {
+    fun selectCaptureMode(mode: CameraBoothCaptureMode) {
         if (_hardwareState.value.isVideoRecording) return
         _hardwareState.value = _hardwareState.value.copy(captureMode = mode)
-        val controller = cameraController ?: return
-        val desiredUseCases = desiredUseCasesFor(mode)
-        runCatching {
-            controller.setEnabledUseCases(desiredUseCases)
-        }.onFailure {
-            // Rebind safely if device hardware requires reconfiguring the session
-            if (lifecycleOwner != null && previewView != null) {
-                bindStudioCamera(
-                    lifecycleOwner = lifecycleOwner,
-                    previewView = previewView,
-                    useFrontCamera = _hardwareState.value.useFrontCamera,
-                    qualityPreset = qualityPreset
-                )
-            }
-        }
     }
 
     fun bindStudioCamera(
@@ -204,99 +204,146 @@ class LiveSessionMediaEngine(context: Context) {
             return
         }
 
+        if (lifecycleOwner.lifecycle.currentState == Lifecycle.State.DESTROYED) {
+            return
+        }
+
         previewView.implementationMode = PreviewView.ImplementationMode.COMPATIBLE
         previewView.scaleType = PreviewView.ScaleType.FILL_CENTER
         boundPreviewView = previewView
+        boundLifecycleOwner = lifecycleOwner
+        boundQualityPreset = qualityPreset
 
+        val mainExecutor = ContextCompat.getMainExecutor(appContext)
         runCatching {
-            val mainExecutor = ContextCompat.getMainExecutor(appContext)
-            val controller = cameraController ?: LifecycleCameraController(appContext).also {
-                cameraController = it
-            }
-
-            val targetQuality = when (qualityPreset) {
-                LiveQualityPreset.FHD_1080P -> Quality.FHD
-                LiveQualityPreset.HD_720P -> Quality.HD
-                LiveQualityPreset.AUDIO_STUDIO -> Quality.HD
-            }
-            controller.videoCaptureQualitySelector = QualitySelector.from(
-                targetQuality,
-                FallbackStrategy.higherQualityOrLowerThan(Quality.HD)
-            )
-
-            val selector = pickBestCameraSelector(controller, useFrontCamera)
-            controller.cameraSelector = selector
-
-            val detector = ensureFaceDetector()
-            val desiredUseCases = desiredUseCasesFor(_hardwareState.value.captureMode)
-            try {
-                controller.setEnabledUseCases(desiredUseCases)
-            } catch (_: IllegalArgumentException) {
-                val minimalUseCases = if (_hardwareState.value.captureMode == CameraBoothCaptureMode.PHOTO) {
-                    CameraController.IMAGE_CAPTURE
-                } else {
-                    CameraController.VIDEO_CAPTURE
-                }
-                controller.setEnabledUseCases(minimalUseCases)
-            }
-
-            controller.setImageAnalysisAnalyzer(
-                mainExecutor,
-                MlKitAnalyzer(
-                    listOf(detector),
-                    CameraController.COORDINATE_SYSTEM_VIEW_REFERENCED,
-                    mainExecutor
-                ) { result ->
-                    val faces = result.getValue(detector).orEmpty()
-                    val vw = previewView.width
-                    val vh = previewView.height
-                    val mapped = if (vw > 0 && vh > 0) {
-                        faces.map { face -> mapFaceToOverlay(face) }
-                    } else {
-                        emptyList()
+            val providerFuture = ProcessCameraProvider.getInstance(appContext)
+            providerFuture.addListener({
+                try {
+                    if (boundPreviewView !== previewView ||
+                        lifecycleOwner.lifecycle.currentState == Lifecycle.State.DESTROYED
+                    ) {
+                        return@addListener
                     }
+
+                    val provider = providerFuture.get()
+                    cameraProvider = provider
+
+                    val selector = pickBestCameraSelector(provider, useFrontCamera)
+                    val targetQuality = when (qualityPreset) {
+                        LiveQualityPreset.FHD_1080P -> Quality.FHD
+                        LiveQualityPreset.HD_720P -> Quality.HD
+                        LiveQualityPreset.AUDIO_STUDIO -> Quality.HD
+                    }
+
+                    val preview = Preview.Builder().build().apply {
+                        surfaceProvider = previewView.surfaceProvider
+                    }
+
+                    val recorder = Recorder.Builder()
+                        .setQualitySelector(
+                            QualitySelector.from(
+                                targetQuality,
+                                FallbackStrategy.higherQualityOrLowerThan(Quality.HD)
+                            )
+                        )
+                        .build()
+                    val candidateVideoCapture = VideoCapture.withOutput(recorder)
+
+                    val needsTracking = _hardwareState.value.activeEmojiLens.needsFaceTracking
+                    val candidateAnalysis = if (needsTracking) {
+                        buildFaceAnalysis(previewView, useFrontCamera)
+                    } else {
+                        null
+                    }
+
+                    var bound: Camera? = null
+                    var activeVideoCap: VideoCapture<Recorder>? = null
+                    var activeAnalysis: ImageAnalysis? = null
+
+                    // Progressive surface-combination fallback avoids Camera2 LIMITED/LEGACY crashes
+                    if (candidateAnalysis != null) {
+                        try {
+                            provider.unbindAll()
+                            bound = provider.bindToLifecycle(
+                                lifecycleOwner,
+                                selector,
+                                preview,
+                                candidateVideoCapture,
+                                candidateAnalysis
+                            )
+                            activeVideoCap = candidateVideoCapture
+                            activeAnalysis = candidateAnalysis
+                        } catch (e: Throwable) {
+                            Log.w(TAG, "3-use-case bind unsupported, retrying without ImageAnalysis", e)
+                        }
+                    }
+
+                    if (bound == null) {
+                        try {
+                            provider.unbindAll()
+                            bound = provider.bindToLifecycle(
+                                lifecycleOwner,
+                                selector,
+                                preview,
+                                candidateVideoCapture
+                            )
+                            activeVideoCap = candidateVideoCapture
+                        } catch (e: Throwable) {
+                            Log.w(TAG, "Preview+VideoCapture unsupported, falling back to Preview only", e)
+                        }
+                    }
+
+                    if (bound == null) {
+                        provider.unbindAll()
+                        bound = provider.bindToLifecycle(
+                            lifecycleOwner,
+                            selector,
+                            preview
+                        )
+                    }
+
+                    boundCamera = bound
+                    videoCapture = activeVideoCap
+                    imageAnalysis = activeAnalysis
+
+                    runCatching {
+                        bound.cameraControl.setLinearZoom(_hardwareState.value.linearZoom)
+                    }
+                    val hasFlash = runCatching { bound.cameraInfo.hasFlashUnit() }.getOrDefault(false)
+
                     _hardwareState.value = _hardwareState.value.copy(
-                        trackedFaces = mapped,
-                        previewWidthPx = vw,
-                        previewHeightPx = vh
+                        cameraBound = true,
+                        useFrontCamera = useFrontCamera,
+                        hasTorchUnit = hasFlash,
+                        torchEnabled = false,
+                        activeQualityLabel = qualityPreset.specBadge,
+                        hardwareError = null
+                    )
+
+                    previewView.post {
+                        runCatching {
+                            applyPreviewColorFilter(
+                                previewView,
+                                _hardwareState.value.activeFilter,
+                                _hardwareState.value.filterIntensity
+                            )
+                        }
+                    }
+                } catch (t: Throwable) {
+                    Log.w(TAG, "Unable to bind CameraX studio pipeline", t)
+                    boundCamera = null
+                    videoCapture = null
+                    imageAnalysis = null
+                    _hardwareState.value = _hardwareState.value.copy(
+                        cameraBound = false,
+                        hasTorchUnit = false,
+                        torchEnabled = false,
+                        hardwareError = "Camera preview unavailable on this device."
                     )
                 }
-            )
-
-            if (previewView.controller !== controller) {
-                previewView.controller = controller
-            }
-            controller.bindToLifecycle(lifecycleOwner)
-            controller.setLinearZoom(_hardwareState.value.linearZoom)
-
-            controller.initializationFuture.addListener({
-                val hasFlash = controller.cameraInfo?.hasFlashUnit() ?: false
-                _hardwareState.value = _hardwareState.value.copy(
-                    cameraBound = true,
-                    useFrontCamera = useFrontCamera,
-                    hasTorchUnit = hasFlash,
-                    torchEnabled = false,
-                    activeQualityLabel = qualityPreset.specBadge,
-                    hardwareError = null
-                )
             }, mainExecutor)
-
-            _hardwareState.value = _hardwareState.value.copy(
-                cameraBound = true,
-                useFrontCamera = useFrontCamera,
-                activeQualityLabel = qualityPreset.specBadge,
-                hardwareError = null
-            )
-
-            previewView.post {
-                applyPreviewColorFilter(
-                    previewView,
-                    _hardwareState.value.activeFilter,
-                    _hardwareState.value.filterIntensity
-                )
-            }
         }.onFailure { err ->
-            Log.w(TAG, "Unable to bind Studio CameraX controller", err)
+            Log.w(TAG, "Failed requesting ProcessCameraProvider", err)
             _hardwareState.value = _hardwareState.value.copy(
                 cameraBound = false,
                 hardwareError = "Camera preview unavailable on this device."
@@ -306,10 +353,14 @@ class LiveSessionMediaEngine(context: Context) {
 
     fun unbindStudioCamera() {
         stopStudioRecording()
-        runCatching { cameraController?.clearImageAnalysisAnalyzer() }
-        runCatching { cameraController?.unbind() }
-        boundPreviewView?.let { clearPreviewColorFilter(it) }
+        runCatching { imageAnalysis?.clearAnalyzer() }
+        imageAnalysis = null
+        videoCapture = null
+        boundCamera = null
+        runCatching { cameraProvider?.unbindAll() }
+        boundPreviewView?.let { runCatching { clearPreviewColorFilter(it) } }
         boundPreviewView = null
+        boundLifecycleOwner = null
         _hardwareState.value = _hardwareState.value.copy(
             cameraBound = false,
             torchEnabled = false,
@@ -319,118 +370,15 @@ class LiveSessionMediaEngine(context: Context) {
     }
 
     fun toggleTorch(): Boolean {
-        val controller = cameraController ?: return false
-        val hasFlash = controller.cameraInfo?.hasFlashUnit() ?: false
+        val cam = boundCamera ?: return false
+        val hasFlash = runCatching { cam.cameraInfo.hasFlashUnit() }.getOrDefault(false)
         if (!hasFlash) return false
         val next = !_hardwareState.value.torchEnabled
-        controller.enableTorch(next)
-        _hardwareState.value = _hardwareState.value.copy(torchEnabled = next)
-        return next
-    }
-
-    fun captureBoothPhoto(
-        sessionTitle: String,
-        onPhotoSaved: (LocalStudioRecording?) -> Unit = {}
-    ) {
-        val controller = cameraController
-        if (controller == null || !hasCameraPermission()) {
-            _hardwareState.value = _hardwareState.value.copy(
-                hardwareError = "Enable Studio Camera permission to snap HD booth photos."
-            )
-            return
-        }
-        if (_hardwareState.value.isCapturingPhoto) return
-
-        val needsUseCaseSwitch = !controller.isImageCaptureEnabled
-        _hardwareState.value = _hardwareState.value.copy(
-            isCapturingPhoto = true,
-            hardwareError = null,
-            lastRecordingMessage = null
-        )
-
-        val snapshotFilter = _hardwareState.value.activeFilter
-        val snapshotIntensity = _hardwareState.value.filterIntensity
-        val snapshotLens = _hardwareState.value.activeEmojiLens
-        val snapshotFaces = _hardwareState.value.trackedFaces
-        val previewW = _hardwareState.value.previewWidthPx
-        val previewH = _hardwareState.value.previewHeightPx
-        val isFront = _hardwareState.value.useFrontCamera
-
-        val restoreUseCasesIfNeeded = {
-            if (_hardwareState.value.captureMode != CameraBoothCaptureMode.PHOTO) {
-                runCatching {
-                    controller.setEnabledUseCases(desiredUseCasesFor(_hardwareState.value.captureMode))
-                }
-            }
-        }
-
-        val invokeCapture = {
-            controller.takePicture(
-                ContextCompat.getMainExecutor(appContext),
-                object : ImageCapture.OnImageCapturedCallback() {
-                    override fun onCaptureSuccess(image: ImageProxy) {
-                        scope.launch {
-                            val saved = withContext(Dispatchers.IO) {
-                                processAndSaveBoothPhoto(
-                                    image = image,
-                                    sessionTitle = sessionTitle,
-                                    filter = snapshotFilter,
-                                    intensity = snapshotIntensity,
-                                    lens = snapshotLens,
-                                    trackedFaces = snapshotFaces,
-                                    previewW = previewW,
-                                    previewH = previewH,
-                                    mirrorSelfie = isFront
-                                )
-                            }
-                            image.close()
-                            restoreUseCasesIfNeeded()
-                            _hardwareState.value = _hardwareState.value.copy(
-                                isCapturingPhoto = false,
-                                lastRecordingMessage = if (saved != null) {
-                                    "Saved ${snapshotFilter.displayName} HD booth photo"
-                                } else {
-                                    null
-                                },
-                                hardwareError = if (saved == null) "Could not save booth photo." else null
-                            )
-                            refreshLocalRecordings()
-                            onPhotoSaved(saved)
-                        }
-                    }
-
-                    override fun onError(exception: ImageCaptureException) {
-                        Log.w(TAG, "Booth photo snap failed", exception)
-                        restoreUseCasesIfNeeded()
-                        _hardwareState.value = _hardwareState.value.copy(
-                            isCapturingPhoto = false,
-                            hardwareError = "Camera snap failed: ${exception.message ?: "Retry"}"
-                        )
-                    }
-                }
-            )
-        }
-
-        if (needsUseCaseSwitch) {
-            scope.launch {
-                runCatching {
-                    controller.setEnabledUseCases(CameraController.IMAGE_CAPTURE or CameraController.IMAGE_ANALYSIS)
-                }.onFailure {
-                    runCatching { controller.setEnabledUseCases(CameraController.IMAGE_CAPTURE) }
-                }
-                delay(220L)
-                runCatching { invokeCapture() }.onFailure { err ->
-                    Log.w(TAG, "Deferred booth photo snap failed", err)
-                    restoreUseCasesIfNeeded()
-                    _hardwareState.value = _hardwareState.value.copy(
-                        isCapturingPhoto = false,
-                        hardwareError = "Camera snap failed: ${err.message ?: "Retry"}"
-                    )
-                }
-            }
-        } else {
-            invokeCapture()
-        }
+        return runCatching {
+            cam.cameraControl.enableTorch(next)
+            _hardwareState.value = _hardwareState.value.copy(torchEnabled = next)
+            next
+        }.getOrDefault(_hardwareState.value.torchEnabled)
     }
 
     fun startStudioRecording(
@@ -439,20 +387,11 @@ class LiveSessionMediaEngine(context: Context) {
         onRecordingSaved: (LocalStudioRecording?) -> Unit = {}
     ): Boolean {
         if (_hardwareState.value.isVideoRecording) return true
-        val controller = cameraController ?: run {
+        val activeVc = videoCapture ?: run {
             _hardwareState.value = _hardwareState.value.copy(
                 hardwareError = "Enable Studio Camera before recording an HD take."
             )
             return false
-        }
-
-        if (_hardwareState.value.captureMode == CameraBoothCaptureMode.PHOTO) {
-            _hardwareState.value = _hardwareState.value.copy(
-                captureMode = CameraBoothCaptureMode.STUDIO_60S
-            )
-        }
-        runCatching {
-            controller.setEnabledUseCases(desiredUseCasesFor(_hardwareState.value.captureMode))
         }
 
         // Release standalone AudioRecord mic meter first so VideoCapture has exclusive mic access.
@@ -463,7 +402,7 @@ class LiveSessionMediaEngine(context: Context) {
             .replace(Regex("[^a-zA-Z0-9._-]+"), "_")
             .trim('_')
             .take(28)
-            .ifBlank { "Booth" }
+            .ifBlank { "Stage" }
         val fileName = "SilverScreen_Live_${safeTitle}_$stamp.mp4"
 
         val activeFilter = _hardwareState.value.activeFilter
@@ -475,73 +414,96 @@ class LiveSessionMediaEngine(context: Context) {
             File(appContext.cacheDir, "raw_$fileName")
         } else null
 
-        val audioConfig = AudioConfig.create(hasAudioPermission())
         val mainExecutor = ContextCompat.getMainExecutor(appContext)
+        val hasMic = hasAudioPermission()
 
-        val recording = if (rawTempFile != null) {
-            val fileOpts = FileOutputOptions.Builder(rawTempFile).build()
-            @SuppressLint("MissingPermission")
-            val started = controller.startRecording(fileOpts, audioConfig, mainExecutor) { event ->
-                handleVideoRecordEvent(
-                    event = event,
-                    fileName = fileName,
-                    rawTempFile = rawTempFile,
-                    activeFilter = activeFilter,
-                    filterIntensity = filterIntensity,
-                    qualityPreset = qualityPreset,
-                    maxDurationLimitSec = maxDurationLimitSec,
-                    onRecordingSaved = onRecordingSaved
-                )
+        return try {
+            val recording = if (rawTempFile != null) {
+                val fileOpts = FileOutputOptions.Builder(rawTempFile).build()
+                val pending = activeVc.output.prepareRecording(appContext, fileOpts).let {
+                    if (hasMic) {
+                        @SuppressLint("MissingPermission")
+                        it.withAudioEnabled()
+                    } else it
+                }
+                pending.start(mainExecutor) { event ->
+                    handleVideoRecordEvent(
+                        event = event,
+                        fileName = fileName,
+                        rawTempFile = rawTempFile,
+                        activeFilter = activeFilter,
+                        filterIntensity = filterIntensity,
+                        qualityPreset = qualityPreset,
+                        maxDurationLimitSec = maxDurationLimitSec,
+                        onRecordingSaved = onRecordingSaved
+                    )
+                }
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Video.Media.DISPLAY_NAME, fileName)
+                    put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+                    put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/SilverScreen Studio")
+                }
+                val options = MediaStoreOutputOptions.Builder(
+                    appContext.contentResolver,
+                    MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                ).setContentValues(values).build()
+                val pending = activeVc.output.prepareRecording(appContext, options).let {
+                    if (hasMic) {
+                        @SuppressLint("MissingPermission")
+                        it.withAudioEnabled()
+                    } else it
+                }
+                pending.start(mainExecutor) { event ->
+                    handleVideoRecordEvent(
+                        event = event,
+                        fileName = fileName,
+                        rawTempFile = null,
+                        activeFilter = activeFilter,
+                        filterIntensity = filterIntensity,
+                        qualityPreset = qualityPreset,
+                        maxDurationLimitSec = maxDurationLimitSec,
+                        onRecordingSaved = onRecordingSaved
+                    )
+                }
+            } else {
+                val dir = appContext.getExternalFilesDir(Environment.DIRECTORY_MOVIES)
+                    ?: File(appContext.filesDir, "studio_takes").also { it.mkdirs() }
+                if (!dir.exists()) dir.mkdirs()
+                val outFile = File(dir, fileName)
+                val options = FileOutputOptions.Builder(outFile).build()
+                val pending = activeVc.output.prepareRecording(appContext, options).let {
+                    if (hasMic) {
+                        @SuppressLint("MissingPermission")
+                        it.withAudioEnabled()
+                    } else it
+                }
+                pending.start(mainExecutor) { event ->
+                    handleVideoRecordEvent(
+                        event = event,
+                        fileName = fileName,
+                        rawTempFile = null,
+                        activeFilter = activeFilter,
+                        filterIntensity = filterIntensity,
+                        qualityPreset = qualityPreset,
+                        maxDurationLimitSec = maxDurationLimitSec,
+                        onRecordingSaved = onRecordingSaved
+                    )
+                }
             }
-            started
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val values = ContentValues().apply {
-                put(MediaStore.Video.Media.DISPLAY_NAME, fileName)
-                put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-                put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/SilverScreen Studio")
-            }
-            val options = androidx.camera.video.MediaStoreOutputOptions.Builder(
-                appContext.contentResolver,
-                MediaStore.Video.Media.EXTERNAL_CONTENT_URI
-            ).setContentValues(values).build()
-            @SuppressLint("MissingPermission")
-            val started = controller.startRecording(options, audioConfig, mainExecutor) { event ->
-                handleVideoRecordEvent(
-                    event = event,
-                    fileName = fileName,
-                    rawTempFile = null,
-                    activeFilter = activeFilter,
-                    filterIntensity = filterIntensity,
-                    qualityPreset = qualityPreset,
-                    maxDurationLimitSec = maxDurationLimitSec,
-                    onRecordingSaved = onRecordingSaved
-                )
-            }
-            started
-        } else {
-            val dir = appContext.getExternalFilesDir(Environment.DIRECTORY_MOVIES)
-                ?: File(appContext.filesDir, "studio_takes").also { it.mkdirs() }
-            if (!dir.exists()) dir.mkdirs()
-            val outFile = File(dir, fileName)
-            val options = FileOutputOptions.Builder(outFile).build()
-            @SuppressLint("MissingPermission")
-            val started = controller.startRecording(options, audioConfig, mainExecutor) { event ->
-                handleVideoRecordEvent(
-                    event = event,
-                    fileName = fileName,
-                    rawTempFile = null,
-                    activeFilter = activeFilter,
-                    filterIntensity = filterIntensity,
-                    qualityPreset = qualityPreset,
-                    maxDurationLimitSec = maxDurationLimitSec,
-                    onRecordingSaved = onRecordingSaved
-                )
-            }
-            started
+
+            activeRecording = recording
+            true
+        } catch (t: Throwable) {
+            Log.w(TAG, "Unable to start HD recording", t)
+            rawTempFile?.delete()
+            activeRecording = null
+            _hardwareState.value = _hardwareState.value.copy(
+                isVideoRecording = false,
+                hardwareError = "Unable to start video recording on this device."
+            )
+            false
         }
-
-        activeRecording = recording
-        return true
     }
 
     private fun handleVideoRecordEvent(
@@ -578,13 +540,12 @@ class LiveSessionMediaEngine(context: Context) {
                 }
             }
             is VideoRecordEvent.Finalize -> {
-                val finalizeEvent = event as VideoRecordEvent.Finalize
                 activeRecording = null
-                if (finalizeEvent.hasError()) {
+                if (event.hasError()) {
                     rawTempFile?.delete()
                     _hardwareState.value = _hardwareState.value.copy(
                         isVideoRecording = false,
-                        hardwareError = "Recording stopped (error ${finalizeEvent.error})"
+                        hardwareError = "Recording stopped (error ${event.error})"
                     )
                     onRecordingSaved(null)
                     return
@@ -600,7 +561,7 @@ class LiveSessionMediaEngine(context: Context) {
                         onComplete = onRecordingSaved
                     )
                 } else {
-                    val savedUri = finalizeEvent.outputResults.outputUri.toString()
+                    val savedUri = event.outputResults.outputUri.toString()
                     _hardwareState.value = _hardwareState.value.copy(
                         isVideoRecording = false,
                         lastRecordingMessage = "Saved ${qualityPreset.label} MP4 to Studio Takes",
@@ -811,18 +772,10 @@ class LiveSessionMediaEngine(context: Context) {
         )
     }
 
-    fun clearStatusBanner() {
-        _hardwareState.value = _hardwareState.value.copy(
-            lastRecordingMessage = null,
-            hardwareError = null
-        )
-    }
-
     suspend fun refreshLocalRecordings() {
         val loaded = withContext(Dispatchers.IO) {
             val results = mutableListOf<LocalStudioRecording>()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                // 1. Studio 1080p MP4 Video Takes
                 runCatching {
                     val projection = arrayOf(
                         MediaStore.Video.Media._ID,
@@ -860,55 +813,13 @@ class LiveSessionMediaEngine(context: Context) {
                                 durationMs = cursor.getLong(durIdx),
                                 sizeBytes = cursor.getLong(sizeIdx),
                                 qualityLabel = if (height >= 1000) "1080p FHD" else "720p HD",
-                                createdAtMs = cursor.getLong(dateIdx) * 1000L,
-                                isPhoto = false
-                            )
-                        }
-                    }
-                }
-
-                // 2. CameraBooth Filtered HD Photos
-                runCatching {
-                    val imgProj = arrayOf(
-                        MediaStore.Images.Media._ID,
-                        MediaStore.Images.Media.DISPLAY_NAME,
-                        MediaStore.Images.Media.SIZE,
-                        MediaStore.Images.Media.DATE_ADDED
-                    )
-                    appContext.contentResolver.query(
-                        MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                        imgProj,
-                        "${MediaStore.Images.Media.DISPLAY_NAME} LIKE ?",
-                        arrayOf("SilverScreen_Booth_%"),
-                        "${MediaStore.Images.Media.DATE_ADDED} DESC"
-                    )?.use { cursor ->
-                        val idIdx = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
-                        val nameIdx = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DISPLAY_NAME)
-                        val sizeIdx = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.SIZE)
-                        val dateIdx = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_ADDED)
-                        while (cursor.moveToNext()) {
-                            val id = cursor.getLong(idIdx)
-                            val rawName = cursor.getString(nameIdx).orEmpty()
-                            val uri = ContentUris.withAppendedId(
-                                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                                id
-                            )
-                            results += LocalStudioRecording(
-                                id = "ms_p_$id",
-                                title = formatBoothPhotoTitle(rawName),
-                                contentUri = uri.toString(),
-                                durationMs = 0L,
-                                sizeBytes = cursor.getLong(sizeIdx),
-                                qualityLabel = "Booth HD",
-                                createdAtMs = cursor.getLong(dateIdx) * 1000L,
-                                isPhoto = true
+                                createdAtMs = cursor.getLong(dateIdx) * 1000L
                             )
                         }
                     }
                 }
             }
 
-            // App-private directories fallback (API < 29 or extra local cache)
             val videoDirs = listOfNotNull(
                 appContext.getExternalFilesDir(Environment.DIRECTORY_MOVIES),
                 File(appContext.filesDir, "studio_takes")
@@ -925,29 +836,7 @@ class LiveSessionMediaEngine(context: Context) {
                             durationMs = dur,
                             sizeBytes = file.length(),
                             qualityLabel = "HD MP4",
-                            createdAtMs = file.lastModified(),
-                            isPhoto = false
-                        )
-                    }
-            }
-
-            val picDirs = listOfNotNull(
-                appContext.getExternalFilesDir(Environment.DIRECTORY_PICTURES),
-                File(appContext.filesDir, "booth_photos")
-            )
-            picDirs.filter { it.exists() }.forEach { dir ->
-                dir.listFiles()
-                    ?.filter { it.isFile && it.name.startsWith("SilverScreen_Booth_") && it.name.endsWith(".jpg") }
-                    ?.forEach { file ->
-                        results += LocalStudioRecording(
-                            id = "file_p_${file.name}",
-                            title = formatBoothPhotoTitle(file.name),
-                            contentUri = Uri.fromFile(file).toString(),
-                            durationMs = 0L,
-                            sizeBytes = file.length(),
-                            qualityLabel = "Booth HD",
-                            createdAtMs = file.lastModified(),
-                            isPhoto = true
+                            createdAtMs = file.lastModified()
                         )
                     }
             }
@@ -962,212 +851,77 @@ class LiveSessionMediaEngine(context: Context) {
         activeTransformer = null
         stopMicMeter()
         unbindStudioCamera()
+        runCatching { analysisExecutor?.shutdownNow() }
+        analysisExecutor = null
         runCatching { faceDetector?.close() }
         faceDetector = null
     }
 
-    private fun processAndSaveBoothPhoto(
-        image: ImageProxy,
-        sessionTitle: String,
-        filter: CameraBoothFilter,
-        intensity: Float,
-        lens: CameraEmojiLens,
-        trackedFaces: List<TrackedFaceOverlay>,
-        previewW: Int,
-        previewH: Int,
-        mirrorSelfie: Boolean
-    ): LocalStudioRecording? = runCatching {
-        val buffer: ByteBuffer = image.planes[0].buffer
-        val bytes = ByteArray(buffer.remaining())
-        buffer.get(bytes)
-        val rawBitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
-
-        val rotationDeg = image.imageInfo.rotationDegrees.toFloat()
-        val matrix = Matrix().apply {
-            if (rotationDeg != 0f) postRotate(rotationDeg)
-            if (mirrorSelfie) postScale(-1f, 1f)
+    @OptIn(ExperimentalGetImage::class)
+    private fun buildFaceAnalysis(
+        previewView: PreviewView,
+        isFrontCamera: Boolean
+    ): ImageAnalysis {
+        val executor = analysisExecutor ?: Executors.newSingleThreadExecutor().also {
+            analysisExecutor = it
         }
-        val oriented = Bitmap.createBitmap(
-            rawBitmap, 0, 0, rawBitmap.width, rawBitmap.height, matrix, true
-        )
-        if (oriented !== rawBitmap) rawBitmap.recycle()
-
-        val outputBitmap = Bitmap.createBitmap(oriented.width, oriented.height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(outputBitmap)
-
-        // 1. Apply the real 2025 GPU-matched ColorMatrix filter
-        val colorPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            if (filter != CameraBoothFilter.NATURAL && intensity > 0.01f) {
-                colorFilter = ColorMatrixColorFilter(ColorMatrix(filter.buildColorMatrixArray(intensity)))
-            }
-        }
-        canvas.drawBitmap(oriented, 0f, 0f, colorPaint)
-        oriented.recycle()
-
-        // 2. Apply subtle cinema vignette matching the filter aesthetic
-        val vignetteAlpha = (filter.vignetteAlpha * intensity).coerceIn(0f, 0.5f)
-        if (vignetteAlpha > 0.01f) {
-            val radius = maxOf(outputBitmap.width, outputBitmap.height) * 0.72f
-            val vignettePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                shader = RadialGradient(
-                    outputBitmap.width / 2f,
-                    outputBitmap.height / 2f,
-                    radius,
-                    intArrayOf(
-                        Color.TRANSPARENT,
-                        Color.TRANSPARENT,
-                        Color.argb((vignetteAlpha * 255).toInt(), 0, 0, 0)
-                    ),
-                    floatArrayOf(0f, 0.58f, 1f),
-                    Shader.TileMode.CLAMP
-                )
-            }
-            canvas.drawRect(0f, 0f, outputBitmap.width.toFloat(), outputBitmap.height.toFloat(), vignettePaint)
-        }
-
-        // 3. Burn in active ML Kit AR Emoji Lens onto the captured HD frame
-        if (lens != CameraEmojiLens.NONE) {
-            renderEmojiLensOnBitmap(
-                canvas = canvas,
-                bitmapW = outputBitmap.width.toFloat(),
-                bitmapH = outputBitmap.height.toFloat(),
-                lens = lens,
-                trackedFaces = trackedFaces,
-                previewW = previewW,
-                previewH = previewH
-            )
-        }
-
-        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-        val safeTitle = sessionTitle
-            .replace(Regex("[^a-zA-Z0-9._-]+"), "_")
-            .trim('_')
-            .take(20)
-            .ifBlank { "Snap" }
-        val fileName = "SilverScreen_Booth_${safeTitle}_${filter.id}_$stamp.jpg"
-
-        val savedUri: Uri
-        val fileSize: Long
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val values = ContentValues().apply {
-                put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
-                put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-                put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/SilverScreen Booth")
-                put(MediaStore.Images.Media.IS_PENDING, 1)
-            }
-            val resolver = appContext.contentResolver
-            val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                ?: return null
-            resolver.openOutputStream(uri)?.use { out ->
-                outputBitmap.compress(Bitmap.CompressFormat.JPEG, 95, out)
-            }
-            values.clear()
-            values.put(MediaStore.Images.Media.IS_PENDING, 0)
-            resolver.update(uri, values, null, null)
-            savedUri = uri
-            fileSize = (outputBitmap.width * outputBitmap.height / 6L).coerceAtLeast(32_768L)
-        } else {
-            val dir = appContext.getExternalFilesDir(Environment.DIRECTORY_PICTURES)
-                ?: File(appContext.filesDir, "booth_photos").also { it.mkdirs() }
-            if (!dir.exists()) dir.mkdirs()
-            val outFile = File(dir, fileName)
-            outFile.outputStream().use { out ->
-                outputBitmap.compress(Bitmap.CompressFormat.JPEG, 95, out)
-            }
-            savedUri = Uri.fromFile(outFile)
-            fileSize = outFile.length()
-        }
-        outputBitmap.recycle()
-
-        LocalStudioRecording(
-            id = "booth_${System.currentTimeMillis()}",
-            title = "${filter.emoji} ${filter.displayName} Snap",
-            contentUri = savedUri.toString(),
-            durationMs = 0L,
-            sizeBytes = fileSize,
-            qualityLabel = "${filter.displayName} HD",
-            createdAtMs = System.currentTimeMillis(),
-            isPhoto = true,
-            filterName = filter.displayName
-        )
-    }.getOrNull()
-
-    private fun renderEmojiLensOnBitmap(
-        canvas: Canvas,
-        bitmapW: Float,
-        bitmapH: Float,
-        lens: CameraEmojiLens,
-        trackedFaces: List<TrackedFaceOverlay>,
-        previewW: Int,
-        previewH: Int
-    ) {
-        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textAlign = Paint.Align.CENTER
-        }
-        val sx = if (previewW > 0) bitmapW / previewW.toFloat() else 1f
-        val sy = if (previewH > 0) bitmapH / previewH.toFloat() else 1f
-
-        if (trackedFaces.isNotEmpty() && lens.needsFaceTracking) {
-            trackedFaces.forEach { face ->
-                val cx = face.centerX * sx
-                val faceW = face.width * sx
-                val topY = face.top * sy
-                val bottomY = face.bottom * sy
-                canvas.save()
-                canvas.rotate(-face.headTiltZ, cx, (topY + bottomY) / 2f)
-                when (lens) {
-                    CameraEmojiLens.SHADES_COOL -> {
-                        val eyeY = if (face.leftEyeY != null && face.rightEyeY != null) {
-                            ((face.leftEyeY + face.rightEyeY) / 2f) * sy
-                        } else {
-                            topY + (bottomY - topY) * 0.36f
-                        }
-                        textPaint.textSize = (faceW * 0.68f).coerceAtLeast(52f)
-                        canvas.drawText("🕶️", cx, eyeY + textPaint.textSize * 0.34f, textPaint)
+        val detector = ensureFaceDetector()
+        return ImageAnalysis.Builder()
+            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+            .build()
+            .apply {
+                setAnalyzer(executor) { imageProxy: ImageProxy ->
+                    val now = System.currentTimeMillis()
+                    if (now - lastFaceAnalysisMs < 85L || !_hardwareState.value.activeEmojiLens.needsFaceTracking) {
+                        imageProxy.close()
+                        return@setAnalyzer
                     }
-                    CameraEmojiLens.ROYAL_CROWN -> {
-                        textPaint.textSize = (faceW * 0.56f).coerceAtLeast(48f)
-                        canvas.drawText("👑", cx, topY - faceW * 0.08f, textPaint)
+                    lastFaceAnalysisMs = now
+
+                    val mediaImage = imageProxy.image
+                    if (mediaImage == null) {
+                        imageProxy.close()
+                        return@setAnalyzer
                     }
-                    CameraEmojiLens.SPARK_SMILE -> {
-                        textPaint.textSize = (faceW * 0.34f).coerceAtLeast(36f)
-                        canvas.drawText("✨", cx - faceW * 0.48f, topY + faceW * 0.12f, textPaint)
-                        canvas.drawText("🌟", cx + faceW * 0.48f, topY + faceW * 0.12f, textPaint)
-                        if (face.smilingProbability > 0.5f) {
-                            canvas.drawText("💫", cx, topY - faceW * 0.12f, textPaint)
-                        }
+
+                    val rotation = imageProxy.imageInfo.rotationDegrees
+                    val rotatedW = if (rotation == 90 || rotation == 270) imageProxy.height else imageProxy.width
+                    val rotatedH = if (rotation == 90 || rotation == 270) imageProxy.width else imageProxy.height
+
+                    runCatching {
+                        val inputImage = InputImage.fromMediaImage(mediaImage, rotation)
+                        detector.process(inputImage)
+                            .addOnSuccessListener { faces ->
+                                val vw = previewView.width
+                                val vh = previewView.height
+                                val mapped = if (vw > 0 && vh > 0 && rotatedW > 0 && rotatedH > 0) {
+                                    faces.map { face ->
+                                        mapFaceToPreviewOverlay(
+                                            face = face,
+                                            imageW = rotatedW.toFloat(),
+                                            imageH = rotatedH.toFloat(),
+                                            viewW = vw.toFloat(),
+                                            viewH = vh.toFloat(),
+                                            mirrorX = isFrontCamera
+                                        )
+                                    }
+                                } else {
+                                    emptyList()
+                                }
+                                _hardwareState.value = _hardwareState.value.copy(
+                                    trackedFaces = mapped,
+                                    previewWidthPx = vw,
+                                    previewHeightPx = vh
+                                )
+                            }
+                            .addOnCompleteListener {
+                                imageProxy.close()
+                            }
+                    }.onFailure {
+                        imageProxy.close()
                     }
-                    CameraEmojiLens.HEART_POP -> {
-                        textPaint.textSize = (faceW * 0.36f).coerceAtLeast(38f)
-                        canvas.drawText("🫶", cx - faceW * 0.45f, topY + faceW * 0.1f, textPaint)
-                        canvas.drawText("💖", cx + faceW * 0.45f, topY + faceW * 0.1f, textPaint)
-                    }
-                    CameraEmojiLens.FIRE_AURA -> {
-                        textPaint.textSize = (faceW * 0.38f).coerceAtLeast(40f)
-                        canvas.drawText("🔥", cx - faceW * 0.50f, topY + faceW * 0.2f, textPaint)
-                        canvas.drawText("🔥", cx + faceW * 0.50f, topY + faceW * 0.2f, textPaint)
-                        canvas.drawText("⚡", cx, topY - faceW * 0.10f, textPaint)
-                    }
-                    CameraEmojiLens.STARSTRUCK -> {
-                        textPaint.textSize = (faceW * 0.42f).coerceAtLeast(42f)
-                        canvas.drawText("🤩", cx, topY - faceW * 0.08f, textPaint)
-                    }
-                    CameraEmojiLens.STUDIO_HOST -> {
-                        textPaint.textSize = (faceW * 0.36f).coerceAtLeast(38f)
-                        canvas.drawText("🎧", cx, topY - faceW * 0.06f, textPaint)
-                        canvas.drawText("🎙️", cx + faceW * 0.42f, bottomY - faceW * 0.12f, textPaint)
-                    }
-                    else -> Unit
                 }
-                canvas.restore()
             }
-        } else if (lens == CameraEmojiLens.PARTY_2025) {
-            textPaint.textSize = (bitmapW * 0.11f).coerceAtLeast(64f)
-            canvas.drawText("🥳", bitmapW * 0.14f, bitmapH * 0.15f, textPaint)
-            canvas.drawText("🎉", bitmapW * 0.86f, bitmapH * 0.15f, textPaint)
-            canvas.drawText("✨", bitmapW * 0.14f, bitmapH * 0.85f, textPaint)
-            canvas.drawText("🎊", bitmapW * 0.86f, bitmapH * 0.85f, textPaint)
-        }
     }
 
     private fun applyPreviewColorFilter(
@@ -1215,14 +969,6 @@ class LiveSessionMediaEngine(context: Context) {
         return null
     }
 
-    private fun desiredUseCasesFor(mode: CameraBoothCaptureMode): Int = when (mode) {
-        CameraBoothCaptureMode.PHOTO ->
-            CameraController.IMAGE_CAPTURE or CameraController.IMAGE_ANALYSIS
-        CameraBoothCaptureMode.REEL_15S,
-        CameraBoothCaptureMode.STUDIO_60S ->
-            CameraController.VIDEO_CAPTURE or CameraController.IMAGE_ANALYSIS
-    }
-
     private fun ensureFaceDetector(): FaceDetector {
         val existing = faceDetector
         if (existing != null) return existing
@@ -1235,27 +981,48 @@ class LiveSessionMediaEngine(context: Context) {
         return FaceDetection.getClient(options).also { faceDetector = it }
     }
 
-    private fun mapFaceToOverlay(face: Face): TrackedFaceOverlay {
+    private fun mapFaceToPreviewOverlay(
+        face: Face,
+        imageW: Float,
+        imageH: Float,
+        viewW: Float,
+        viewH: Float,
+        mirrorX: Boolean
+    ): TrackedFaceOverlay {
+        val scale = maxOf(viewW / imageW, viewH / imageH)
+        val offsetX = (viewW - imageW * scale) / 2f
+        val offsetY = (viewH - imageH * scale) / 2f
+
+        fun tx(x: Float): Float {
+            val scaled = x * scale + offsetX
+            return if (mirrorX) viewW - scaled else scaled
+        }
+
+        fun ty(y: Float): Float = y * scale + offsetY
+
         val box = face.boundingBox
+        val mappedX1 = tx(box.left.toFloat())
+        val mappedX2 = tx(box.right.toFloat())
         val leftEye = face.getLandmark(FaceLandmark.LEFT_EYE)?.position
         val rightEye = face.getLandmark(FaceLandmark.RIGHT_EYE)?.position
         val nose = face.getLandmark(FaceLandmark.NOSE_BASE)?.position
         val mouth = face.getLandmark(FaceLandmark.MOUTH_BOTTOM)?.position
+
         return TrackedFaceOverlay(
             trackingId = face.trackingId ?: box.hashCode(),
-            left = box.left.toFloat(),
-            top = box.top.toFloat(),
-            right = box.right.toFloat(),
-            bottom = box.bottom.toFloat(),
-            leftEyeX = leftEye?.x,
-            leftEyeY = leftEye?.y,
-            rightEyeX = rightEye?.x,
-            rightEyeY = rightEye?.y,
-            noseX = nose?.x,
-            noseY = nose?.y,
-            mouthX = mouth?.x,
-            mouthY = mouth?.y,
-            headTiltZ = face.headEulerAngleZ,
+            left = min(mappedX1, mappedX2),
+            top = ty(box.top.toFloat()),
+            right = max(mappedX1, mappedX2),
+            bottom = ty(box.bottom.toFloat()),
+            leftEyeX = leftEye?.let { tx(it.x) },
+            leftEyeY = leftEye?.let { ty(it.y) },
+            rightEyeX = rightEye?.let { tx(it.x) },
+            rightEyeY = rightEye?.let { ty(it.y) },
+            noseX = nose?.let { tx(it.x) },
+            noseY = nose?.let { ty(it.y) },
+            mouthX = mouth?.let { tx(it.x) },
+            mouthY = mouth?.let { ty(it.y) },
+            headTiltZ = if (mirrorX) -face.headEulerAngleZ else face.headEulerAngleZ,
             smilingProbability = face.smilingProbability ?: 0f
         )
     }
@@ -1275,15 +1042,14 @@ class LiveSessionMediaEngine(context: Context) {
     }
 
     private fun pickBestCameraSelector(
-        controller: LifecycleCameraController,
+        provider: ProcessCameraProvider,
         preferFront: Boolean
     ): CameraSelector {
         val primary = if (preferFront) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
         val secondary = if (preferFront) CameraSelector.DEFAULT_BACK_CAMERA else CameraSelector.DEFAULT_FRONT_CAMERA
-        if (!controller.initializationFuture.isDone) return primary
         return when {
-            runCatching { controller.hasCamera(primary) }.getOrDefault(true) -> primary
-            runCatching { controller.hasCamera(secondary) }.getOrDefault(false) -> secondary
+            runCatching { provider.hasCamera(primary) }.getOrDefault(false) -> primary
+            runCatching { provider.hasCamera(secondary) }.getOrDefault(false) -> secondary
             else -> primary
         }
     }
@@ -1305,15 +1071,6 @@ class LiveSessionMediaEngine(context: Context) {
             .replace('_', ' ')
             .trim()
             .ifBlank { "Studio Take" }
-    }
-
-    private fun formatBoothPhotoTitle(fileName: String): String {
-        return fileName
-            .removePrefix("SilverScreen_Booth_")
-            .removeSuffix(".jpg")
-            .replace('_', ' ')
-            .trim()
-            .ifBlank { "Booth HD Snap" }
     }
 
     companion object {

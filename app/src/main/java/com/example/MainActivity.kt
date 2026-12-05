@@ -101,6 +101,7 @@ import com.example.player.ActivePlaybackBridge
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.example.data.repository.LiveSessionRepository
 import com.example.model.DiscoverTabMode
+import com.example.model.LiveSessionFormat
 import com.example.player.PipWindowHelper
 import com.example.player.RadioAudioManager
 import com.example.player.SilverScreenCastManager
@@ -110,7 +111,6 @@ import com.example.ui.components.CastDeviceDialog
 import com.example.ui.components.FestiveSplashAnimationOverlay
 import com.example.ui.components.LiveSessionMiniBar
 import com.example.ui.components.StartLiveSessionSheet
-import com.example.ui.screens.CameraBoothStudioScreen
 import com.example.ui.screens.LiveSessionRoomScreen
 import com.example.ui.components.ParentalControlSettingsDialog
 import com.example.ui.components.SignInPromptSheet
@@ -1157,10 +1157,10 @@ private fun SilverScreenAppShell(
     val liveLobbyState by liveSessionViewModel.lobbyState.collectAsStateWithLifecycle()
     val activeStageState by liveSessionViewModel.activeStageState.collectAsStateWithLifecycle()
     val roomMinimized by liveSessionViewModel.roomMinimized.collectAsStateWithLifecycle()
-    val standaloneBoothOpen by liveSessionViewModel.standaloneBoothOpen.collectAsStateWithLifecycle()
-    val boothHardwareState by liveSessionViewModel.mediaEngine.hardwareState.collectAsStateWithLifecycle()
-    val boothBursts by liveSessionViewModel.boothBursts.collectAsStateWithLifecycle()
+    val isCreatingLiveSession by liveSessionViewModel.isCreatingSession.collectAsStateWithLifecycle()
+    val createLiveError by liveSessionViewModel.createSessionError.collectAsStateWithLifecycle()
     var showStartLiveSheet by remember { mutableStateOf(false) }
+    var startLiveInitialFormat by remember { mutableStateOf(LiveSessionFormat.PODCAST_DESK) }
 
     val continueWatching by watchProgressStore.entries.collectAsStateWithLifecycle()
     val autoDataSaverOnMobileData by dataSaverStore.autoDataSaverOnMobileData.collectAsStateWithLifecycle()
@@ -1190,7 +1190,6 @@ private fun SilverScreenAppShell(
         currentRoute?.startsWith("highlight_player") == true ||
         currentRoute == DetailRoutes.MATCH_DETAIL ||
         currentRoute == DetailRoutes.CURATOR_STUDIO ||
-        standaloneBoothOpen ||
         (activeSession != null && !roomMinimized)
 
     val hasEffectivePremiumAccess = entitlementState.hasPremiumAccess || adsUiState.hasActiveRewardedPass()
@@ -1506,9 +1505,15 @@ private fun SilverScreenAppShell(
             }
             if (showStartLiveSheet) {
                 StartLiveSessionSheet(
-                    onDismiss = { showStartLiveSheet = false },
-                    onCreateSession = { title, desc, format, quality, streamUrl, chapters, isPublic, cameraOn, scheduled ->
+                    initialFormat = startLiveInitialFormat,
+                    isSubmitting = isCreatingLiveSession,
+                    submitError = createLiveError,
+                    onClearError = liveSessionViewModel::clearCreateSessionError,
+                    onDismiss = {
+                        liveSessionViewModel.clearCreateSessionError()
                         showStartLiveSheet = false
+                    },
+                    onCreateSession = { title, desc, format, quality, streamUrl, chapters, isPublic, cameraOn, scheduled ->
                         liveSessionViewModel.startAndEnterLiveSession(
                             title = title,
                             description = desc,
@@ -1519,7 +1524,9 @@ private fun SilverScreenAppShell(
                             isPublic = isPublic,
                             enableCameraOnStart = cameraOn,
                             startScheduled = scheduled,
-                            onEnteredRoom = {}
+                            onEnteredRoom = {
+                                showStartLiveSheet = false
+                            }
                         )
                     }
                 )
@@ -1542,47 +1549,21 @@ private fun SilverScreenAppShell(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.TopCenter
                 ) {
-                    if (standaloneBoothOpen) {
-                        CameraBoothStudioScreen(
-                            hardwareState = boothHardwareState,
-                            localTakes = liveLobbyState.localTakes,
-                            floatingBursts = boothBursts,
-                            onClose = liveSessionViewModel::closeStandaloneCameraBooth,
-                            onBindCameraPreview = liveSessionViewModel::bindCameraPreview,
-                            onUnbindCamera = liveSessionViewModel.mediaEngine::unbindStudioCamera,
-                            onFlipCamera = liveSessionViewModel::flipCamera,
-                            onToggleTorch = liveSessionViewModel::toggleTorch,
-                            onSelectFilter = liveSessionViewModel::selectBoothFilter,
-                            onFilterIntensityChange = liveSessionViewModel::setBoothFilterIntensity,
-                            onSelectEmojiLens = liveSessionViewModel::selectBoothEmojiLens,
-                            onSelectCaptureMode = liveSessionViewModel::setBoothCaptureMode,
-                            onSetZoom = liveSessionViewModel::setBoothZoom,
-                            onSnapPhoto = { liveSessionViewModel.snapBoothPhoto() },
-                            onToggleRecordVideo = { liveSessionViewModel.toggleStandaloneBoothRecording() },
-                            onTriggerEmojiBurst = { emoji -> liveSessionViewModel.triggerEmojiBurst(emoji) },
-                            onPlayVideoTake = { take ->
-                                liveSessionViewModel.closeStandaloneCameraBooth()
-                                val dlState = MovieDownloadState(
-                                    movieId = take.id,
-                                    title = take.title,
-                                    localUri = take.contentUri,
-                                    phase = DownloadPhase.COMPLETED
-                                )
-                                navigateWithOptionalInterstitial(DetailRoutes.offlineMoviePlayer(dlState))
-                            },
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else if (activeSession != null && !roomMinimized) {
+                    if (activeSession != null && !roomMinimized) {
                         LiveSessionRoomScreen(
                             stageState = activeStageState,
                             onMinimize = liveSessionViewModel::minimizeRoom,
                             onLeaveOrEnd = liveSessionViewModel::leaveOrDismissStage,
                             onToggleMute = liveSessionViewModel::toggleMute,
+                            onSyncMicMonitor = liveSessionViewModel::syncMicMonitor,
                             onSetCameraEnabled = liveSessionViewModel::setCameraEnabled,
                             onBindCameraPreview = liveSessionViewModel::bindCameraPreview,
+                            onUnbindCamera = liveSessionViewModel.mediaEngine::unbindStudioCamera,
                             onFlipCamera = liveSessionViewModel::flipCamera,
                             onToggleTorch = liveSessionViewModel::toggleTorch,
                             onToggleHdRecording = liveSessionViewModel::toggleHdRecording,
+                            onSelectZoom = liveSessionViewModel::setBoothZoom,
+                            onSelectCaptureMode = liveSessionViewModel::selectCaptureMode,
                             onToggleRaiseHand = liveSessionViewModel::toggleRaiseHand,
                             onPromoteToCoHost = liveSessionViewModel::promoteToCoHost,
                             onMoveToAudience = liveSessionViewModel::moveToAudience,
@@ -1592,21 +1573,18 @@ private fun SilverScreenAppShell(
                             onSendLoungeMessage = liveSessionViewModel::sendLoungeMessage,
                             onCheerLoungeMessage = liveSessionViewModel::cheerLoungeMessage,
                             onPlayLocalTake = { take ->
-                                if (!take.isPhoto) {
-                                    val dlState = MovieDownloadState(
-                                        movieId = take.id,
-                                        title = take.title,
-                                        localUri = take.contentUri,
-                                        phase = DownloadPhase.COMPLETED
-                                    )
-                                    navigateWithOptionalInterstitial(DetailRoutes.offlineMoviePlayer(dlState))
-                                }
+                                val dlState = MovieDownloadState(
+                                    movieId = take.id,
+                                    title = take.title,
+                                    localUri = take.contentUri,
+                                    phase = DownloadPhase.COMPLETED
+                                )
+                                navigateWithOptionalInterstitial(DetailRoutes.offlineMoviePlayer(dlState))
                             },
                             onPromptSignIn = promptAccountSignIn,
                             onSelectBoothFilter = liveSessionViewModel::selectBoothFilter,
                             onFilterIntensityChange = liveSessionViewModel::setBoothFilterIntensity,
                             onSelectEmojiLens = liveSessionViewModel::selectBoothEmojiLens,
-                            onSnapBoothPhoto = { liveSessionViewModel.snapBoothPhoto() },
                             onTriggerEmojiBurst = { emoji -> liveSessionViewModel.triggerEmojiBurst(emoji) },
                             modifier = Modifier.fillMaxSize()
                         )
@@ -1712,14 +1690,15 @@ private fun SilverScreenAppShell(
                                 currentUserId = uid,
                                 activeLiveSessionId = activeSession?.id,
                                 onSelectLiveFormatFilter = liveSessionViewModel::selectFormatFilter,
-                                onOpenStartLiveSessionSheet = {
+                                onOpenStartLiveSessionSheet = { preferredFormat ->
                                     if (isSignedIn) {
+                                        startLiveInitialFormat = preferredFormat ?: LiveSessionFormat.PODCAST_DESK
+                                        liveSessionViewModel.clearCreateSessionError()
                                         showStartLiveSheet = true
                                     } else {
                                         promptAccountSignIn()
                                     }
                                 },
-                                onOpenCameraBooth = liveSessionViewModel::openStandaloneCameraBooth,
                                 onEnterLiveSession = { session ->
                                     liveSessionViewModel.enterExistingSession(session) {}
                                 },
@@ -1727,15 +1706,13 @@ private fun SilverScreenAppShell(
                                     liveSessionViewModel.deleteSession(session)
                                 },
                                 onPlayLocalTake = { take ->
-                                    if (!take.isPhoto) {
-                                        val dlState = MovieDownloadState(
-                                            movieId = take.id,
-                                            title = take.title,
-                                            localUri = take.contentUri,
-                                            phase = DownloadPhase.COMPLETED
-                                        )
-                                        navigateWithOptionalInterstitial(DetailRoutes.offlineMoviePlayer(dlState))
-                                    }
+                                    val dlState = MovieDownloadState(
+                                        movieId = take.id,
+                                        title = take.title,
+                                        localUri = take.contentUri,
+                                        phase = DownloadPhase.COMPLETED
+                                    )
+                                    navigateWithOptionalInterstitial(DetailRoutes.offlineMoviePlayer(dlState))
                                 },
                                 onRetry = discoverViewModel::retry
                             )

@@ -1,7 +1,14 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,25 +30,20 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -56,52 +58,53 @@ import com.example.model.LiveSession
 import com.example.model.LiveSessionFormat
 import com.example.model.LiveSessionStatus
 import com.example.model.LocalStudioRecording
-import com.example.util.MediaShareHelper
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.liveFormatAccent
 import com.example.ui.components.liveFormatIcon
 import com.example.ui.theme.AmberPrimary
 import com.example.ui.theme.EmeraldMatch
+import com.example.ui.theme.VioletGlow
 import com.example.ui.viewmodel.LiveSessionsLobbyUiState
+import com.example.util.MediaShareHelper
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.BroadcastTower
-import compose.icons.fontawesomeicons.solid.Camera
-import compose.icons.fontawesomeicons.solid.Clock
 import compose.icons.fontawesomeicons.solid.Play
+import compose.icons.fontawesomeicons.solid.ShareAlt
 import compose.icons.fontawesomeicons.solid.Trash
 import compose.icons.fontawesomeicons.solid.Users
 import compose.icons.fontawesomeicons.solid.Video
+import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LiveSessionsDiscoverContent(
     lobbyState: LiveSessionsLobbyUiState,
     currentUserId: String,
     activeSessionId: String?,
     onSelectFormatFilter: (LiveSessionFormat?) -> Unit,
-    onOpenStartSessionSheet: () -> Unit,
-    onOpenCameraBooth: () -> Unit = {},
+    onOpenStartSessionSheet: (LiveSessionFormat?) -> Unit,
     onEnterSession: (LiveSession) -> Unit,
     onDeleteSession: (LiveSession) -> Unit,
     onPlayLocalTake: (LocalStudioRecording) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var inspectingPhoto by remember { mutableStateOf<LocalStudioRecording?>(null) }
+    val context = LocalContext.current
+    val playableReplays = lobbyState.replaySessions.filter { it.hasPlayableBroadcastStream }
+    val showQuickFormatGrid = lobbyState.liveNowSessions.isEmpty() && lobbyState.upcomingSessions.isEmpty()
 
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
             .testTag("live_stage_lobby_list"),
-        contentPadding = PaddingValues(top = 6.dp, bottom = 28.dp),
+        contentPadding = PaddingValues(top = 6.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item(key = "live_stage_hero") {
             LiveStageStudioHeroCard(
                 liveCount = lobbyState.liveNowSessions.size,
                 takesCount = lobbyState.localTakes.size,
-                onStartBroadcastClick = onOpenStartSessionSheet,
-                onOpenCameraBoothClick = onOpenCameraBooth
+                isSignedIn = lobbyState.isSignedIn,
+                onStartBroadcastClick = { onOpenStartSessionSheet(lobbyState.selectedFormatFilter) }
             )
         }
 
@@ -168,24 +171,44 @@ fun LiveSessionsDiscoverContent(
             }
         }
 
+        if (showQuickFormatGrid) {
+            item(key = "hdr_studio_formats") {
+                SectionHeader(
+                    title = "STUDIO FORMATS",
+                    subtitle = "Tap a template to open your stage pre-configured"
+                )
+            }
+            item(key = "studio_format_grid") {
+                StudioQuickLaunchGrid(
+                    selectedFilter = lobbyState.selectedFormatFilter,
+                    onLaunchFormat = { format -> onOpenStartSessionSheet(format) }
+                )
+            }
+        }
+
         if (lobbyState.localTakes.isNotEmpty()) {
             item(key = "hdr_studio_takes") {
                 SectionHeader(
-                    title = "BOOTH GALLERY & STUDIO TAKES",
-                    subtitle = "1080p filtered MP4 clips & HD Booth photos saved on device"
+                    title = "SAVED STUDIO BROADCASTS",
+                    subtitle = "1080p & 720p filtered MP4 takes saved on device"
                 )
             }
             items(lobbyState.localTakes, key = { "take_${it.id}" }) { take ->
                 LocalStudioTakeCard(
                     take = take,
-                    onPlay = {
-                        if (take.isPhoto) inspectingPhoto = take else onPlayLocalTake(take)
+                    onPlay = { onPlayLocalTake(take) },
+                    onShare = {
+                        MediaShareHelper.shareLocalMedia(
+                            context = context,
+                            title = take.title,
+                            rawUriString = take.contentUri,
+                            isPhoto = false
+                        )
                     }
                 )
             }
         }
 
-        val playableReplays = lobbyState.replaySessions.filter { it.hasPlayableBroadcastStream }
         if (playableReplays.isNotEmpty()) {
             item(key = "hdr_replays") {
                 SectionHeader(
@@ -203,72 +226,6 @@ fun LiveSessionsDiscoverContent(
                 )
             }
         }
-
-        if (lobbyState.liveNowSessions.isEmpty() &&
-            lobbyState.upcomingSessions.isEmpty() &&
-            lobbyState.localTakes.isEmpty()
-        ) {
-            item(key = "empty_live_stage") {
-                EmptyLiveStageCard(onStartBroadcastClick = onOpenStartSessionSheet)
-            }
-        }
-    }
-
-    inspectingPhoto?.let { photo ->
-        val ctx = LocalContext.current
-        ModalBottomSheet(
-            onDismissRequest = { inspectingPhoto = null },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                SubcomposeAsyncImage(
-                    model = photo.contentUri,
-                    contentDescription = photo.title,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(360.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                )
-                Text(
-                    text = photo.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "${photo.qualityLabel} • ${photo.formattedSize}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Button(
-                    onClick = {
-                        MediaShareHelper.shareLocalMedia(
-                            context = ctx,
-                            title = photo.title,
-                            rawUriString = photo.contentUri,
-                            isPhoto = true
-                        )
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = EmeraldMatch,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("discover_share_photo_button")
-                ) {
-                    Text("Share HD Booth Photo", fontWeight = FontWeight.Bold)
-                }
-            }
-        }
     }
 }
 
@@ -276,128 +233,265 @@ fun LiveSessionsDiscoverContent(
 private fun LiveStageStudioHeroCard(
     liveCount: Int,
     takesCount: Int,
-    onStartBroadcastClick: () -> Unit,
-    onOpenCameraBoothClick: () -> Unit
+    isSignedIn: Boolean,
+    onStartBroadcastClick: () -> Unit
 ) {
+    val pulseTransition = rememberInfiniteTransition(label = "hero_live_pulse")
+    val liveDotAlpha by pulseTransition.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(950, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "live_dot"
+    )
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.45f))
+        border = BorderStroke(
+            width = 1.dp,
+            brush = Brush.linearGradient(
+                colors = listOf(
+                    EmeraldMatch.copy(alpha = 0.55f),
+                    AmberPrimary.copy(alpha = 0.45f)
+                )
+            )
+        )
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(
-                    Brush.linearGradient(
+                    Brush.radialGradient(
                         colors = listOf(
-                            EmeraldMatch.copy(alpha = 0.16f),
-                            AmberPrimary.copy(alpha = 0.10f),
+                            EmeraldMatch.copy(alpha = 0.14f),
+                            VioletGlow.copy(alpha = 0.08f),
                             MaterialTheme.colorScheme.surfaceContainerLow
                         )
                     )
                 )
                 .padding(18.dp)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = EmeraldMatch.copy(alpha = 0.2f),
-                        border = BorderStroke(0.75.dp, EmeraldMatch.copy(alpha = 0.6f))
+                        shape = CircleShape,
+                        color = EmeraldMatch.copy(alpha = 0.16f),
+                        border = BorderStroke(0.75.dp, EmeraldMatch.copy(alpha = 0.55f))
                     ) {
-                        Text(
-                            text = "FREE FOREVER • 1080p STUDIO",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = EmeraldMatch,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .alpha(if (liveCount > 0) liveDotAlpha else 1f)
+                                    .clip(CircleShape)
+                                    .background(EmeraldMatch)
+                            )
+                            Text(
+                                text = if (liveCount > 0) "$liveCount ON AIR NOW" else "1080p HD BROADCAST STUDIO",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 0.6.sp,
+                                color = EmeraldMatch
+                            )
+                        }
                     }
 
                     Text(
-                        text = "$liveCount On Air • $takesCount Takes",
+                        text = "$takesCount Saved ${if (takesCount == 1) "Take" else "Takes"}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = AmberPrimary,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
 
-                Text(
-                    text = stringResource(R.string.live_stage_headline),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = stringResource(R.string.live_stage_headline),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = stringResource(R.string.live_stage_subheadline),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
 
-                Text(
-                    text = stringResource(R.string.live_stage_subheadline),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
+                // Studio Capabilities Strip
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Button(
-                        onClick = onStartBroadcastClick,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = EmeraldMatch,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
-                        ),
-                        shape = MaterialTheme.shapes.medium,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("live_stage_go_live_button")
-                    ) {
-                        Icon(
-                            imageVector = FontAwesomeIcons.Solid.BroadcastTower,
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.action_go_live),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1
-                        )
+                    listOf("1080p Cam", "48kHz Mic", "2025 FX & AR").forEach { spec ->
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+                            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(vertical = 6.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = spec,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1
+                                )
+                            }
+                        }
                     }
+                }
 
-                    OutlinedButton(
-                        onClick = onOpenCameraBoothClick,
-                        border = BorderStroke(1.25.dp, AmberPrimary),
-                        shape = MaterialTheme.shapes.medium,
+                Button(
+                    onClick = onStartBroadcastClick,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (isSignedIn) EmeraldMatch else AmberPrimary,
+                        contentColor = Color.Black
+                    ),
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("live_stage_go_live_button")
+                ) {
+                    Icon(
+                        imageVector = FontAwesomeIcons.Solid.BroadcastTower,
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(
+                            if (isSignedIn) R.string.action_go_live else R.string.action_sign_in_go_live
+                        ),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StudioQuickLaunchGrid(
+    selectedFilter: LiveSessionFormat?,
+    onLaunchFormat: (LiveSessionFormat) -> Unit
+) {
+    val formatsToShow = if (selectedFilter != null) {
+        listOf(selectedFilter)
+    } else {
+        LiveSessionFormat.entries
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        formatsToShow.chunked(2).forEach { pair ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                pair.forEach { format ->
+                    val accent = liveFormatAccent(format)
+                    Surface(
+                        onClick = { onLaunchFormat(format) },
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(0.75.dp, accent.copy(alpha = 0.42f)),
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp)
-                            .testTag("live_stage_open_camerabooth_button")
+                            .testTag("studio_quick_launch_${format.id}")
                     ) {
-                        Icon(
-                            imageVector = FontAwesomeIcons.Solid.Camera,
-                            contentDescription = null,
-                            tint = AmberPrimary,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "CameraBooth 2025",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = AmberPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(
+                                            accent.copy(alpha = 0.12f),
+                                            Color.Transparent
+                                        )
+                                    )
+                                )
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = accent.copy(alpha = 0.18f),
+                                    border = BorderStroke(0.75.dp, accent.copy(alpha = 0.5f)),
+                                    modifier = Modifier.size(34.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = liveFormatIcon(format),
+                                            contentDescription = null,
+                                            tint = accent,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = "Launch",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = accent
+                                )
+                            }
+
+                            Text(
+                                text = format.label,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+
+                            Text(
+                                text = format.tagline,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                lineHeight = 15.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
+                }
+                if (pair.size == 1) {
+                    Spacer(modifier = Modifier.weight(1f))
                 }
             }
         }
@@ -408,7 +502,7 @@ private fun LiveStageStudioHeroCard(
 private fun FormatFilterChip(
     label: String,
     selected: Boolean,
-    accent: androidx.compose.ui.graphics.Color,
+    accent: Color,
     onClick: () -> Unit,
     testTag: String
 ) {
@@ -446,16 +540,16 @@ private fun LiveSessionLobbyCard(
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .testTag("live_session_card_${session.id}"),
-        shape = MaterialTheme.shapes.medium,
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         border = BorderStroke(
-            width = if (isCurrentlyJoined) 1.25.dp else 0.75.dp,
-            color = if (isCurrentlyJoined) EmeraldMatch else accent.copy(alpha = 0.4f)
+            width = if (isCurrentlyJoined) 1.5.dp else 0.85.dp,
+            color = if (isCurrentlyJoined) EmeraldMatch else accent.copy(alpha = 0.42f)
         )
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -555,14 +649,20 @@ private fun LiveSessionLobbyCard(
             if (session.agendaItems.isNotEmpty()) {
                 val activeChapter = session.agendaItems.getOrNull(session.activeAgendaIndex)
                     ?: session.agendaItems.first()
-                Text(
-                    text = "Agenda: $activeChapter (${session.agendaItems.size} chapters)",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = accent,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = accent.copy(alpha = 0.10f)
+                ) {
+                    Text(
+                        text = "Topic ${session.activeAgendaIndex + 1}/${session.agendaItems.size}: $activeChapter",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = accent,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                    )
+                }
             }
 
             Row(
@@ -572,41 +672,78 @@ private fun LiveSessionLobbyCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(
-                        imageVector = FontAwesomeIcons.Solid.Users,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(12.dp)
-                    )
-                    Text(
-                        text = "${session.hostName.ifBlank { "Host" }} • ${session.participantCount} on stage",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(accent.copy(alpha = 0.18f))
+                            .border(0.75.dp, accent.copy(alpha = 0.5f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (session.hostPhotoUrl.startsWith("https://")) {
+                            SubcomposeAsyncImage(
+                                model = session.hostPhotoUrl,
+                                contentDescription = session.hostName,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Text(
+                                text = session.hostName.trim().take(1).uppercase(Locale.US).ifBlank { "H" },
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = accent
+                            )
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = session.hostName.ifBlank { "SilverScreen Host" },
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = FontAwesomeIcons.Solid.Users,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(10.dp)
+                            )
+                            Text(
+                                text = "${session.participantCount} on stage",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                 }
 
                 Button(
                     onClick = onEnter,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (isCurrentlyJoined) EmeraldMatch else accent,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
+                        contentColor = Color.Black
                     ),
-                    shape = MaterialTheme.shapes.small,
-                    contentPadding = PaddingValues(horizontal = 14.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp),
                     modifier = Modifier
-                        .height(40.dp)
+                        .height(42.dp)
                         .testTag("enter_session_${session.id}")
                 ) {
                     Text(
                         text = if (isCurrentlyJoined) {
-                            "Rejoin Stage"
+                            "Rejoin"
                         } else if (session.status == LiveSessionStatus.ENDED) {
-                            stringResource(R.string.action_watch_replay)
+                            "Watch Replay"
                         } else {
                             stringResource(R.string.action_join_stage)
                         },
@@ -622,7 +759,8 @@ private fun LiveSessionLobbyCard(
 @Composable
 private fun LocalStudioTakeCard(
     take: LocalStudioRecording,
-    onPlay: () -> Unit
+    onPlay: () -> Unit,
+    onShare: () -> Unit
 ) {
     Surface(
         onClick = onPlay,
@@ -630,40 +768,29 @@ private fun LocalStudioTakeCard(
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .testTag("local_take_${take.id}"),
-        shape = MaterialTheme.shapes.medium,
+        shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            if (take.isPhoto) {
-                SubcomposeAsyncImage(
-                    model = take.contentUri,
-                    contentDescription = take.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                )
-            } else {
-                Surface(
-                    shape = CircleShape,
-                    color = EmeraldMatch.copy(alpha = 0.16f),
-                    modifier = Modifier.size(40.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = FontAwesomeIcons.Solid.Video,
-                            contentDescription = null,
-                            tint = EmeraldMatch,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
+            Surface(
+                shape = CircleShape,
+                color = EmeraldMatch.copy(alpha = 0.16f),
+                modifier = Modifier.size(40.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = FontAwesomeIcons.Solid.Video,
+                        contentDescription = null,
+                        tint = EmeraldMatch,
+                        modifier = Modifier.size(16.dp)
+                    )
                 }
             }
             Column(modifier = Modifier.weight(1f)) {
@@ -680,86 +807,41 @@ private fun LocalStudioTakeCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            IconButton(
+                onClick = onShare,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("share_take_${take.id}")
+            ) {
+                Icon(
+                    imageVector = FontAwesomeIcons.Solid.ShareAlt,
+                    contentDescription = stringResource(R.string.cd_share_take),
+                    tint = AmberPrimary,
+                    modifier = Modifier.size(15.dp)
+                )
+            }
             Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = EmeraldMatch.copy(alpha = 0.16f)
+                shape = RoundedCornerShape(9.dp),
+                color = EmeraldMatch.copy(alpha = 0.18f)
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Icon(
-                        imageVector = if (take.isPhoto) FontAwesomeIcons.Solid.Camera else FontAwesomeIcons.Solid.Play,
+                        imageVector = FontAwesomeIcons.Solid.Play,
                         contentDescription = null,
                         tint = EmeraldMatch,
                         modifier = Modifier.size(11.dp)
                     )
                     Text(
-                        text = if (take.isPhoto) "View" else stringResource(R.string.action_watch_replay),
+                        text = "Watch",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = EmeraldMatch
                     )
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun EmptyLiveStageCard(
-    onStartBroadcastClick: () -> Unit
-) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier.size(48.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = FontAwesomeIcons.Solid.Clock,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-            Text(
-                text = "No Live Stages On Air Yet",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = "Be the first to open a 1080p Studio Podcast, Roundtable, or Meeting Room with live chapters & emoji lounge.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Button(
-                onClick = onStartBroadcastClick,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                ),
-                modifier = Modifier.height(44.dp)
-            ) {
-                Text("Open First Stage", fontWeight = FontWeight.Bold)
             }
         }
     }

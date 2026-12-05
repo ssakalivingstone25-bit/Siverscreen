@@ -7,7 +7,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.repository.LiveSessionRepository
 import com.example.data.repository.WatchPartyRepository
-import com.example.model.CameraBoothCaptureMode
 import com.example.model.CameraBoothFilter
 import com.example.model.CameraEmojiLens
 import com.example.model.FloatingEmojiBurst
@@ -81,19 +80,20 @@ class LiveSessionViewModel(
     private val selectedFormatFilter = MutableStateFlow<LiveSessionFormat?>(null)
     private val activeSessionId = MutableStateFlow<String?>(null)
     private val isRoomMinimized = MutableStateFlow(false)
-    private val isStandaloneBoothOpen = MutableStateFlow(false)
     private val localMuted = MutableStateFlow(true)
     private val localCameraOn = MutableStateFlow(false)
     private val localHandRaised = MutableStateFlow(false)
     private val isSendingChat = MutableStateFlow(false)
+    private val _isCreatingSession = MutableStateFlow(false)
+    private val _createSessionError = MutableStateFlow<String?>(null)
     private val floatingBurstsFlow = MutableStateFlow<List<FloatingEmojiBurst>>(emptyList())
     private var burstSeq = 0L
 
+    val isCreatingSession: StateFlow<Boolean> = _isCreatingSession
+    val createSessionError: StateFlow<String?> = _createSessionError
+
     private val _events = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val events: SharedFlow<String> = _events.asSharedFlow()
-
-    val standaloneBoothOpen: StateFlow<Boolean> = isStandaloneBoothOpen
-    val boothBursts: StateFlow<List<FloatingEmojiBurst>> = floatingBurstsFlow
 
     init {
         viewModelScope.launch {
@@ -203,6 +203,10 @@ class LiveSessionViewModel(
         selectedFormatFilter.value = format
     }
 
+    fun clearCreateSessionError() {
+        _createSessionError.value = null
+    }
+
     fun startAndEnterLiveSession(
         title: String,
         description: String,
@@ -216,9 +220,15 @@ class LiveSessionViewModel(
         onEnteredRoom: (LiveSession) -> Unit
     ) {
         if (!isSignedIn) {
-            _events.tryEmit("Sign in with Google to host a Live Stage session.")
+            val msg = "Sign in with Google to host a Live Stage session."
+            _createSessionError.value = msg
+            _events.tryEmit(msg)
             return
         }
+        if (_isCreatingSession.value) return
+        _isCreatingSession.value = true
+        _createSessionError.value = null
+
         viewModelScope.launch {
             liveSessionRepository.createAndHostSession(
                 hostId = currentUserId,
@@ -234,6 +244,8 @@ class LiveSessionViewModel(
                 cameraActive = enableCameraOnStart,
                 startScheduled = startScheduled
             ).onSuccess { created ->
+                _isCreatingSession.value = false
+                _createSessionError.value = null
                 activeSessionId.value = created.id
                 isRoomMinimized.value = false
                 localMuted.value = false
@@ -244,9 +256,26 @@ class LiveSessionViewModel(
                 }
                 onEnteredRoom(created)
             }.onFailure { err ->
-                _events.tryEmit(err.localizedMessage ?: "Could not launch Live Stage.")
+                _isCreatingSession.value = false
+                val msg = err.localizedMessage ?: "Could not launch Live Stage."
+                _createSessionError.value = msg
+                _events.tryEmit(msg)
             }
         }
+    }
+
+    fun syncMicMonitor(hasAudioPermission: Boolean) {
+        val current = activeStageState.value
+        if (current.session == null) return
+        if (hasAudioPermission && !current.isMuted && !current.isCameraOn && !current.hardwareState.isVideoRecording) {
+            mediaEngine.startMicMeter(isMuted = false)
+        } else if (current.isMuted) {
+            mediaEngine.stopMicMeter()
+        }
+    }
+
+    fun selectCaptureMode(mode: com.example.model.CameraBoothCaptureMode) {
+        mediaEngine.selectCaptureMode(mode)
     }
 
     fun enterExistingSession(session: LiveSession, onEnteredRoom: (LiveSession) -> Unit) {
@@ -256,6 +285,9 @@ class LiveSessionViewModel(
         localMuted.value = !amHost
         localCameraOn.value = amHost && session.cameraActive
         localHandRaised.value = false
+        if (amHost && !session.cameraActive) {
+            mediaEngine.startMicMeter(isMuted = false)
+        }
         onEnteredRoom(session)
 
         if (isSignedIn) {
@@ -382,16 +414,6 @@ class LiveSessionViewModel(
         mediaEngine.toggleTorch()
     }
 
-    fun openStandaloneCameraBooth() {
-        isStandaloneBoothOpen.value = true
-    }
-
-    fun closeStandaloneCameraBooth() {
-        mediaEngine.stopStudioRecording()
-        mediaEngine.unbindStudioCamera()
-        isStandaloneBoothOpen.value = false
-    }
-
     fun selectBoothFilter(filter: CameraBoothFilter) {
         mediaEngine.selectFilter(filter)
     }
@@ -406,39 +428,6 @@ class LiveSessionViewModel(
 
     fun setBoothZoom(zoom: Float) {
         mediaEngine.setLinearZoom(zoom)
-    }
-
-    fun setBoothCaptureMode(
-        mode: CameraBoothCaptureMode,
-        lifecycleOwner: LifecycleOwner,
-        previewView: PreviewView?
-    ) {
-        val quality = activeStageState.value.session?.qualityPreset ?: LiveQualityPreset.FHD_1080P
-        mediaEngine.setBoothCaptureMode(mode, lifecycleOwner, previewView, quality)
-    }
-
-    fun snapBoothPhoto(customTitle: String? = null) {
-        val title = customTitle ?: activeStageState.value.session?.title ?: "SilverScreen Booth"
-        mediaEngine.captureBoothPhoto(title) { saved ->
-            if (saved != null) {
-                _events.tryEmit("Saved ${saved.filterName} HD photo to Booth Gallery")
-            }
-        }
-    }
-
-    fun toggleStandaloneBoothRecording(customTitle: String = "CameraBooth") {
-        if (mediaEngine.hardwareState.value.isVideoRecording) {
-            mediaEngine.stopStudioRecording()
-            return
-        }
-        mediaEngine.startStudioRecording(
-            sessionTitle = customTitle,
-            qualityPreset = LiveQualityPreset.FHD_1080P
-        ) { saved ->
-            if (saved != null) {
-                _events.tryEmit("Saved ${saved.qualityLabel} take: ${saved.title}")
-            }
-        }
     }
 
     fun triggerEmojiBurst(emoji: String, count: Int = 5) {

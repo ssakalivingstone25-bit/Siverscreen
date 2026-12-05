@@ -185,12 +185,10 @@ data class LocalStudioRecording(
     val sizeBytes: Long,
     val qualityLabel: String,
     val createdAtMs: Long,
-    val isPhoto: Boolean = false,
     val filterName: String = "Natural"
 ) {
     val formattedDuration: String
         get() {
-            if (isPhoto) return "HD Photo"
             val totalSecs = (durationMs / 1000L).coerceAtLeast(0L)
             val mins = totalSecs / 60L
             val secs = totalSecs % 60L
@@ -210,9 +208,9 @@ enum class CameraBoothCaptureMode(
     val label: String,
     val maxDurationSeconds: Long?
 ) {
-    PHOTO("photo", "Photo Booth", null),
-    REEL_15S("reel_15s", "15s Reel", 15L),
-    STUDIO_60S("studio_60s", "60s Studio", 60L)
+    REEL_15S("reel_15s", "15s Clip", 15L),
+    STUDIO_60S("studio_60s", "60s Stage", 60L),
+    CONTINUOUS("continuous", "Full Broadcast HD", null)
 }
 
 enum class CameraBoothFilter(

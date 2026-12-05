@@ -193,6 +193,48 @@ service cloud.firestore {
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
+    function isValidLiveSession(data) {
+      return data.hostId is string && data.hostId.size() >= 1 && data.hostId.size() <= 128 &&
+             data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 80 &&
+             data.hostPhotoUrl is string && data.hostPhotoUrl.size() <= 1000 &&
+             (data.hostPhotoUrl == '' || data.hostPhotoUrl.matches('^https://.*')) &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.description is string && data.description.size() <= 1000 &&
+             data.format is string && data.format in ['podcast_desk', 'hd_video_cast', 'roundtable', 'meeting_room'] &&
+             data.qualityPreset is string && data.qualityPreset in ['1080p_fhd', '720p_hd', 'audio_studio'] &&
+             data.streamUrl is string && data.streamUrl.size() <= 1000 &&
+             (data.streamUrl == '' || data.streamUrl.matches('^https://.*')) &&
+             data.replayUrl is string && data.replayUrl.size() <= 1000 &&
+             (data.replayUrl == '' || data.replayUrl.matches('^https://.*')) &&
+             data.agendaItems is list && data.agendaItems.size() <= 12 &&
+             (data.agendaItems.size() == 0 || data.agendaItems[0] is string) &&
+             data.activeAgendaIndex is int && data.activeAgendaIndex >= 0 && data.activeAgendaIndex <= 11 &&
+             data.speakerIds is list && data.speakerIds.size() <= 50 &&
+             (data.speakerIds.size() == 0 || data.speakerIds[0] is string) &&
+             data.participantCount is int && data.participantCount >= 0 && data.participantCount <= 10000 &&
+             data.status is string && data.status in ['live', 'scheduled', 'ended'] &&
+             data.isPublic is bool &&
+             data.isRecording is bool &&
+             data.cameraActive is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidLiveSessionParticipant(data, sessionId) {
+      return data.sessionId is string && data.sessionId == sessionId &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.photoUrl is string && data.photoUrl.size() <= 1000 &&
+             (data.photoUrl == '' || data.photoUrl.matches('^https://.*')) &&
+             data.role is string && data.role in ['host', 'co_host', 'listener'] &&
+             data.handRaised is bool &&
+             data.muted is bool &&
+             data.speaking is bool &&
+             data.cameraOn is bool &&
+             data.joinedAt is timestamp && data.joinedAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
     match /admins/{adminId} {
       allow get: if isSignedIn() && request.auth.uid == adminId && isValidId(adminId);
       allow list, create, update, delete: if false;
@@ -521,32 +563,85 @@ service cloud.firestore {
       allow create: if isSignedIn() &&
                        isValidId(sessionId) &&
                        incoming().hostId == request.auth.uid &&
-                       incoming().title is string && incoming().title.size() >= 1 && incoming().title.size() <= 120 &&
-                       incoming().format in ['podcast_desk', 'hd_video_cast', 'roundtable', 'meeting_room'] &&
-                       incoming().qualityPreset in ['1080p_fhd', '720p_hd', 'audio_studio'] &&
-                       incoming().status in ['live', 'scheduled', 'ended'] &&
-                       incoming().isPublic is bool;
+                       incoming().keys().hasAll([
+                         'hostId', 'hostName', 'hostPhotoUrl', 'title', 'description',
+                         'format', 'qualityPreset', 'streamUrl', 'replayUrl',
+                         'agendaItems', 'activeAgendaIndex', 'speakerIds',
+                         'participantCount', 'status', 'isPublic', 'isRecording',
+                         'cameraActive', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'hostId', 'hostName', 'hostPhotoUrl', 'title', 'description',
+                         'format', 'qualityPreset', 'streamUrl', 'replayUrl',
+                         'agendaItems', 'activeAgendaIndex', 'speakerIds',
+                         'participantCount', 'status', 'isPublic', 'isRecording',
+                         'cameraActive', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidLiveSession(incoming());
 
-      allow update: if isSignedIn() && isValidId(sessionId) && (
-        existing().hostId == request.auth.uid ||
-        incoming().diff(existing()).affectedKeys().hasOnly(['participantCount', 'updatedAt'])
-      );
+      allow update: if isSignedIn() &&
+                       isValidId(sessionId) &&
+                       isValidLiveSession(incoming()) &&
+                       incoming().hostId == existing().hostId &&
+                       incoming().createdAt == existing().createdAt && (
+                         (existing().hostId == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'title', 'description', 'format', 'qualityPreset',
+                            'streamUrl', 'replayUrl', 'agendaItems', 'activeAgendaIndex',
+                            'speakerIds', 'participantCount', 'status', 'isPublic',
+                            'isRecording', 'cameraActive', 'updatedAt'
+                          ])) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['participantCount', 'updatedAt'])
+                       );
 
       allow delete: if isSignedIn() && isValidId(sessionId) &&
                        (existing().hostId == request.auth.uid || isCuratorAdmin());
 
       match /participants/{participantId} {
-        allow list, get: if isSignedIn() && isValidId(sessionId) && isValidId(participantId);
+        allow list: if isSignedIn() && isValidId(sessionId);
+        allow get: if isSignedIn() && isValidId(sessionId) && isValidId(participantId);
+
         allow create: if isSignedIn() &&
                          isValidId(sessionId) &&
                          isValidId(participantId) &&
                          participantId == request.auth.uid &&
-                         incoming().userId == request.auth.uid;
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll([
+                           'sessionId', 'userId', 'displayName', 'photoUrl', 'role',
+                           'handRaised', 'muted', 'speaking', 'cameraOn',
+                           'joinedAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'sessionId', 'userId', 'displayName', 'photoUrl', 'role',
+                           'handRaised', 'muted', 'speaking', 'cameraOn',
+                           'joinedAt', 'updatedAt'
+                         ]) &&
+                         isValidLiveSessionParticipant(incoming(), sessionId) &&
+                         (
+                           (incoming().role == 'host' &&
+                            get(/databases/$(database)/documents/liveSessions/$(sessionId)).data.hostId == request.auth.uid) ||
+                           incoming().role == 'listener'
+                         );
+
         allow update: if isSignedIn() &&
                          isValidId(sessionId) &&
                          isValidId(participantId) &&
-                         (participantId == request.auth.uid ||
-                          get(/databases/$(database)/documents/liveSessions/$(sessionId)).data.hostId == request.auth.uid);
+                         isValidLiveSessionParticipant(incoming(), sessionId) &&
+                         incoming().sessionId == existing().sessionId &&
+                         incoming().userId == existing().userId &&
+                         incoming().joinedAt == existing().joinedAt && (
+                           (participantId == request.auth.uid &&
+                            incoming().role == existing().role &&
+                            incoming().diff(existing()).affectedKeys().hasOnly([
+                              'displayName', 'photoUrl', 'handRaised', 'muted',
+                              'speaking', 'cameraOn', 'updatedAt'
+                            ])) ||
+                           (get(/databases/$(database)/documents/liveSessions/$(sessionId)).data.hostId == request.auth.uid &&
+                            incoming().diff(existing()).affectedKeys().hasOnly([
+                              'role', 'muted', 'handRaised', 'speaking', 'updatedAt'
+                            ]))
+                         );
+
         allow delete: if isSignedIn() &&
                          isValidId(sessionId) &&
                          isValidId(participantId) &&

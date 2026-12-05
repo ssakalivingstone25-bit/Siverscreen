@@ -56,8 +56,28 @@ fun handleFirestoreError(
 }
 
 object FirestoreErrorHandler {
+    fun toUserFriendlyMessage(exception: Throwable, action: String): String {
+        val causes = generateSequence(exception) { it.cause }
+        val firestoreError = causes.firstOrNull { it is FirebaseFirestoreException }
+            as? FirebaseFirestoreException
+
+        return when (firestoreError?.code) {
+            FirebaseFirestoreException.Code.PERMISSION_DENIED ->
+                "Unable to $action right now. Please sign in with Google or try again."
+            FirebaseFirestoreException.Code.UNAUTHENTICATED ->
+                "Please sign in with Google to $action."
+            FirebaseFirestoreException.Code.UNAVAILABLE,
+            FirebaseFirestoreException.Code.DEADLINE_EXCEEDED ->
+                "Network connection issue while trying to $action. Check your internet and retry."
+            FirebaseFirestoreException.Code.NOT_FOUND ->
+                "This stage session is no longer available."
+            else ->
+                "Could not $action right now. Please try again."
+        }
+    }
+
     fun handleError(e: Throwable, action: String): Exception {
-        val msg = handleFirestoreError(e, OperationType.WRITE, action)
-        return Exception(msg, e)
+        handleFirestoreError(e, OperationType.WRITE, action)
+        return Exception(toUserFriendlyMessage(e, action), e)
     }
 }
