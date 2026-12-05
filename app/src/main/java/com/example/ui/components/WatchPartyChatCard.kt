@@ -1,19 +1,23 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -40,12 +44,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.model.ChatEmojiCatalog
+import com.example.model.ChatEmojiCategory
 import com.example.model.WatchPartyMessage
 import com.example.model.WatchPartyReaction
 import com.example.ui.theme.AmberHighlight
@@ -53,13 +60,6 @@ import com.example.ui.theme.AmberPrimary
 import com.example.ui.theme.EmeraldMatch
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
-import compose.icons.fontawesomeicons.solid.CommentDots
-import compose.icons.fontawesomeicons.solid.Fire
-import compose.icons.fontawesomeicons.solid.Futbol
-import compose.icons.fontawesomeicons.solid.Hands
-import compose.icons.fontawesomeicons.solid.Heart
-import compose.icons.fontawesomeicons.solid.LaughBeam
-import compose.icons.fontawesomeicons.solid.MicrophoneAlt
 import compose.icons.fontawesomeicons.solid.PaperPlane
 
 @Composable
@@ -75,7 +75,16 @@ fun WatchPartyChatCard(
     modifier: Modifier = Modifier
 ) {
     var textInput by remember(roomId) { mutableStateOf("") }
-    var selectedReaction by remember(roomId) { mutableStateOf(WatchPartyReaction.CHAT) }
+    var showEmojiPicker by remember(roomId) { mutableStateOf(false) }
+    var selectedCategory by remember(roomId) { mutableStateOf(ChatEmojiCategory.REACTIONS) }
+
+    val appendEmoji: (String) -> Unit = { emoji ->
+        if (textInput.length + emoji.length <= 280) {
+            textInput += emoji
+        }
+    }
+
+    val canSend = textInput.trim().isNotEmpty()
 
     Card(
         modifier = modifier
@@ -133,7 +142,7 @@ fun WatchPartyChatCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(210.dp)
+                    .height(170.dp)
                     .clip(MaterialTheme.shapes.medium)
                     .background(MaterialTheme.colorScheme.surfaceContainer)
                     .padding(10.dp)
@@ -157,7 +166,7 @@ fun WatchPartyChatCard(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "Room is open — drop the first reaction or comment!",
+                                text = "Room is open — write a message or drop an emoji!",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -206,40 +215,29 @@ fun WatchPartyChatCard(
                     )
                 }
             } else {
+                // Quick Real Unicode Emoji Strip (tapping inserts directly into the message)
                 LazyRow(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("watch_party_quick_emojis"),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    items(WatchPartyReaction.entries, key = { it.code }) { reaction ->
-                        val isSelected = selectedReaction == reaction
-                        val accent = reactionAccentColor(reaction)
+                    items(ChatEmojiCatalog.quickBarEmojis, key = { it }) { emoji ->
                         Surface(
-                            onClick = { selectedReaction = reaction },
+                            onClick = { appendEmoji(emoji) },
                             shape = RoundedCornerShape(10.dp),
-                            color = if (isSelected) accent.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceContainer,
-                            border = BorderStroke(
-                                width = if (isSelected) 1.dp else 0.5.dp,
-                                color = if (isSelected) accent else MaterialTheme.colorScheme.outlineVariant
-                            ),
-                            modifier = Modifier.height(34.dp)
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier
+                                .size(width = 44.dp, height = 38.dp)
+                                .semantics { contentDescription = "Insert emoji $emoji" }
+                                .testTag("watch_party_quick_emoji_$emoji")
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                modifier = Modifier.padding(horizontal = 10.dp)
-                            ) {
-                                Icon(
-                                    imageVector = reactionIcon(reaction),
-                                    contentDescription = null,
-                                    tint = if (isSelected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(12.dp)
-                                )
+                            Box(contentAlignment = Alignment.Center) {
                                 Text(
-                                    text = reaction.label,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isSelected) accent else MaterialTheme.colorScheme.onSurfaceVariant
+                                    text = emoji,
+                                    fontSize = 18.sp
                                 )
                             }
                         }
@@ -256,34 +254,134 @@ fun WatchPartyChatCard(
                         onValueChange = { if (it.length <= 280) textInput = it },
                         placeholder = {
                             val hintName = currentUserName.trim().takeIf { it.isNotBlank() } ?: "Fan"
-                            Text("Comment as $hintName...", fontSize = 13.sp)
+                            Text("Message as $hintName...", fontSize = 13.sp)
+                        },
+                        trailingIcon = {
+                            IconButton(
+                                onClick = { showEmojiPicker = !showEmojiPicker },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("watch_party_emoji_toggle")
+                            ) {
+                                Text(
+                                    text = if (showEmojiPicker) "⌨️" else "😀",
+                                    fontSize = 18.sp
+                                )
+                            }
                         },
                         shape = MaterialTheme.shapes.medium,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("watch_party_input_field"),
-                        maxLines = 2,
+                        maxLines = 3,
                         textStyle = MaterialTheme.typography.bodyMedium
                     )
                     IconButton(
+                        enabled = canSend,
                         onClick = {
                             val trimmed = textInput.trim()
-                            val outboundText = trimmed.ifBlank { selectedReaction.defaultQuickMessage }
-                            onSendMessage(outboundText, selectedReaction)
-                            textInput = ""
+                            if (trimmed.isNotEmpty()) {
+                                val inferredReaction = WatchPartyReaction.inferFromText(trimmed)
+                                onSendMessage(trimmed, inferredReaction)
+                                textInput = ""
+                                showEmojiPicker = false
+                            }
                         },
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .size(48.dp)
-                            .background(EmeraldMatch, CircleShape)
+                            .clip(CircleShape)
+                            .background(
+                                if (canSend) EmeraldMatch else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                CircleShape
+                            )
                             .testTag("watch_party_send_button")
                     ) {
                         Icon(
                             imageVector = FontAwesomeIcons.Solid.PaperPlane,
                             contentDescription = "Send watch party message",
-                            tint = Color.Black,
+                            tint = if (canSend) Color.Black else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(16.dp)
                         )
+                    }
+                }
+
+                // Expandable Real Emoji Picker Drawer (below input row like native messaging apps)
+                AnimatedVisibility(
+                    visible = showEmojiPicker,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut()
+                ) {
+                    Surface(
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("watch_party_emoji_picker")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                ChatEmojiCategory.entries.forEach { category ->
+                                    val selected = selectedCategory == category
+                                    Surface(
+                                        onClick = { selectedCategory = category },
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = if (selected) AmberPrimary.copy(alpha = 0.2f) else Color.Transparent,
+                                        border = BorderStroke(
+                                            width = if (selected) 1.dp else 0.5.dp,
+                                            color = if (selected) AmberPrimary else MaterialTheme.colorScheme.outlineVariant
+                                        ),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+                                            horizontalArrangement = Arrangement.Center,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "${category.iconEmoji} ${category.label}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (selected) AmberHighlight else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            WrappingFlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalSpacing = 4.dp,
+                                verticalSpacing = 4.dp,
+                                centerRows = true
+                            ) {
+                                ChatEmojiCatalog.emojisFor(selectedCategory).forEach { emoji ->
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable { appendEmoji(emoji) }
+                                            .semantics { contentDescription = "Pick emoji $emoji" }
+                                            .testTag("watch_party_picker_emoji_$emoji")
+                                    ) {
+                                        Text(
+                                            text = emoji,
+                                            fontSize = 22.sp
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -352,25 +450,11 @@ private fun WatchPartyMessageBubble(
                         shape = RoundedCornerShape(6.dp),
                         color = accent.copy(alpha = 0.14f)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        Text(
+                            text = reaction.emoji,
+                            fontSize = 12.sp,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
-                            Icon(
-                                imageVector = reactionIcon(reaction),
-                                contentDescription = null,
-                                tint = accent,
-                                modifier = Modifier.size(10.dp)
-                            )
-                            Text(
-                                text = reaction.label,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = accent
-                            )
-                        }
+                        )
                     }
                 }
             }
@@ -396,14 +480,12 @@ private fun WatchPartyMessageBubble(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     ) {
-                        Icon(
-                            imageVector = FontAwesomeIcons.Solid.Heart,
-                            contentDescription = "Cheer message",
-                            tint = AmberPrimary,
-                            modifier = Modifier.size(10.dp)
+                        Text(
+                            text = "❤️",
+                            fontSize = 11.sp
                         )
                         Text(
-                            text = if (message.cheersCount > 0) "${message.cheersCount}" else "Cheer",
+                            text = if (message.cheersCount > 0) "${message.cheersCount}" else "Like",
                             style = MaterialTheme.typography.labelSmall,
                             fontSize = 10.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -413,15 +495,6 @@ private fun WatchPartyMessageBubble(
             }
         }
     }
-}
-
-private fun reactionIcon(reaction: WatchPartyReaction): ImageVector = when (reaction) {
-    WatchPartyReaction.CHAT -> FontAwesomeIcons.Solid.CommentDots
-    WatchPartyReaction.GOAL -> FontAwesomeIcons.Solid.Futbol
-    WatchPartyReaction.FIRE -> FontAwesomeIcons.Solid.Fire
-    WatchPartyReaction.VJ_CLASSIC -> FontAwesomeIcons.Solid.MicrophoneAlt
-    WatchPartyReaction.LAUGH -> FontAwesomeIcons.Solid.LaughBeam
-    WatchPartyReaction.CLAP -> FontAwesomeIcons.Solid.Hands
 }
 
 private fun reactionAccentColor(reaction: WatchPartyReaction): Color = when (reaction) {

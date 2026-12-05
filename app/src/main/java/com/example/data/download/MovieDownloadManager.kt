@@ -8,10 +8,7 @@ import android.util.Log
 import com.example.data.local.DataSaverStore
 import com.example.data.local.DownloadScheduleMode
 import com.example.data.local.NightBundleScheduleCalculator
-import com.example.data.repository.AudiusRepository
 import com.example.model.PublishedMovie
-import com.example.model.isAudioOnlyRelease
-import com.example.model.isMusicRelease
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -249,17 +246,8 @@ class MovieDownloadManager(context: Context) {
         extension: String,
         streamUrl: String
     ): Boolean {
-        if (movie.id.startsWith("audius_") ||
-            movie.id.startsWith("archive_") ||
-            movie.isAudioOnlyRelease() ||
-            movie.isMusicRelease()
-        ) {
-            return true
-        }
         if (extension in AUDIO_EXTENSIONS) return true
-        return streamUrl.contains("/v1/tracks/", ignoreCase = true) ||
-            streamUrl.contains("audius", ignoreCase = true) ||
-            streamUrl.contains("archive.org", ignoreCase = true)
+        return streamUrl.contains("archive.org", ignoreCase = true)
     }
 
     private fun startDirectOkHttpDownload(
@@ -312,7 +300,7 @@ class MovieDownloadManager(context: Context) {
 
         directJobs[movie.id]?.cancel()
         val job = scope.launch {
-            val candidateUrls = AudiusRepository.buildCandidateStreamUrls(movie.id, streamUrl)
+            val candidateUrls = listOfNotNull(streamUrl.takeIf { it.isNotBlank() })
             var lastError = "Unable to download track. Check your connection and try again."
             var completedFile: File? = null
 

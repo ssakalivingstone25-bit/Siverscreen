@@ -83,18 +83,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
-import com.example.model.AudiusTrack
 import com.example.model.DiscoverTabMode
-import com.example.model.MusicGenreFilter
-import com.example.model.MusicSubTabMode
-import com.example.model.MusicVideoItem
-import com.example.model.WatchProgressEntry
-import com.example.player.MusicPlaybackState
+import com.example.model.LiveSession
+import com.example.model.LiveSessionFormat
+import com.example.model.LocalStudioRecording
+import com.example.ui.viewmodel.LiveSessionsLobbyUiState
 import com.example.ui.viewmodel.DiscoverUiModel
-import com.example.ui.viewmodel.MusicUiState
-import compose.icons.fontawesomeicons.solid.Music
-import compose.icons.fontawesomeicons.solid.Times
-
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Regular
 import compose.icons.fontawesomeicons.Solid
@@ -112,7 +106,9 @@ import compose.icons.fontawesomeicons.solid.Play
 import compose.icons.fontawesomeicons.solid.Plus
 import compose.icons.fontawesomeicons.solid.ShieldAlt
 import compose.icons.fontawesomeicons.solid.Star
+import compose.icons.fontawesomeicons.solid.Times
 import compose.icons.fontawesomeicons.solid.Video
+import com.example.model.WatchProgressEntry
 import java.util.Locale
 
 @Composable
@@ -139,43 +135,25 @@ fun DiscoverScreen(
     onOpenMembershipDetails: () -> Unit = {},
     selectedMode: DiscoverTabMode = DiscoverTabMode.VJ_MOVIES,
     onSelectMode: (DiscoverTabMode) -> Unit = {},
-    musicUiState: MusicUiState = MusicUiState(),
-    musicPlaybackState: MusicPlaybackState = MusicPlaybackState(),
-    onEnsureMusicLoaded: () -> Unit = {},
-    onSelectMusicGenre: (MusicGenreFilter) -> Unit = {},
-    onMusicSearchQueryChange: (String) -> Unit = {},
-    onRefreshMusic: () -> Unit = {},
-    onPlayMusicTrack: (AudiusTrack, List<AudiusTrack>) -> Unit = { _, _ -> },
-    onToggleMusicPlayPause: () -> Unit = {},
-    onNextMusicTrack: () -> Unit = {},
-    onPrevMusicTrack: () -> Unit = {},
-    onToggleMusicMute: () -> Unit = {},
-    onSeekMusicFraction: (Float) -> Unit = {},
-    onStopMusic: () -> Unit = {},
-    onPlayCuratorMusicAudio: (PublishedMovie) -> Unit = {},
-    onDownloadMusicTrack: (AudiusTrack) -> Unit = {},
-    onPlayDownloadedMusicTrack: (MovieDownloadState) -> Unit = {},
-    onSelectMusicSubTab: (MusicSubTabMode) -> Unit = {},
-    onWatchMusicVideo: (MusicVideoItem) -> Unit = {},
-    onDownloadMusicVideo: (MusicVideoItem) -> Unit = {},
-    onDownloadCuratorMusicRelease: (PublishedMovie) -> Unit = onDownloadMovie,
+    liveLobbyState: LiveSessionsLobbyUiState = LiveSessionsLobbyUiState(),
+    currentUserId: String = "",
+    activeLiveSessionId: String? = null,
+    onSelectLiveFormatFilter: (LiveSessionFormat?) -> Unit = {},
+    onOpenStartLiveSessionSheet: () -> Unit = {},
+    onOpenCameraBooth: () -> Unit = {},
+    onEnterLiveSession: (LiveSession) -> Unit = {},
+    onDeleteLiveSession: (LiveSession) -> Unit = {},
+    onPlayLocalTake: (LocalStudioRecording) -> Unit = {},
     onRetry: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val vjCount = (uiState as? UiState.Success)?.data?.publishedMovies?.size ?: 0
-    val curatorMusicReleases = (uiState as? UiState.Success)?.data?.curatorMusicReleases.orEmpty()
-    val isCuratorAdmin = (uiState as? UiState.Success)?.data?.isCuratorAdmin ?: false
+    val liveCount = liveLobbyState.liveNowSessions.size
     var dismissedTrialBanner by rememberSaveable { mutableStateOf(false) }
     var dismissedFestiveBanner by rememberSaveable { mutableStateOf(false) }
     val currentFestiveSeason = remember { FestiveSeasonHelper.getCurrentSeason() }
 
-    LaunchedEffect(selectedMode) {
-        if (selectedMode == DiscoverTabMode.MUSIC_VIDEOS) {
-            onEnsureMusicLoaded()
-        }
-    }
-
-    val discoverTabs = remember(vjCount) {
+    val discoverTabs = remember(vjCount, liveCount) {
         listOf(
             SilverScreenModeTab(
                 id = DiscoverTabMode.VJ_MOVIES.id,
@@ -185,12 +163,12 @@ fun DiscoverScreen(
                 testTag = "discover_mode_vj_movies"
             ),
             SilverScreenModeTab(
-                id = DiscoverTabMode.MUSIC_VIDEOS.id,
-                label = "Music & Videos",
-                icon = FontAwesomeIcons.Solid.Music,
-                badgeText = "LIVE",
+                id = DiscoverTabMode.LIVE_SESSIONS.id,
+                label = "Live Stage",
+                icon = FontAwesomeIcons.Solid.BroadcastTower,
+                badgeText = if (liveCount > 0) liveCount.toString() else "HD",
                 isLiveBadge = true,
-                testTag = "discover_mode_music_videos"
+                testTag = "discover_mode_live_sessions"
             )
         )
     }
@@ -207,34 +185,17 @@ fun DiscoverScreen(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
         )
 
-        if (selectedMode == DiscoverTabMode.MUSIC_VIDEOS) {
-            MusicVideosDiscoverFeed(
-                musicUiState = musicUiState,
-                musicPlaybackState = musicPlaybackState,
-                curatorMusicReleases = curatorMusicReleases,
-                isCuratorAdmin = isCuratorAdmin,
-                onSelectSubTab = onSelectMusicSubTab,
-                onSelectGenre = onSelectMusicGenre,
-                onSearchQueryChange = onMusicSearchQueryChange,
-                onRefresh = onRefreshMusic,
-                onPlayTrack = onPlayMusicTrack,
-                onTogglePlayPause = onToggleMusicPlayPause,
-                onNextTrack = onNextMusicTrack,
-                onPrevTrack = onPrevMusicTrack,
-                onToggleMute = onToggleMusicMute,
-                onSeekFraction = onSeekMusicFraction,
-                onStopMusic = onStopMusic,
-                onWatchCuratorVideo = onWatchMovie,
-                onPlayCuratorAudio = onPlayCuratorMusicAudio,
-                onOpenMovieDetail = onOpenMovieDetail,
-                onOpenCuratorStudio = onOpenCuratorStudio,
-                downloads = downloads,
-                onDownloadTrack = onDownloadMusicTrack,
-                onPlayDownloadedTrack = onPlayDownloadedMusicTrack,
-                onDownloadCuratorRelease = onDownloadCuratorMusicRelease,
-                onPlayDownloadedMovie = onPlayDownloadedMovie,
-                onWatchMusicVideo = onWatchMusicVideo,
-                onDownloadMusicVideo = onDownloadMusicVideo,
+        if (selectedMode == DiscoverTabMode.LIVE_SESSIONS) {
+            LiveSessionsDiscoverContent(
+                lobbyState = liveLobbyState,
+                currentUserId = currentUserId,
+                activeSessionId = activeLiveSessionId,
+                onSelectFormatFilter = onSelectLiveFormatFilter,
+                onOpenStartSessionSheet = onOpenStartLiveSessionSheet,
+                onOpenCameraBooth = onOpenCameraBooth,
+                onEnterSession = onEnterLiveSession,
+                onDeleteSession = onDeleteLiveSession,
+                onPlayLocalTake = onPlayLocalTake,
                 modifier = Modifier.weight(1f)
             )
             return@Column

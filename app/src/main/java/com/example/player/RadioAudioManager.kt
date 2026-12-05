@@ -63,10 +63,6 @@ object RadioAudioManager {
             return
         }
 
-        if (MusicAudioManager.state.value.activeTrack != null) {
-            MusicAudioManager.stop()
-        }
-
         failedUrlsForActiveStation.clear()
         val player = runCatching { ensurePlayer(ctx) }.getOrNull() ?: return
         _state.value = RadioPlaybackState(

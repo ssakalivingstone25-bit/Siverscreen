@@ -54,3 +54,10 @@ fun handleFirestoreError(
     Log.e("FirestoreError", "Firestore Error: $jsonString")
     return jsonString
 }
+
+object FirestoreErrorHandler {
+    fun handleError(e: Throwable, action: String): Exception {
+        val msg = handleFirestoreError(e, OperationType.WRITE, action)
+        return Exception(msg, e)
+    }
+}

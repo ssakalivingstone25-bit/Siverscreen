@@ -42,7 +42,7 @@ class ProductionMovieFeaturesTest {
     }
 
     @Test
-    fun `PublishedMovie toSummary defaults to zero rating when no community ratings exist`() {
+    fun `PublishedMovie stableNumericId and community ratings compute cleanly without TMDB`() {
         val movie = PublishedMovie(
             id = "doc_123",
             title = "Silver Feature",
@@ -50,17 +50,14 @@ class ProductionMovieFeaturesTest {
             genreIds = listOf(28L, 18L)
         )
 
-        val unratedSummary = movie.toSummary(ratingStats = null)
-        assertEquals(0.0, unratedSummary.voteAverage, 0.0)
-        assertEquals(0, unratedSummary.voteCount)
+        assertTrue(movie.stableNumericId >= 10_000_000)
 
         val stats = MovieRatingsRepository.aggregateRatings(
             listOf(MovieRating(movieId = "doc_123", userId = "u1", rating = 5L)),
             currentUserId = "u1"
         )["doc_123"]
-        val ratedSummary = movie.toSummary(ratingStats = stats)
-        assertEquals(5.0, ratedSummary.voteAverage, 0.0)
-        assertEquals(1, ratedSummary.voteCount)
+        assertEquals(5.0, stats?.averageRating ?: 0.0, 0.0)
+        assertEquals(1, stats?.ratingCount)
     }
 
     @Test

@@ -65,28 +65,6 @@ class PublishedMovieRepository(
         awaitClose { registration.remove() }
     }
 
-    fun observeByTmdbId(tmdbId: Int): Flow<PublishedMovie?> = callbackFlow {
-        if (tmdbId <= 0) {
-            trySend(null)
-            awaitClose { }
-            return@callbackFlow
-        }
-        val registration = collection
-            .whereEqualTo("isPublished", true)
-            .whereEqualTo("tmdbId", tmdbId.toLong())
-            .limit(1)
-            .addSnapshotListener { snapshot, error ->
-                if (error != null) {
-                    Log.w(TAG, "observeByTmdbId error", error)
-                    trySend(null)
-                    return@addSnapshotListener
-                }
-                val movie = snapshot?.documents?.firstOrNull()?.toPublishedMovieOrNull()
-                trySend(movie)
-            }
-        awaitClose { registration.remove() }
-    }
-
     fun observeById(movieDocId: String): Flow<PublishedMovie?> = callbackFlow {
         if (movieDocId.isBlank()) {
             trySend(null)
@@ -149,7 +127,6 @@ class PublishedMovieRepository(
         genreIds: List<Int>,
         vjName: String,
         vjNote: String,
-        tmdbId: Int,
         isPublished: Boolean,
         isSeries: Boolean,
         seasonNumber: Int,
@@ -183,7 +160,6 @@ class PublishedMovieRepository(
                     genreIds = genreIds,
                     vjName = vjName,
                     vjNote = vjNote,
-                    tmdbId = tmdbId,
                     isPublished = isPublished,
                     isSeries = isSeries,
                     seasonNumber = seasonNumber,
@@ -204,7 +180,6 @@ class PublishedMovieRepository(
                     genreIds = genreIds,
                     vjName = vjName,
                     vjNote = vjNote,
-                    tmdbId = tmdbId,
                     isPublished = isPublished,
                     isSeries = isSeries,
                     seasonNumber = seasonNumber,

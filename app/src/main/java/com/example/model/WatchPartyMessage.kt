@@ -10,18 +10,63 @@ import com.google.firebase.firestore.ServerTimestamp
 enum class WatchPartyReaction(
     val code: String,
     val label: String,
-    val defaultQuickMessage: String
+    val emoji: String
 ) {
-    CHAT("CHAT", "Chat", "Joining the Watch Party!"),
-    GOAL("GOAL", "Goal", "GOAL! What a strike!"),
-    FIRE("FIRE", "Fire", "This moment is pure fire!"),
-    VJ_CLASSIC("VJ_CLASSIC", "VJ Classic", "Classic VJ commentary right there!"),
-    LAUGH("LAUGH", "Laugh", "Haha, priceless moment!"),
-    CLAP("CLAP", "Clap", "Big applause for that performance!");
+    CHAT("CHAT", "Chat", "💬"),
+    GOAL("GOAL", "Goal", "⚽"),
+    FIRE("FIRE", "Fire", "🔥"),
+    VJ_CLASSIC("VJ_CLASSIC", "Cinema", "🎬"),
+    LAUGH("LAUGH", "Laugh", "😂"),
+    CLAP("CLAP", "Clap", "👏");
 
     companion object {
         fun fromCode(code: String?): WatchPartyReaction =
             entries.firstOrNull { it.code.equals(code?.trim(), ignoreCase = true) } ?: CHAT
+
+        fun inferFromText(text: String): WatchPartyReaction = when {
+            text.contains("⚽") || text.contains("🥅") || text.contains("🏆") -> GOAL
+            text.contains("🔥") || text.contains("💯") || text.contains("🤯") || text.contains("⚡") -> FIRE
+            text.contains("😂") || text.contains("🤣") || text.contains("😭") -> LAUGH
+            text.contains("👏") || text.contains("🙌") || text.contains("❤️") || text.contains("👍") || text.contains("🤝") -> CLAP
+            text.contains("🎬") || text.contains("🎤") || text.contains("🍿") || text.contains("🎶") -> VJ_CLASSIC
+            else -> CHAT
+        }
+    }
+}
+
+enum class ChatEmojiCategory(val label: String, val iconEmoji: String) {
+    TRENDING("2025", "✨"),
+    REACTIONS("Reactions", "😀"),
+    CINEMA("Booth", "🎬"),
+    MATCHDAY("Vibes", "⚽")
+}
+
+object ChatEmojiCatalog {
+    val quickBarEmojis: List<String> = listOf(
+        "🔥", "😍", "🫶", "🤩", "😂", "😭", "👏", "💯", "🥳", "🤯", "🎬", "✨", "❤️", "🇺🇬"
+    )
+
+    fun emojisFor(category: ChatEmojiCategory): List<String> = when (category) {
+        ChatEmojiCategory.TRENDING -> listOf(
+            "🫶", "🥹", "🫠", "🫡", "🫣", "🤩",
+            "🥳", "🤯", "💀", "😭", "🔥", "💯",
+            "✨", "⚡", "👑", "💎", "🫰", "🛸"
+        )
+        ChatEmojiCategory.REACTIONS -> listOf(
+            "😀", "😂", "🤣", "😍", "🥳", "😎",
+            "🤩", "😭", "😱", "🤯", "🙏", "🔥",
+            "❤️", "💯", "👏", "🙌", "👍", "👀"
+        )
+        ChatEmojiCategory.CINEMA -> listOf(
+            "🎬", "📸", "🎥", "🍿", "🎤", "🎙️",
+            "🎶", "🎧", "💃", "🕺", "🌟", "📽️",
+            "🎞️", "🌈", "🪞", "🔮", "💫", "🎚️"
+        )
+        ChatEmojiCategory.MATCHDAY -> listOf(
+            "⚽", "🥅", "🏟️", "📣", "🏆", "💪",
+            "🇺🇬", "🥇", "🚀", "🔊", "🥁", "💃",
+            "🟡", "🟥", "🎯", "👑", "🌍", "❤️‍🔥"
+        )
     }
 }
 
@@ -75,15 +120,20 @@ data class WatchPartyMessage(
             val safeUserId = userId.trim().take(128)
             require(safeUserId.isNotBlank()) { "Authenticated userId is required." }
             val safeSenderName = senderName.trim().take(MAX_SENDER_NAME_LEN).ifBlank { "Film Fan" }
-            val safeMessage = messageText.trim()
-                .ifBlank { reactionType.defaultQuickMessage }
-                .take(MAX_MESSAGE_LEN)
+            val safeMessage = messageText.trim().take(MAX_MESSAGE_LEN)
+            require(safeMessage.isNotBlank()) { "Type a message or pick an emoji before sending." }
+
+            val resolvedReaction = if (reactionType == WatchPartyReaction.CHAT) {
+                WatchPartyReaction.inferFromText(safeMessage)
+            } else {
+                reactionType
+            }
 
             return mapOf(
                 "roomId" to safeRoomId,
                 "userId" to safeUserId,
                 "senderName" to safeSenderName,
-                "reactionType" to reactionType.code,
+                "reactionType" to resolvedReaction.code,
                 "message" to safeMessage,
                 "cheersCount" to 0,
                 "isPublic" to true,

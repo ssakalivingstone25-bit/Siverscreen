@@ -510,6 +510,51 @@ service cloud.firestore {
       allow delete: if isCuratorAdmin() && isValidId(channelId);
     }
 
+    match /liveSessions/{sessionId} {
+      allow get: if isValidId(sessionId) && (
+        existing().isPublic == true ||
+        (isSignedIn() && existing().hostId == request.auth.uid)
+      );
+      allow list: if existing().isPublic == true ||
+        (isSignedIn() && existing().hostId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(sessionId) &&
+                       incoming().hostId == request.auth.uid &&
+                       incoming().title is string && incoming().title.size() >= 1 && incoming().title.size() <= 120 &&
+                       incoming().format in ['podcast_desk', 'hd_video_cast', 'roundtable', 'meeting_room'] &&
+                       incoming().qualityPreset in ['1080p_fhd', '720p_hd', 'audio_studio'] &&
+                       incoming().status in ['live', 'scheduled', 'ended'] &&
+                       incoming().isPublic is bool;
+
+      allow update: if isSignedIn() && isValidId(sessionId) && (
+        existing().hostId == request.auth.uid ||
+        incoming().diff(existing()).affectedKeys().hasOnly(['participantCount', 'updatedAt'])
+      );
+
+      allow delete: if isSignedIn() && isValidId(sessionId) &&
+                       (existing().hostId == request.auth.uid || isCuratorAdmin());
+
+      match /participants/{participantId} {
+        allow list, get: if isSignedIn() && isValidId(sessionId) && isValidId(participantId);
+        allow create: if isSignedIn() &&
+                         isValidId(sessionId) &&
+                         isValidId(participantId) &&
+                         participantId == request.auth.uid &&
+                         incoming().userId == request.auth.uid;
+        allow update: if isSignedIn() &&
+                         isValidId(sessionId) &&
+                         isValidId(participantId) &&
+                         (participantId == request.auth.uid ||
+                          get(/databases/$(database)/documents/liveSessions/$(sessionId)).data.hostId == request.auth.uid);
+        allow delete: if isSignedIn() &&
+                         isValidId(sessionId) &&
+                         isValidId(participantId) &&
+                         (participantId == request.auth.uid ||
+                          get(/databases/$(database)/documents/liveSessions/$(sessionId)).data.hostId == request.auth.uid);
+      }
+    }
+
     match /appConfig/{configId} {
       allow get: if isValidId(configId);
       allow list: if false;

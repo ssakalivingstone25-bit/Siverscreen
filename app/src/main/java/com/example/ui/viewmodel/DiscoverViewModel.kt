@@ -14,7 +14,6 @@ import com.example.model.PublishedMovie
 import com.example.model.SeriesGrouping
 import com.example.model.SeriesSummary
 import com.example.model.UiState
-import com.example.model.isMusicRelease
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -130,8 +129,7 @@ class DiscoverViewModel(
             } else {
                 rawCatalog
             }
-            val catalogItems = kidsFilteredCatalog.filterNot { it.isMusicRelease() }
-            val musicReleases = kidsFilteredCatalog.filter { it.isMusicRelease() }
+            val catalogItems = kidsFilteredCatalog
 
             val activeGenreIds = catalogItems
                 .flatMap { it.genreIds }
@@ -181,7 +179,7 @@ class DiscoverViewModel(
                     isCuratorAdmin = isCurator,
                     seriesSummariesByMovieId = grouped.seriesSummariesByMovieId,
                     allLiveMovies = liveMovies,
-                    curatorMusicReleases = musicReleases,
+                    curatorMusicReleases = emptyList(),
                     isKidsMode = isKidsMode
                 )
             )

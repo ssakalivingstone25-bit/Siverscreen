@@ -60,8 +60,6 @@ import com.example.model.MovieRatingStats
 
 import com.example.model.PublishedMovie
 import com.example.model.UiState
-import com.example.model.isAudioDownload
-import com.example.model.isAudioOnlyRelease
 import com.example.ui.components.ErrorStateCard
 import com.example.ui.components.PosterFallback
 import com.example.ui.components.ShimmerBox
@@ -76,7 +74,6 @@ import compose.icons.fontawesomeicons.solid.Bookmark
 import compose.icons.fontawesomeicons.solid.CheckCircle
 import compose.icons.fontawesomeicons.solid.Download
 import compose.icons.fontawesomeicons.solid.Film
-import compose.icons.fontawesomeicons.solid.Headphones
 import compose.icons.fontawesomeicons.solid.Heart
 import compose.icons.fontawesomeicons.solid.Play
 import compose.icons.fontawesomeicons.solid.SignInAlt
@@ -108,15 +105,8 @@ fun FavoritesScreen(
 ) {
     val context = LocalContext.current
     var selectedTab by remember { mutableIntStateOf(0) }
-    var downloadTypeFilter by remember { mutableIntStateOf(0) } // 0=All, 1=Audio, 2=Videos
     val downloadList = remember(downloads) { downloads.values.toList() }
-    val filteredDownloads = remember(downloadList, downloadTypeFilter) {
-        when (downloadTypeFilter) {
-            1 -> downloadList.filter { it.isAudioDownload() }
-            2 -> downloadList.filterNot { it.isAudioDownload() }
-            else -> downloadList
-        }
-    }
+    val filteredDownloads = downloadList
     val favoritesCount = ((uiState as? UiState.Success)?.data?.favorites?.size ?: 0)
 
     Column(modifier = modifier.fillMaxSize()) {
@@ -157,34 +147,6 @@ fun FavoritesScreen(
                     )
                 }
 
-                if (downloadList.isNotEmpty()) {
-                    item(key = "download_type_filters") {
-                        val audioCount = downloadList.count { it.isAudioDownload() }
-                        val videoCount = downloadList.size - audioCount
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            listOf(
-                                Triple(0, "All (${downloadList.size})", "dl_filter_all"),
-                                Triple(1, "Audio ($audioCount)", "dl_filter_audio"),
-                                Triple(2, "Videos ($videoCount)", "dl_filter_video")
-                            ).forEach { (idx, label, tag) ->
-                                FilterChip(
-                                    selected = downloadTypeFilter == idx,
-                                    onClick = { downloadTypeFilter = idx },
-                                    label = { Text(label) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                                    ),
-                                    modifier = Modifier.testTag(tag)
-                                )
-                            }
-                        }
-                    }
-                }
-
                 if (downloadList.isEmpty()) {
                     item(key = "empty_downloads") {
                         Card(
@@ -214,9 +176,9 @@ fun FavoritesScreen(
                                 )
                                 Text(
                                     text = if (isSignedIn) {
-                                        "Tap Download on any movie, song, or music video to save it on this device."
+                                        "Tap Download on any movie or episode to save it on this device."
                                     } else {
-                                        "Music tracks & free hubs save directly. Sign in with Google to download VJ movies offline."
+                                        "Free hubs play directly. Sign in with Google to download VJ movies offline."
                                     },
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -240,20 +202,11 @@ fun FavoritesScreen(
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text("Sign In to Download")
                                     } else {
-                                        Text("Browse Movies & Music")
+                                        Text("Browse Movies")
                                     }
                                 }
                             }
                         }
-                    }
-                } else if (filteredDownloads.isEmpty()) {
-                    item(key = "empty_filtered_downloads") {
-                        Text(
-                            text = if (downloadTypeFilter == 1) "No downloaded audio songs yet." else "No downloaded videos yet.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 12.dp)
-                        )
                     }
                 } else {
                     items(filteredDownloads.distinctBy { it.movieId }, key = { "dl_${it.movieId}" }) { dl ->
@@ -590,15 +543,8 @@ private fun DownloadRowCard(
 ) {
     val isNightScheduled = download.phase == DownloadPhase.SCHEDULED_NIGHT
     val isDone = download.phase == DownloadPhase.COMPLETED
-    val isAudio = download.isAudioDownload()
     val sizeEstimate = if (download.runtimeMinutes > 0L) {
-        if (isAudio) {
-            " • ~${(download.runtimeMinutes * 2L).coerceAtLeast(2L)} MB audio"
-        } else {
-            " • ${DataUsageEstimator.formatMovieEstimate(download.runtimeMinutes)}"
-        }
-    } else if (isAudio) {
-        " • Audio track"
+        " • ${DataUsageEstimator.formatMovieEstimate(download.runtimeMinutes)}"
     } else {
         ""
     }
@@ -628,7 +574,6 @@ private fun DownloadRowCard(
                 imageVector = when {
                     isDone -> FontAwesomeIcons.Solid.CheckCircle
                     isNightScheduled -> FontAwesomeIcons.Solid.Clock
-                    isAudio -> FontAwesomeIcons.Solid.Headphones
                     else -> FontAwesomeIcons.Solid.Download
                 },
                 contentDescription = null,
@@ -649,9 +594,7 @@ private fun DownloadRowCard(
                 )
                 Text(
                     text = when (download.phase) {
-                        DownloadPhase.COMPLETED ->
-                            if (isAudio) "Song saved offline$sizeEstimate"
-                            else "Ready to play offline$sizeEstimate"
+                        DownloadPhase.COMPLETED -> "Ready to play offline$sizeEstimate"
                         DownloadPhase.DOWNLOADING -> "Downloading (${download.progressPercent}%)$sizeEstimate"
                         DownloadPhase.QUEUED -> (download.errorMessage ?: "Queued...") + sizeEstimate
                         DownloadPhase.SCHEDULED_NIGHT -> "Scheduled 12–6 AM / Wi-Fi$sizeEstimate"
@@ -687,7 +630,7 @@ private fun DownloadRowCard(
                         .testTag("play_download_${download.movieId}")
                 ) {
                     Icon(
-                        imageVector = if (isAudio) FontAwesomeIcons.Solid.Headphones else FontAwesomeIcons.Solid.Play,
+                        imageVector = FontAwesomeIcons.Solid.Play,
                         contentDescription = "Play offline",
                         tint = EmeraldMatch,
                         modifier = Modifier.size(16.dp)
@@ -828,7 +771,6 @@ private fun FavoriteMovieRowCard(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val isAudioFav = movie.isAudioOnlyRelease()
                     Button(
                         onClick = onWatchNow,
                         contentPadding = PaddingValues(horizontal = 10.dp),
@@ -841,12 +783,12 @@ private fun FavoriteMovieRowCard(
                             .height(48.dp)
                     ) {
                         Icon(
-                            imageVector = if (isAudioFav) FontAwesomeIcons.Solid.Headphones else FontAwesomeIcons.Solid.Play,
+                            imageVector = FontAwesomeIcons.Solid.Play,
                             contentDescription = null,
                             modifier = Modifier.size(11.dp)
                         )
                         Spacer(modifier = Modifier.width(5.dp))
-                        Text(if (isAudioFav) "Listen" else "Watch", maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                        Text("Watch", maxLines = 1, style = MaterialTheme.typography.labelMedium)
                     }
 
                     OutlinedButton(

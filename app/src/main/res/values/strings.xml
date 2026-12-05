@@ -28,4 +28,16 @@
     <string name="action_whatsapp_support">WhatsApp Support</string>
     <string name="cd_whatsapp_support">Chat with SilverScreen Support on WhatsApp</string>
     <string name="search_placeholder">Search movies, VJs, genres...</string>
+    <string name="cd_flip_camera">Flip camera lens</string>
+    <string name="cd_mic_toggle">Toggle microphone</string>
+    <string name="cd_leave_stage">Leave stage</string>
+    <string name="cd_minimize_stage">Minimize stage</string>
+    <string name="cd_camera_toggle">Toggle camera</string>
+    <string name="cd_record_toggle">Record HD take</string>
+    <string name="cd_raise_hand">Raise hand</string>
+    <string name="live_stage_headline">SilverScreen Live Stage</string>
+    <string name="live_stage_subheadline">1080p Studio Broadcasts, Live Podcasts &amp; Interactive Stages</string>
+    <string name="action_go_live">Start Broadcast</string>
+    <string name="action_watch_replay">Watch Studio Take</string>
+    <string name="action_join_stage">Enter Stage</string>
 </resources>

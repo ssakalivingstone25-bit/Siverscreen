@@ -1,6 +1,6 @@
 {
   "name": "SilverScreen",
-  "description": "Movie discovery and VJ-curated cinema guide powered by real-time TMDb data, Google Sign-In watchlists, and the Taste DNA recommendation engine.",
+  "description": "VJ-curated cinema, Live Stage broadcasts with CameraBooth 2025 FX filters, Live Football scores & channels, Radio & News Pulse Hub, and offline downloads.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

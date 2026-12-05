@@ -486,7 +486,6 @@ class CuratorStudioViewModel(
                 genreIds = genreIds,
                 vjName = vjName,
                 vjNote = vjNote,
-                tmdbId = 0,
                 isPublished = isPublished,
                 isSeries = isSeries,
                 seasonNumber = seasonNumber,

@@ -18,7 +18,6 @@ import com.example.model.PlayerMode
 import com.example.model.PublishedMovie
 import com.example.model.TrialEntitlementState
 import com.example.model.UiState
-import com.example.ui.components.MoodPickerBottomSheet
 import com.example.ui.components.SilverScreenTopBar
 import com.example.ui.components.TrialOptInSheet
 import com.example.ui.components.TrialPaywallSheet
@@ -171,19 +170,6 @@ class PaywallAndAdsUiTest {
         assertTrue(passOptionsOpened)
     }
 
-    @Test
-    fun `MoodPickerBottomSheet renders WrappingFlowRow cleanly without crashing`() {
-        composeRule.setContent {
-            SilverScreenTheme {
-                MoodPickerBottomSheet(
-                    selectedMood = null,
-                    onMoodSelected = {},
-                    onDismiss = {}
-                )
-            }
-        }
-        composeRule.onNodeWithText("All Moods").assertExists()
-    }
 
     @Test
     fun `AuthScreen renders WrappingFlowRow legal footer cleanly without crashing`() {
