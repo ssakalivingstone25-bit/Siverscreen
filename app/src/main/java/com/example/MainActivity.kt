@@ -105,7 +105,22 @@ import com.example.model.LiveSessionFormat
 import com.example.player.PipWindowHelper
 import com.example.player.RadioAudioManager
 import com.example.player.SilverScreenCastManager
-
+import android.media.projection.MediaProjectionManager
+import android.widget.Toast
+import com.example.recorder.NormalizedCropRect
+import com.example.recorder.ScreenRecordAudioSource
+import com.example.recorder.ScreenRecordMode
+import com.example.recorder.ScreenRecordingConfig
+import com.example.recorder.ScreenRecorderManager
+import com.example.recorder.ScreenRecorderState
+import com.example.recorder.ScreenRecordingItem
+import com.example.recorder.ScreenRecordingStore
+import com.example.ui.components.FloatingScreenRecordingHud
+import com.example.ui.components.InteractiveRegionSelectorOverlay
+import com.example.ui.components.ScreenRecorderLauncherSheet
+import com.example.ui.components.ScreenRecordingCompletedDialog
+import com.example.ui.components.ScreenRecordingErrorDialog
+import com.example.ui.components.ScreenRecordingProcessingDialog
 import com.example.ui.components.AppUpdateDialog
 import com.example.ui.components.CastDeviceDialog
 import com.example.ui.components.FestiveSplashAnimationOverlay
@@ -232,6 +247,21 @@ private object DetailRoutes {
             "&movieId=${Uri.encode(download.movieId)}" +
             "&posterUrl=${Uri.encode("")}" +
             "&startPosMs=${startPositionMs.coerceAtLeast(0L)}"
+    }
+
+    fun screenRecordingPlayer(item: com.example.recorder.ScreenRecordingItem): String {
+        val sub = if (item.isCroppedRegion) "Cropped Area Clip • ${item.width}x${item.height}" else "Full Screen Capture • ${item.formattedDuration}"
+        return "movie_player?mode=${Uri.encode(PlayerMode.CINEMA.routeValue)}" +
+            "&title=${Uri.encode(item.title)}" +
+            "&subtitle=${Uri.encode(sub)}" +
+            "&streamUrl=${Uri.encode(item.fileUriString)}" +
+            "&overview=${Uri.encode("Recorded on-device with SilverScreen Screen Recorder.")}" +
+            "&competition=${Uri.encode("")}" +
+            "&qualityLabel=${Uri.encode("${item.width}p")}" +
+            "&channelId=${Uri.encode("")}" +
+            "&movieId=${Uri.encode(item.id)}" +
+            "&posterUrl=${Uri.encode("")}" +
+            "&startPosMs=0"
     }
 
     fun liveFootballPlayer(channel: LiveMatchChannel): String {
@@ -492,6 +522,11 @@ fun SilverScreenRoot(
     var pendingPostAuthRoute by remember { mutableStateOf<String?>(null) }
     var pendingFreeHubTab by remember { mutableStateOf<PulseHubTab?>(null) }
     var pendingBannerMessage by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        ScreenRecordingStore.initialize(appContext)
+        com.example.player.LocalAudioDeviceLoader.scanDeviceAudio(appContext)
+    }
 
     DisposableEffect(auth) {
         val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
@@ -1005,6 +1040,51 @@ private fun SilverScreenAppShell(
     var showParentalDialog by remember { mutableStateOf(false) }
     var showCastDialog by remember { mutableStateOf(false) }
 
+    val recorderStatus by ScreenRecorderManager.status.collectAsStateWithLifecycle()
+    val isRecorderLauncherOpen by ScreenRecorderManager.isLauncherOpen.collectAsStateWithLifecycle()
+    val isRegionSelectorOpen by ScreenRecorderManager.isRegionSelectorOpen.collectAsStateWithLifecycle()
+
+    val mediaProjectionManager = remember(context) {
+        context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+    }
+    var pendingScreenRecordingConfig by remember { mutableStateOf<ScreenRecordingConfig?>(null) }
+
+    val screenCaptureLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK && result.data != null) {
+            val config = pendingScreenRecordingConfig ?: ScreenRecordingConfig()
+            ScreenRecorderManager.startServiceRecording(
+                context = context,
+                resultCode = result.resultCode,
+                projectionData = result.data!!,
+                config = config
+            )
+        } else {
+            Toast.makeText(context, "Screen recording permission was not granted.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val recordAudioPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        screenCaptureLauncher.launch(mediaProjectionManager.createScreenCaptureIntent())
+    }
+
+    val onStartScreenRecordingFlow: (ScreenRecordingConfig) -> Unit = { config ->
+        pendingScreenRecordingConfig = config
+        val hasMic = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.RECORD_AUDIO
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+        if (config.audioSource == ScreenRecordAudioSource.MIC_AND_DEVICE && !hasMic) {
+            recordAudioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        } else {
+            screenCaptureLauncher.launch(mediaProjectionManager.createScreenCaptureIntent())
+        }
+    }
+
     val discoverViewModel: DiscoverViewModel = viewModel(
         key = "discover_$shellKey",
         factory = viewModelFactory {
@@ -1388,6 +1468,12 @@ private fun SilverScreenAppShell(
         }
     }
 
+    val handlePlayScreenRecording: (ScreenRecordingItem) -> Unit = { item ->
+        navigateWithOptionalInterstitial(
+            DetailRoutes.screenRecordingPlayer(item)
+        )
+    }
+
     val handleWatchLiveChannel: (LiveMatchChannel) -> Unit = { channel ->
         requirePremiumAccess(
             "Live Football Channels",
@@ -1447,6 +1533,7 @@ private fun SilverScreenAppShell(
                         onOpenMembershipDetails = { onShowTrialPaywall("") },
                         onOpenParentalControls = { showParentalDialog = true },
                         onOpenCast = { showCastDialog = true },
+                        onOpenScreenRecorder = { ScreenRecorderManager.openLauncher() },
                         onSignInClick = promptAccountSignIn,
                         onSignOutClick = {
                             signOut(
@@ -1531,6 +1618,53 @@ private fun SilverScreenAppShell(
                     }
                 )
             }
+
+            ScreenRecorderLauncherSheet(
+                isOpen = isRecorderLauncherOpen,
+                onDismiss = { ScreenRecorderManager.closeLauncher() },
+                onStartProjectionCapture = onStartScreenRecordingFlow,
+                onOpenRegionSelector = { ScreenRecorderManager.openRegionSelector() }
+            )
+
+            InteractiveRegionSelectorOverlay(
+                isVisible = isRegionSelectorOpen,
+                onConfirmRegion = { rect ->
+                    ScreenRecorderManager.setRegionRect(rect)
+                    ScreenRecorderManager.closeRegionSelector()
+                    ScreenRecorderManager.openLauncher()
+                },
+                onCancel = {
+                    ScreenRecorderManager.closeRegionSelector()
+                    ScreenRecorderManager.openLauncher()
+                }
+            )
+
+            (recorderStatus as? ScreenRecorderState.Recording)?.let { recState ->
+                FloatingScreenRecordingHud(
+                    recordingState = recState,
+                    onStopRecording = { ScreenRecorderManager.stopRecording(context) }
+                )
+            }
+
+            (recorderStatus as? ScreenRecorderState.Processing)?.let { procState ->
+                ScreenRecordingProcessingDialog(message = procState.message)
+            }
+
+            (recorderStatus as? ScreenRecorderState.Completed)?.let { doneState ->
+                ScreenRecordingCompletedDialog(
+                    item = doneState.item,
+                    onPlayRecording = handlePlayScreenRecording,
+                    onDismiss = { ScreenRecorderManager.dismissCompleted() }
+                )
+            }
+
+            (recorderStatus as? ScreenRecorderState.Failed)?.let { errState ->
+                ScreenRecordingErrorDialog(
+                    reason = errState.reason,
+                    onDismiss = { ScreenRecorderManager.dismissError() }
+                )
+            }
+
             Row(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1865,6 +1999,8 @@ private fun SilverScreenAppShell(
                                 onWatchMovie = handleWatchMovie,
                                 onDownloadMovie = promptDownloadSignIn,
                                 onPlayDownloadedMovie = handlePlayDownloadedMovie,
+                                onPlayScreenRecording = handlePlayScreenRecording,
+                                onOpenScreenRecorder = { ScreenRecorderManager.openLauncher() },
                                 onRemoveDownload = onRemoveDownload,
                                 onRemoveFavorite = favoritesViewModel::removeFavorite,
                                 onExploreClick = {
