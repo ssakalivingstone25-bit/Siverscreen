@@ -17,19 +17,33 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
+import com.example.data.download.MovieDownloadState
 import com.example.data.repository.LiveRadioRepository
+import com.example.model.LocalAudioItem
 import com.example.model.LowBandwidthAbrConfig
 import com.example.model.RadioStation
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.io.File
+import java.util.Locale
 
 data class RadioPlaybackState(
     val activeStation: RadioStation? = null,
-    val activeLocalAudio: com.example.model.LocalAudioItem? = null,
+    val activeLocalAudio: LocalAudioItem? = null,
     val isPlaying: Boolean = false,
     val isBuffering: Boolean = false,
     val isMuted: Boolean = false,
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
+    val isRepeatOne: Boolean = false,
     val errorMessage: String? = null
 )
 
@@ -39,11 +53,45 @@ object RadioAudioManager {
     private var appContext: Context? = null
     private var exoPlayer: ExoPlayer? = null
     private val failedUrlsForActiveStation = HashSet<String>()
+    private val managerScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var positionPollingJob: Job? = null
 
     private val _state = MutableStateFlow(RadioPlaybackState())
     val state: StateFlow<RadioPlaybackState> = _state.asStateFlow()
 
-    fun playOrToggleLocalAudio(context: Context, audio: com.example.model.LocalAudioItem) {
+    fun isAudioMediaUri(uriOrUrl: String?): Boolean {
+        val raw = uriOrUrl?.trim().orEmpty()
+        if (raw.isBlank()) return false
+        val pathOnly = raw.substringBefore('?').substringBefore('#').lowercase(Locale.US)
+        return pathOnly.endsWith(".mp3") ||
+            pathOnly.endsWith(".m4a") ||
+            pathOnly.endsWith(".aac") ||
+            pathOnly.endsWith(".ogg") ||
+            pathOnly.endsWith(".wav") ||
+            pathOnly.endsWith(".flac") ||
+            pathOnly.endsWith(".opus") ||
+            pathOnly.endsWith(".weba") ||
+            pathOnly.contains("/v1/tracks/") ||
+            raw.contains("audius", ignoreCase = true)
+    }
+
+    fun playDownloadedAudio(context: Context, download: MovieDownloadState) {
+        val targetUri = download.localUri?.takeIf { it.isNotBlank() } ?: download.streamUrl
+        if (targetUri.isBlank()) return
+        val item = LocalAudioItem(
+            id = "dl_audio_${download.movieId}",
+            title = download.title.ifBlank { "Offline Audio" },
+            artist = "Downloaded Audio",
+            contentUri = targetUri,
+            durationMs = (download.runtimeMinutes * 60_000L).coerceAtLeast(0L),
+            sizeBytes = 0L,
+            createdAtMs = System.currentTimeMillis(),
+            sourceLabel = "Offline Download"
+        )
+        playOrToggleLocalAudio(context, item)
+    }
+
+    fun playOrToggleLocalAudio(context: Context, audio: LocalAudioItem) {
         val ctx = context.applicationContext
         appContext = ctx
         val current = _state.value
@@ -57,38 +105,34 @@ object RadioAudioManager {
         if (cleanUri.isBlank()) return
 
         val player = runCatching { ensurePlayer(ctx) }.getOrNull() ?: return
+        val initialDuration = audio.durationMs.coerceAtLeast(0L)
         _state.value = RadioPlaybackState(
             activeStation = null,
             activeLocalAudio = audio,
             isPlaying = false,
             isBuffering = true,
             isMuted = current.isMuted,
+            positionMs = 0L,
+            durationMs = initialDuration,
+            isRepeatOne = current.isRepeatOne,
             errorMessage = null
         )
 
-        ActivePlaybackBridge.registerPlayer(
-            title = audio.title,
-            subtitle = "${audio.artist} • Local Audio File",
-            streamUrl = audio.contentUri,
-            isPlaying = false,
-            isLive = false,
-            backgroundPlayEnabled = true,
-            positionProvider = { runCatching { player.currentPosition }.getOrDefault(0L) },
-            onPauseLocal = { runCatching { player.pause() } },
-            onTogglePlayPause = { togglePlayPause() },
-            onSecondaryAction = { toggleMute() },
-            onStopPlayback = { stop() }
-        )
+        registerLocalAudioBridge(player, audio, isPlayingNow = false)
 
+        val playableUri = toPlayableUri(cleanUri)
         runCatching {
-            player.setMediaItem(MediaItem.fromUri(Uri.parse(cleanUri)))
+            player.repeatMode = if (current.isRepeatOne) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+            player.volume = if (current.isMuted) 0f else 1f
+            player.setMediaItem(MediaItem.fromUri(playableUri))
             player.prepare()
             player.playWhenReady = true
+            startPositionPolling()
         }.onFailure {
             _state.value = _state.value.copy(
                 isPlaying = false,
                 isBuffering = false,
-                errorMessage = "Unable to play local audio track."
+                errorMessage = "Unable to play audio track from device storage."
             )
         }
     }
@@ -115,19 +159,26 @@ object RadioAudioManager {
             return
         }
 
+        stopPositionPolling()
         failedUrlsForActiveStation.clear()
         val player = runCatching { ensurePlayer(ctx) }.getOrNull() ?: return
         _state.value = RadioPlaybackState(
             activeStation = station,
+            activeLocalAudio = null,
             isPlaying = false,
             isBuffering = true,
             isMuted = current.isMuted,
+            positionMs = 0L,
+            durationMs = 0L,
+            isRepeatOne = false,
             errorMessage = null
         )
 
         registerRadioBridge(station, isPlayingNow = false)
 
         runCatching {
+            player.repeatMode = Player.REPEAT_MODE_OFF
+            player.volume = if (current.isMuted) 0f else 1f
             player.setMediaItem(MediaItem.fromUri(cleanUrl))
             player.prepare()
             player.playWhenReady = true
@@ -142,19 +193,100 @@ object RadioAudioManager {
 
     fun togglePlayPause() {
         val player = exoPlayer ?: return
-        val station = _state.value.activeStation ?: return
+        val current = _state.value
+        val station = current.activeStation
+        val localAudio = current.activeLocalAudio
+
+        if (station == null && localAudio == null) return
+
         runCatching {
             if (player.isPlaying) {
                 player.pause()
                 appContext?.let { PlaybackBackgroundService.stop(it) }
             } else {
-                if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) {
-                    player.setMediaItem(MediaItem.fromUri(station.streamUrl))
-                    player.prepare()
+                when {
+                    localAudio != null -> {
+                        when (player.playbackState) {
+                            Player.STATE_ENDED -> player.seekTo(0L)
+                            Player.STATE_IDLE -> {
+                                player.setMediaItem(MediaItem.fromUri(toPlayableUri(localAudio.contentUri)))
+                                player.prepare()
+                            }
+                        }
+                        player.play()
+                        startPositionPolling()
+                    }
+                    station != null -> {
+                        if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) {
+                            player.setMediaItem(MediaItem.fromUri(station.streamUrl))
+                            player.prepare()
+                        }
+                        player.play()
+                    }
                 }
+            }
+        }
+    }
+
+    fun seekTo(positionMs: Long) {
+        val current = _state.value
+        if (current.activeLocalAudio == null) return
+        val player = exoPlayer ?: return
+        val total = current.durationMs.takeIf { it > 0L }
+            ?: runCatching { player.duration.takeIf { it != C.TIME_UNSET && it > 0L } }.getOrNull()
+            ?: Long.MAX_VALUE
+        val clamped = positionMs.coerceIn(0L, total)
+        runCatching {
+            player.seekTo(clamped)
+            if (player.playbackState == Player.STATE_ENDED && clamped < total) {
                 player.play()
             }
         }
+        _state.value = current.copy(positionMs = clamped)
+    }
+
+    fun seekBy(deltaMs: Long) {
+        val current = _state.value
+        if (current.activeLocalAudio == null) return
+        val playerPos = runCatching { exoPlayer?.currentPosition }.getOrNull()?.takeIf { it >= 0L }
+            ?: current.positionMs
+        seekTo(playerPos + deltaMs)
+    }
+
+    fun toggleRepeatOne() {
+        val nextRepeat = !_state.value.isRepeatOne
+        runCatching {
+            exoPlayer?.repeatMode = if (nextRepeat) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+        }
+        _state.value = _state.value.copy(isRepeatOne = nextRepeat)
+    }
+
+    fun playNextLocalAudio(
+        context: Context,
+        queue: List<LocalAudioItem> = LocalAudioDeviceLoader.localAudioList.value
+    ) {
+        if (queue.isEmpty()) return
+        val currentId = _state.value.activeLocalAudio?.id
+        val idx = queue.indexOfFirst { it.id == currentId }
+        val nextIdx = if (idx < 0) 0 else (idx + 1) % queue.size
+        playOrToggleLocalAudio(context, queue[nextIdx])
+    }
+
+    fun playPreviousLocalAudio(
+        context: Context,
+        queue: List<LocalAudioItem> = LocalAudioDeviceLoader.localAudioList.value
+    ) {
+        val current = _state.value
+        val currentPos = runCatching { exoPlayer?.currentPosition }.getOrNull() ?: current.positionMs
+        if (current.activeLocalAudio != null && currentPos > 3_500L) {
+            seekTo(0L)
+            return
+        }
+        if (queue.isEmpty()) return
+        val currentId = current.activeLocalAudio?.id
+        val idx = queue.indexOfFirst { it.id == currentId }
+        val prevIdx = if (idx <= 0) queue.lastIndex else idx - 1
+        playOrToggleLocalAudio(context, queue[prevIdx])
     }
 
     fun toggleMute() {
@@ -164,6 +296,7 @@ object RadioAudioManager {
     }
 
     fun stop() {
+        stopPositionPolling()
         val ctx = appContext
         val currentPlayer = exoPlayer
         exoPlayer = null
@@ -173,11 +306,55 @@ object RadioAudioManager {
             clearMediaItems()
             release()
         }
-        if (_state.value.activeStation != null) {
+        if (_state.value.activeStation != null || _state.value.activeLocalAudio != null) {
             ActivePlaybackBridge.unregisterPlayer()
         }
         ctx?.let { PlaybackBackgroundService.stop(it) }
         _state.value = RadioPlaybackState()
+    }
+
+    private fun toPlayableUri(rawUri: String): Uri {
+        val trimmed = rawUri.trim()
+        return if (trimmed.contains("://")) {
+            Uri.parse(trimmed)
+        } else {
+            Uri.fromFile(File(trimmed))
+        }
+    }
+
+    private fun startPositionPolling() {
+        stopPositionPolling()
+        positionPollingJob = managerScope.launch {
+            while (isActive) {
+                val player = exoPlayer
+                val current = _state.value
+                if (player == null || current.activeLocalAudio == null) break
+                val rawPos = runCatching { player.currentPosition }.getOrDefault(current.positionMs).coerceAtLeast(0L)
+                val rawDur = runCatching { player.duration }.getOrDefault(C.TIME_UNSET)
+                val resolvedDur = if (rawDur != C.TIME_UNSET && rawDur > 0L) rawDur else current.durationMs
+                val updatedAudio = if (resolvedDur > 0L && current.activeLocalAudio.durationMs != resolvedDur) {
+                    current.activeLocalAudio.copy(durationMs = resolvedDur)
+                } else {
+                    current.activeLocalAudio
+                }
+                if (rawPos != current.positionMs ||
+                    resolvedDur != current.durationMs ||
+                    updatedAudio != current.activeLocalAudio
+                ) {
+                    _state.value = current.copy(
+                        activeLocalAudio = updatedAudio,
+                        positionMs = rawPos.coerceAtMost(if (resolvedDur > 0L) resolvedDur else Long.MAX_VALUE),
+                        durationMs = resolvedDur
+                    )
+                }
+                delay(250L)
+            }
+        }
+    }
+
+    private fun stopPositionPolling() {
+        positionPollingJob?.cancel()
+        positionPollingJob = null
     }
 
     private fun ensurePlayer(context: Context): ExoPlayer {
@@ -211,9 +388,9 @@ object RadioAudioManager {
 
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
-                2_500,  // minBufferMs — fast radio start
-                12_000, // maxBufferMs
-                500,    // bufferForPlaybackMs — instant audio
+                2_500,
+                12_000,
+                500,
                 1_200
             )
             .setPrioritizeTimeOverSizeThresholds(true)
@@ -240,12 +417,45 @@ object RadioAudioManager {
 
     private val playerListener = object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
-            if (exoPlayer == null) return
+            val player = exoPlayer ?: return
             val buffering = playbackState == Player.STATE_BUFFERING
-            _state.value = _state.value.copy(
+            val current = _state.value
+
+            val rawDur = runCatching { player.duration }.getOrDefault(C.TIME_UNSET)
+            val resolvedDur = if (rawDur != C.TIME_UNSET && rawDur > 0L) rawDur else current.durationMs
+            val updatedAudio = if (current.activeLocalAudio != null &&
+                resolvedDur > 0L &&
+                current.activeLocalAudio.durationMs != resolvedDur
+            ) {
+                current.activeLocalAudio.copy(durationMs = resolvedDur)
+            } else {
+                current.activeLocalAudio
+            }
+
+            _state.value = current.copy(
+                activeLocalAudio = updatedAudio,
                 isBuffering = buffering,
-                errorMessage = if (playbackState == Player.STATE_READY) null else _state.value.errorMessage
+                durationMs = resolvedDur,
+                errorMessage = if (playbackState == Player.STATE_READY) null else current.errorMessage
             )
+
+            if (playbackState == Player.STATE_ENDED && current.activeLocalAudio != null) {
+                if (!current.isRepeatOne) {
+                    val queue = LocalAudioDeviceLoader.localAudioList.value
+                    val idx = queue.indexOfFirst { it.id == current.activeLocalAudio.id }
+                    val ctx = appContext
+                    if (ctx != null && idx >= 0 && idx + 1 < queue.size) {
+                        playOrToggleLocalAudio(ctx, queue[idx + 1])
+                    } else {
+                        _state.value = _state.value.copy(
+                            isPlaying = false,
+                            isBuffering = false,
+                            positionMs = resolvedDur
+                        )
+                        appContext?.let { PlaybackBackgroundService.stop(it) }
+                    }
+                }
+            }
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -282,9 +492,12 @@ object RadioAudioManager {
                     }
                 }
                 localAudio != null -> {
+                    if (isPlaying) {
+                        startPositionPolling()
+                    }
                     ActivePlaybackBridge.updateState(
                         title = localAudio.title,
-                        subtitle = "${localAudio.artist} • Local Audio File",
+                        subtitle = "${localAudio.artist} • Offline Audio Player",
                         streamUrl = localAudio.contentUri,
                         isPlaying = isPlaying,
                         isLive = false,
@@ -296,7 +509,7 @@ object RadioAudioManager {
                             PlaybackBackgroundService.startOrUpdate(
                                 context = ctx,
                                 title = localAudio.title,
-                                subtitle = "${localAudio.artist} • Local Audio File",
+                                subtitle = "${localAudio.artist} • Offline Audio",
                                 isPlaying = true,
                                 isLive = false
                             )
@@ -310,6 +523,7 @@ object RadioAudioManager {
 
         override fun onPlayerError(error: PlaybackException) {
             val active = _state.value.activeStation
+            val activeLocal = _state.value.activeLocalAudio
             val player = exoPlayer
             if (active != null && player != null) {
                 failedUrlsForActiveStation.add(active.streamUrl)
@@ -333,13 +547,38 @@ object RadioAudioManager {
                     return
                 }
             }
+            val message = if (activeLocal != null) {
+                "Unable to play \"${activeLocal.title}\". The file may have been moved or its permission expired."
+            } else {
+                "Station stream offline right now. Try another station or tap Retry."
+            }
             _state.value = _state.value.copy(
                 isPlaying = false,
                 isBuffering = false,
-                errorMessage = "Station stream offline right now. Try another station or tap Retry."
+                errorMessage = message
             )
             appContext?.let { PlaybackBackgroundService.stop(it) }
         }
+    }
+
+    private fun registerLocalAudioBridge(
+        player: ExoPlayer,
+        audio: LocalAudioItem,
+        isPlayingNow: Boolean
+    ) {
+        ActivePlaybackBridge.registerPlayer(
+            title = audio.title,
+            subtitle = "${audio.artist} • Offline Audio Player",
+            streamUrl = audio.contentUri,
+            isPlaying = isPlayingNow,
+            isLive = false,
+            backgroundPlayEnabled = true,
+            positionProvider = { runCatching { player.currentPosition }.getOrDefault(0L) },
+            onPauseLocal = { runCatching { player.pause() } },
+            onTogglePlayPause = { togglePlayPause() },
+            onSecondaryAction = { toggleMute() },
+            onStopPlayback = { stop() }
+        )
     }
 
     private fun registerRadioBridge(station: RadioStation, isPlayingNow: Boolean) {

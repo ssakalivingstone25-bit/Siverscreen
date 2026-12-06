@@ -92,7 +92,6 @@ import compose.icons.fontawesomeicons.solid.SignOutAlt
 import compose.icons.fontawesomeicons.solid.FileAlt
 import compose.icons.fontawesomeicons.solid.Lock
 import compose.icons.fontawesomeicons.solid.ShieldAlt
-import compose.icons.fontawesomeicons.solid.Camera
 import compose.icons.fontawesomeicons.solid.Video
 import com.example.util.PrivacyPolicyHelper
 import com.example.util.WhatsAppSupportHelper
@@ -154,7 +153,6 @@ fun SilverScreenTopBar(
     onOpenMembershipDetails: () -> Unit = {},
     onOpenParentalControls: () -> Unit = {},
     onOpenCast: () -> Unit = {},
-    onOpenScreenRecorder: () -> Unit = {},
     onSignInClick: () -> Unit,
     onSignOutClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -225,19 +223,6 @@ fun SilverScreenTopBar(
                 }
             },
             actions = {
-                IconButton(
-                    onClick = onOpenScreenRecorder,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("top_bar_screen_record_button")
-                ) {
-                    Icon(
-                        imageVector = FontAwesomeIcons.Solid.Camera,
-                        contentDescription = "In-App Screen & Region Recorder",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
                 IconButton(
                     onClick = onOpenCast,
                     modifier = Modifier
