@@ -1,6 +1,7 @@
 package com.example.player
 
 import android.content.Context
+import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -25,6 +26,7 @@ import kotlinx.coroutines.flow.asStateFlow
 
 data class RadioPlaybackState(
     val activeStation: RadioStation? = null,
+    val activeLocalAudio: com.example.model.LocalAudioItem? = null,
     val isPlaying: Boolean = false,
     val isBuffering: Boolean = false,
     val isMuted: Boolean = false,
@@ -40,6 +42,56 @@ object RadioAudioManager {
 
     private val _state = MutableStateFlow(RadioPlaybackState())
     val state: StateFlow<RadioPlaybackState> = _state.asStateFlow()
+
+    fun playOrToggleLocalAudio(context: Context, audio: com.example.model.LocalAudioItem) {
+        val ctx = context.applicationContext
+        appContext = ctx
+        val current = _state.value
+
+        if (current.activeLocalAudio?.id == audio.id && exoPlayer != null) {
+            togglePlayPause()
+            return
+        }
+
+        val cleanUri = audio.contentUri.trim()
+        if (cleanUri.isBlank()) return
+
+        val player = runCatching { ensurePlayer(ctx) }.getOrNull() ?: return
+        _state.value = RadioPlaybackState(
+            activeStation = null,
+            activeLocalAudio = audio,
+            isPlaying = false,
+            isBuffering = true,
+            isMuted = current.isMuted,
+            errorMessage = null
+        )
+
+        ActivePlaybackBridge.registerPlayer(
+            title = audio.title,
+            subtitle = "${audio.artist} • Local Audio File",
+            streamUrl = audio.contentUri,
+            isPlaying = false,
+            isLive = false,
+            backgroundPlayEnabled = true,
+            positionProvider = { runCatching { player.currentPosition }.getOrDefault(0L) },
+            onPauseLocal = { runCatching { player.pause() } },
+            onTogglePlayPause = { togglePlayPause() },
+            onSecondaryAction = { toggleMute() },
+            onStopPlayback = { stop() }
+        )
+
+        runCatching {
+            player.setMediaItem(MediaItem.fromUri(Uri.parse(cleanUri)))
+            player.prepare()
+            player.playWhenReady = true
+        }.onFailure {
+            _state.value = _state.value.copy(
+                isPlaying = false,
+                isBuffering = false,
+                errorMessage = "Unable to play local audio track."
+            )
+        }
+    }
 
     fun playOrToggle(context: Context, station: RadioStation) {
         val ctx = context.applicationContext
@@ -198,31 +250,60 @@ object RadioAudioManager {
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (exoPlayer == null) return
-            val station = _state.value.activeStation ?: return
+            val station = _state.value.activeStation
+            val localAudio = _state.value.activeLocalAudio
             _state.value = _state.value.copy(
                 isPlaying = isPlaying,
                 isBuffering = if (isPlaying) false else _state.value.isBuffering
             )
-            ActivePlaybackBridge.updateState(
-                title = station.name,
-                subtitle = "${station.frequency} • Live FM Radio",
-                streamUrl = station.streamUrl,
-                isPlaying = isPlaying,
-                isLive = true,
-                backgroundPlayEnabled = true
-            )
-            val ctx = appContext
-            if (ctx != null) {
-                if (isPlaying) {
-                    PlaybackBackgroundService.startOrUpdate(
-                        context = ctx,
+            when {
+                station != null -> {
+                    ActivePlaybackBridge.updateState(
                         title = station.name,
-                        subtitle = "${station.frequency} • ${station.tagline}",
-                        isPlaying = true,
-                        isLive = true
+                        subtitle = "${station.frequency} • Live FM Radio",
+                        streamUrl = station.streamUrl,
+                        isPlaying = isPlaying,
+                        isLive = true,
+                        backgroundPlayEnabled = true
                     )
-                } else if (_state.value.activeStation == null) {
-                    PlaybackBackgroundService.stop(ctx)
+                    val ctx = appContext
+                    if (ctx != null) {
+                        if (isPlaying) {
+                            PlaybackBackgroundService.startOrUpdate(
+                                context = ctx,
+                                title = station.name,
+                                subtitle = "${station.frequency} • ${station.tagline}",
+                                isPlaying = true,
+                                isLive = true
+                            )
+                        } else {
+                            PlaybackBackgroundService.stop(ctx)
+                        }
+                    }
+                }
+                localAudio != null -> {
+                    ActivePlaybackBridge.updateState(
+                        title = localAudio.title,
+                        subtitle = "${localAudio.artist} • Local Audio File",
+                        streamUrl = localAudio.contentUri,
+                        isPlaying = isPlaying,
+                        isLive = false,
+                        backgroundPlayEnabled = true
+                    )
+                    val ctx = appContext
+                    if (ctx != null) {
+                        if (isPlaying) {
+                            PlaybackBackgroundService.startOrUpdate(
+                                context = ctx,
+                                title = localAudio.title,
+                                subtitle = "${localAudio.artist} • Local Audio File",
+                                isPlaying = true,
+                                isLive = false
+                            )
+                        } else {
+                            PlaybackBackgroundService.stop(ctx)
+                        }
+                    }
                 }
             }
         }
