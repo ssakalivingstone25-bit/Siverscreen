@@ -43,6 +43,16 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.auth.GoogleSignInButton
 import com.example.model.PublishedMovie
+import com.example.ui.theme.CharcoalBorder
+import com.example.ui.theme.ErrorContainer
+import com.example.ui.theme.ErrorOnContainer
+import com.example.ui.theme.ErrorRed
+import com.example.ui.theme.GoldContainer
+import com.example.ui.theme.PrimaryGold
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryBackground
+import com.example.ui.theme.SecondaryText
+import com.example.ui.theme.SubtleGold
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.Download
@@ -64,8 +74,8 @@ fun SignInPromptSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
-        contentColor = MaterialTheme.colorScheme.onSurface
+        containerColor = SecondaryBackground,
+        contentColor = PrimaryText
     ) {
         Column(
             modifier = Modifier
@@ -80,8 +90,8 @@ fun SignInPromptSheet(
             ) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)),
+                    color = GoldContainer,
+                    border = BorderStroke(1.dp, SubtleGold),
                     modifier = Modifier.size(44.dp)
                 ) {
                     Image(
@@ -98,21 +108,21 @@ fun SignInPromptSheet(
                     Text(
                         text = headline,
                         style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = PrimaryText
                     )
                     Text(
                         text = stringResource(R.string.app_name),
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
+                        color = PrimaryGold
                     )
                 }
             }
 
             if (pendingDownloadMovie != null) {
                 Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                    shape = RoundedCornerShape(14.dp),
+                    color = GoldContainer,
+                    border = BorderStroke(1.dp, SubtleGold),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -122,7 +132,7 @@ fun SignInPromptSheet(
                         Icon(
                             imageVector = FontAwesomeIcons.Solid.Download,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = PrimaryGold,
                             modifier = Modifier.size(15.dp)
                         )
                         Spacer(modifier = Modifier.width(10.dp))
@@ -130,14 +140,14 @@ fun SignInPromptSheet(
                             Text(
                                 text = pendingDownloadMovie.title,
                                 style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = PrimaryText,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = "Download starts automatically after Google sign-in",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = SecondaryText
                             )
                         }
                     }
@@ -147,20 +157,20 @@ fun SignInPromptSheet(
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = SecondaryText
             )
 
             if (errorMessage != null) {
                 Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f)),
+                    shape = RoundedCornerShape(12.dp),
+                    color = ErrorContainer,
+                    border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.65f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
                         text = errorMessage.orEmpty(),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        color = ErrorOnContainer,
                         modifier = Modifier.padding(12.dp)
                     )
                 }
@@ -187,7 +197,7 @@ fun SignInPromptSheet(
                     Text(
                         text = stringResource(R.string.action_continue_watching_free),
                         fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = SecondaryText
                     )
                 }
             }
@@ -206,13 +216,13 @@ fun SignInPromptSheet(
                     Text(
                         text = stringResource(R.string.action_terms_of_service),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary
+                        color = PrimaryGold
                     )
                 }
                 Text(
                     text = "•",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.outlineVariant
+                    color = CharcoalBorder
                 )
                 TextButton(
                     onClick = { PrivacyPolicyHelper.openPrivacyPolicy(context) },
@@ -223,7 +233,7 @@ fun SignInPromptSheet(
                     Text(
                         text = stringResource(R.string.action_privacy_policy),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary
+                        color = PrimaryGold
                     )
                 }
             }

@@ -31,7 +31,6 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -40,8 +39,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.R
-import com.example.ui.theme.AmberHighlight
-import com.example.ui.theme.AmberPrimary
+import com.example.ui.theme.CardSurface
+import com.example.ui.theme.CharcoalBorder
+import com.example.ui.theme.GoldContainer
+import com.example.ui.theme.GoldHighlight
+import com.example.ui.theme.PrimaryBackground
+import com.example.ui.theme.PrimaryGold
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryBackground
+import com.example.ui.theme.SecondaryText
+import com.example.ui.theme.SubtleGold
 import com.example.util.PrivacyPolicyHelper
 import com.example.util.TermsOfServiceHelper
 import compose.icons.FontAwesomeIcons
@@ -68,9 +75,9 @@ fun TermsOfServiceSheet(
         ) {
             Surface(
                 shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surface,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-                border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.45f)),
+                color = SecondaryBackground,
+                contentColor = PrimaryText,
+                border = BorderStroke(1.dp, SubtleGold),
                 tonalElevation = 6.dp,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -90,15 +97,15 @@ fun TermsOfServiceSheet(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = AmberPrimary.copy(alpha = 0.16f),
-                            border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.55f)),
+                            color = GoldContainer,
+                            border = BorderStroke(1.dp, SubtleGold),
                             modifier = Modifier.size(44.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = FontAwesomeIcons.Solid.FileAlt,
                                     contentDescription = null,
-                                    tint = AmberHighlight,
+                                    tint = GoldHighlight,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -108,12 +115,12 @@ fun TermsOfServiceSheet(
                             Text(
                                 text = stringResource(R.string.action_terms_of_service),
                                 style = MaterialTheme.typography.titleLarge,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = PrimaryText
                             )
                             Text(
                                 text = "SilverScreen • Updated ${TermsOfServiceHelper.TERMS_LAST_UPDATED}",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = SecondaryText
                             )
                         }
 
@@ -126,13 +133,13 @@ fun TermsOfServiceSheet(
                             Icon(
                                 imageVector = FontAwesomeIcons.Solid.Times,
                                 contentDescription = "Close Terms of Service",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = SecondaryText,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
                     }
 
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    HorizontalDivider(color = CharcoalBorder)
 
                     Column(
                         modifier = Modifier
@@ -142,9 +149,9 @@ fun TermsOfServiceSheet(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Surface(
-                            shape = MaterialTheme.shapes.large,
-                            color = MaterialTheme.colorScheme.surfaceVariant,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            shape = RoundedCornerShape(16.dp),
+                            color = CardSurface,
+                            border = BorderStroke(1.dp, CharcoalBorder),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -153,19 +160,19 @@ fun TermsOfServiceSheet(
                             ) {
                                 TermsOfServiceHelper.sections.forEachIndexed { index, section ->
                                     if (index > 0) {
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                        HorizontalDivider(color = CharcoalBorder)
                                     }
                                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Text(
                                             text = section.title,
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.Bold,
-                                            color = AmberHighlight
+                                            color = GoldHighlight
                                         )
                                         Text(
                                             text = section.body,
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = SecondaryText
                                         )
                                     }
                                 }
@@ -181,6 +188,8 @@ fun TermsOfServiceSheet(
                     ) {
                         OutlinedButton(
                             onClick = { PrivacyPolicyHelper.openPrivacyPolicy(context) },
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, CharcoalBorder),
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp)
@@ -195,9 +204,10 @@ fun TermsOfServiceSheet(
 
                         Button(
                             onClick = onDismiss,
+                            shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = AmberPrimary,
-                                contentColor = Color.Black
+                                containerColor = PrimaryGold,
+                                contentColor = PrimaryBackground
                             ),
                             modifier = Modifier
                                 .weight(1f)

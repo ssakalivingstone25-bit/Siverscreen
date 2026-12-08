@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -88,6 +89,13 @@ import com.example.model.VideoResizeOption
 import com.example.player.ActivePlaybackBridge
 import com.example.player.PlaybackBackgroundService
 import com.example.player.RadioAudioManager
+import com.example.ui.theme.CardSurface
+import com.example.ui.theme.CharcoalBorder
+import com.example.ui.theme.ElevatedSurface
+import com.example.ui.theme.PrimaryBackground
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryBackground
+import com.example.ui.theme.SecondaryText
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.ExclamationTriangle
@@ -728,7 +736,7 @@ fun SilverScreenVideoSurface(
 
     Box(
         modifier = modifier
-            .background(Color.Black)
+            .background(PrimaryBackground)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -773,13 +781,13 @@ fun SilverScreenVideoSurface(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.92f))
+                    .background(PrimaryBackground.copy(alpha = 0.94f))
                     .padding(16.dp)
             ) {
                 if (!isControlsOverlayVisible && !controller.isBuffering) {
                     Surface(
-                        shape = MaterialTheme.shapes.large,
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f),
+                        shape = RoundedCornerShape(18.dp),
+                        color = CardSurface.copy(alpha = 0.95f),
                         border = BorderStroke(1.dp, accentColor.copy(alpha = 0.55f)),
                         modifier = Modifier
                             .align(Alignment.Center)
@@ -799,16 +807,17 @@ fun SilverScreenVideoSurface(
                             Text(
                                 text = "Audio-Only Data Saver",
                                 style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = PrimaryText
                             )
                             Text(
                                 text = "${DataUsageEstimator.formatHourlyEstimate(controller.qualityPreset, true)} • Video track paused",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = SecondaryText
                             )
                             OutlinedButton(
                                 onClick = { controller.applyAudioOnly(false) },
                                 border = BorderStroke(1.dp, accentColor),
+                                shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier
                                     .height(48.dp)
                                     .testTag("player_restore_video_button")
@@ -835,8 +844,8 @@ fun SilverScreenVideoSurface(
 
         if (controller.isBuffering && controller.playbackError == null) {
             Surface(
-                shape = MaterialTheme.shapes.medium,
-                color = Color.Black.copy(alpha = 0.72f),
+                shape = RoundedCornerShape(14.dp),
+                color = SecondaryBackground.copy(alpha = 0.88f),
                 border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
                 modifier = Modifier.align(Alignment.Center)
             ) {
@@ -853,7 +862,7 @@ fun SilverScreenVideoSurface(
                     Text(
                         text = loadingLabel,
                         style = MaterialTheme.typography.labelMedium,
-                        color = Color.White
+                        color = PrimaryText
                     )
                 }
             }
@@ -861,8 +870,8 @@ fun SilverScreenVideoSurface(
 
         if (controller.playbackError != null) {
             Surface(
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
+                shape = RoundedCornerShape(18.dp),
+                color = CardSurface.copy(alpha = 0.96f),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.75f)),
                 modifier = Modifier
                     .align(Alignment.Center)
@@ -883,20 +892,21 @@ fun SilverScreenVideoSurface(
                     Text(
                         text = errorTitle,
                         style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = PrimaryText
                     )
                     Text(
                         text = controller.playbackError.orEmpty(),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = SecondaryText
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Button(
                         onClick = { controller.retry() },
                         colors = ButtonDefaults.buttonColors(
                             containerColor = accentColor,
-                            contentColor = Color.Black
+                            contentColor = PrimaryBackground
                         ),
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .height(48.dp)
                             .testTag("player_retry_button")

@@ -172,13 +172,43 @@ class FootballMatchReminderStore(context: Context) {
         val recentCutoff = nowMillis - RECENT_KICKOFF_GRACE_MS
 
         matches.forEach { match ->
-            if (match.kickoffEpochMillis <= 0L) return@forEach
-            if (match.phase == MatchStatusPhase.FINISHED) return@forEach
-            if (match.kickoffEpochMillis < recentCutoff || match.kickoffEpochMillis > horizonEnd) return@forEach
-            if (!isMatchReminderActive(match)) return@forEach
-
             val key = stableMatchKey(match)
             val prev = existingByKey[key]
+            if (match.phase == MatchStatusPhase.FINISHED) {
+                // Keep score snapshot briefly if needed during final transition, but prune finished entries after match ends
+                if (prev != null && prev.kickoffEpochMillis < nowMillis - FINISHED_PRUNE_AFTER_MS) {
+                    existingByKey.remove(key)
+                }
+                return@forEach
+            }
+            val effectiveKickoff = if (match.kickoffEpochMillis > 0L) {
+                match.kickoffEpochMillis
+            } else if (match.phase == MatchStatusPhase.LIVE) {
+                nowMillis
+            } else {
+                0L
+            }
+            if (effectiveKickoff <= 0L) return@forEach
+            if (match.phase != MatchStatusPhase.LIVE &&
+                (effectiveKickoff < recentCutoff || effectiveKickoff > horizonEnd)
+            ) {
+                return@forEach
+            }
+            if (!isMatchReminderActive(match)) return@forEach
+
+            val normalizedHomeScore = match.homeScore.trim()
+            val normalizedAwayScore = match.awayScore.trim()
+            val resolvedHome = if (normalizedHomeScore.isNotBlank() && normalizedHomeScore != "-") {
+                normalizedHomeScore
+            } else {
+                prev?.lastHomeScore.orEmpty()
+            }
+            val resolvedAway = if (normalizedAwayScore.isNotBlank() && normalizedAwayScore != "-") {
+                normalizedAwayScore
+            } else {
+                prev?.lastAwayScore.orEmpty()
+            }
+
             existingByKey[key] = MatchReminderEntry(
                 matchKey = key,
                 matchId = match.id,
@@ -190,14 +220,14 @@ class FootballMatchReminderStore(context: Context) {
                 awayName = match.awayName,
                 awayShort = match.awayShort,
                 awayLogoUrl = match.awayLogoUrl,
-                kickoffEpochMillis = match.kickoffEpochMillis,
+                kickoffEpochMillis = effectiveKickoff,
                 venueName = match.venueName,
                 broadcastLabel = match.broadcastLabel,
                 sent60m = prev?.sent60m ?: false,
                 sent15m = prev?.sent15m ?: false,
                 sentKickoff = prev?.sentKickoff ?: false,
-                lastHomeScore = match.homeScore.ifBlank { prev?.lastHomeScore.orEmpty() },
-                lastAwayScore = match.awayScore.ifBlank { prev?.lastAwayScore.orEmpty() },
+                lastHomeScore = resolvedHome,
+                lastAwayScore = resolvedAway,
                 lastNotifiedScore = prev?.lastNotifiedScore.orEmpty()
             )
         }
@@ -209,6 +239,29 @@ class FootballMatchReminderStore(context: Context) {
 
         saveEntries(pruned)
         return pruned
+    }
+
+    @Synchronized
+    fun getActiveMonitoredLeagues(nowMillis: Long = System.currentTimeMillis()): Set<String> {
+        val codes = linkedSetOf(
+            FootballLeagueOption.TOP_MATCHES.apiCode,
+            FootballLeagueOption.CHAMPIONS_LEAGUE.apiCode,
+            FootballLeagueOption.PREMIER_LEAGUE.apiCode
+        )
+        getSavedMatches(nowMillis).forEach { entry ->
+            val code = entry.leagueCode.trim()
+            if (code.isNotBlank()) codes.add(code)
+        }
+        return codes
+    }
+
+    @Synchronized
+    fun hasLiveOrImminentMatchWindow(nowMillis: Long = System.currentTimeMillis()): Boolean {
+        return getSavedMatches(nowMillis).any { entry ->
+            val windowStart = entry.kickoffEpochMillis - LIVE_WINDOW_LEAD_MS
+            val windowEnd = entry.kickoffEpochMillis + RECENT_KICKOFF_GRACE_MS
+            nowMillis in windowStart..windowEnd
+        }
     }
 
     @Synchronized
@@ -273,7 +326,9 @@ class FootballMatchReminderStore(context: Context) {
         private const val KEY_SAVED_MATCHES = "saved_match_reminders_json"
 
         private const val LOOKAHEAD_MS = 72L * 60L * 60L * 1000L
-        private const val RECENT_KICKOFF_GRACE_MS = 45L * 60L * 1000L
+        private const val LIVE_WINDOW_LEAD_MS = 5L * 60L * 1000L
+        private const val RECENT_KICKOFF_GRACE_MS = 180L * 60L * 1000L
+        private const val FINISHED_PRUNE_AFTER_MS = 135L * 60L * 1000L
         private const val MAX_STORED_MATCHES = 60
 
         fun stableMatchKey(match: FootballMatch): String =
@@ -281,7 +336,8 @@ class FootballMatchReminderStore(context: Context) {
 
         fun isPriorityTournament(match: FootballMatch): Boolean {
             if (match.leagueCode == FootballLeagueOption.CHAMPIONS_LEAGUE.apiCode ||
-                match.leagueCode == FootballLeagueOption.PREMIER_LEAGUE.apiCode
+                match.leagueCode == FootballLeagueOption.PREMIER_LEAGUE.apiCode ||
+                match.leagueCode == FootballLeagueOption.UGANDA_PREMIER.apiCode
             ) {
                 return true
             }
@@ -289,7 +345,8 @@ class FootballMatchReminderStore(context: Context) {
             return league.contains("uefa champions") ||
                 league == "champions league" ||
                 league == "premier league" ||
-                league == "english premier league"
+                league == "english premier league" ||
+                league.contains("uganda premier")
         }
     }
 }

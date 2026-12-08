@@ -70,6 +70,8 @@ import com.example.notifications.FootballMatchReminderStore
 import com.example.ui.components.WatchPartyChatCard
 import com.example.ui.theme.AmberPrimary
 import com.example.ui.theme.EmeraldMatch
+import com.example.ui.theme.ErrorRed
+import com.example.ui.theme.PrimaryGold
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.Clock
@@ -871,7 +873,7 @@ private fun PitchFormationBoard(
 
                         PitchPlayerBadge(
                             player = player,
-                            accentColor = if (rowIdx == 0) Color(0xFFFFD54F) else accentColor,
+                            accentColor = if (rowIdx == 0) PrimaryGold else accentColor,
                             modifier = Modifier
                                 .offset(x = xOffset, y = yOffset)
                                 .width(nodeW)
@@ -934,7 +936,7 @@ private fun PitchPlayerBadge(
                         .width(8.dp)
                         .height(11.dp)
                         .clip(RoundedCornerShape(2.dp))
-                        .background(if (player.redCard) Color(0xFFEF4444) else AmberPrimary)
+                        .background(if (player.redCard) ErrorRed else AmberPrimary)
                 )
             }
         }

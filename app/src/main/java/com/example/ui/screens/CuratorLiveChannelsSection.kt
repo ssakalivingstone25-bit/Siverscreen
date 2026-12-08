@@ -35,7 +35,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,7 +42,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.model.LiveMatchChannel
-import com.example.ui.theme.EmeraldMatch
+import com.example.ui.theme.CardSurface
+import com.example.ui.theme.CharcoalBorder
+import com.example.ui.theme.ElevatedSurface
+import com.example.ui.theme.ErrorRed
+import com.example.ui.theme.LiveGreen
+import com.example.ui.theme.PrimaryBackground
+import com.example.ui.theme.PrimaryGold
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryBackground
+import com.example.ui.theme.SecondaryText
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.BroadcastTower
@@ -67,9 +75,9 @@ fun LiveChannelsStudioCard(
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.5f))
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = CardSurface),
+        border = BorderStroke(1.dp, CharcoalBorder)
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -88,27 +96,28 @@ fun LiveChannelsStudioCard(
                     Icon(
                         imageVector = FontAwesomeIcons.Solid.Tv,
                         contentDescription = null,
-                        tint = EmeraldMatch,
+                        tint = LiveGreen,
                         modifier = Modifier.size(16.dp)
                     )
                     Column {
                         Text(
                             text = "Live Football Channels",
                             style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = PrimaryText
                         )
                         Text(
                             text = "${channels.count { it.active }} live in Football Hub • ${channels.size} total",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = SecondaryText
                         )
                     }
                 }
                 Button(
                     onClick = onAddChannel,
+                    shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = EmeraldMatch,
-                        contentColor = Color.Black
+                        containerColor = LiveGreen,
+                        contentColor = PrimaryBackground
                     ),
                     contentPadding = PaddingValues(horizontal = 12.dp),
                     modifier = Modifier
@@ -129,17 +138,17 @@ fun LiveChannelsStudioCard(
                 Text(
                     text = "Add a live HLS (.m3u8) or MP4 football stream link so viewers can watch live matches inside the Football Hub.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = SecondaryText
                 )
             } else {
                 channels.forEach { channel ->
                     Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        shape = RoundedCornerShape(14.dp),
+                        color = SecondaryBackground,
                         border = BorderStroke(
                             1.dp,
-                            if (channel.active) EmeraldMatch.copy(alpha = 0.5f)
-                            else MaterialTheme.colorScheme.outlineVariant
+                            if (channel.active) LiveGreen.copy(alpha = 0.5f)
+                            else CharcoalBorder
                         ),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -154,7 +163,7 @@ fun LiveChannelsStudioCard(
                             ) {
                                 Surface(
                                     shape = RoundedCornerShape(6.dp),
-                                    color = if (channel.active && channel.liveNow) EmeraldMatch else MaterialTheme.colorScheme.surfaceVariant
+                                    color = if (channel.active && channel.liveNow) LiveGreen else ElevatedSurface
                                 ) {
                                     Text(
                                         text = when {
@@ -164,14 +173,14 @@ fun LiveChannelsStudioCard(
                                         },
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (channel.active && channel.liveNow) Color.Black else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = if (channel.active && channel.liveNow) PrimaryBackground else SecondaryText,
                                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                     )
                                 }
                                 Text(
                                     text = channel.competition,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
+                                    color = PrimaryGold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -180,13 +189,13 @@ fun LiveChannelsStudioCard(
                             Text(
                                 text = channel.matchTitle,
                                 style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = PrimaryText,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
                                 text = channel.streamUrl,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = SecondaryText,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -198,6 +207,8 @@ fun LiveChannelsStudioCard(
                             ) {
                                 OutlinedButton(
                                     onClick = { onTestPlayChannel(channel) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, CharcoalBorder),
                                     contentPadding = PaddingValues(horizontal = 10.dp),
                                     modifier = Modifier
                                         .weight(1f)
@@ -214,6 +225,8 @@ fun LiveChannelsStudioCard(
 
                                 OutlinedButton(
                                     onClick = { onToggleActive(channel) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, CharcoalBorder),
                                     contentPadding = PaddingValues(horizontal = 10.dp),
                                     modifier = Modifier
                                         .weight(1f)
@@ -235,6 +248,7 @@ fun LiveChannelsStudioCard(
                                     Icon(
                                         imageVector = FontAwesomeIcons.Solid.Edit,
                                         contentDescription = "Edit channel",
+                                        tint = PrimaryText,
                                         modifier = Modifier.size(15.dp)
                                     )
                                 }
@@ -246,7 +260,7 @@ fun LiveChannelsStudioCard(
                                     Icon(
                                         imageVector = FontAwesomeIcons.Solid.Trash,
                                         contentDescription = "Delete channel",
-                                        tint = MaterialTheme.colorScheme.error,
+                                        tint = ErrorRed,
                                         modifier = Modifier.size(15.dp)
                                     )
                                 }
@@ -294,9 +308,9 @@ fun LiveMatchChannelEditorDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            shape = RoundedCornerShape(20.dp),
+            color = SecondaryBackground,
+            border = BorderStroke(1.dp, CharcoalBorder)
         ) {
             Column(
                 modifier = Modifier
@@ -312,13 +326,13 @@ fun LiveMatchChannelEditorDialog(
                     Icon(
                         imageVector = FontAwesomeIcons.Solid.BroadcastTower,
                         contentDescription = null,
-                        tint = EmeraldMatch,
+                        tint = LiveGreen,
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
                         text = if (initial == null) "Add Live Match Channel" else "Edit Live Match Channel",
                         style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = PrimaryText
                     )
                 }
 
@@ -439,9 +453,10 @@ fun LiveMatchChannelEditorDialog(
                                 active
                             )
                         },
+                        shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = EmeraldMatch,
-                            contentColor = Color.Black
+                            containerColor = LiveGreen,
+                            contentColor = PrimaryBackground
                         ),
                         modifier = Modifier.height(48.dp)
                     ) {

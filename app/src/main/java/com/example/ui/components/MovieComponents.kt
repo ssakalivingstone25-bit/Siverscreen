@@ -23,8 +23,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -54,10 +52,16 @@ import com.example.R
 import com.example.model.MovieRatingStats
 import com.example.model.PublishedMovie
 import com.example.model.SeriesSummary
-import com.example.ui.theme.AmberHighlight
-import com.example.ui.theme.AmberPrimary
-import com.example.ui.theme.CopperTertiary
+import com.example.ui.theme.CardSurface
+import com.example.ui.theme.CharcoalBorder
 import com.example.ui.theme.EditorialSerifFontFamily
+import com.example.ui.theme.ElevatedSurface
+import com.example.ui.theme.ErrorContainer
+import com.example.ui.theme.ErrorRed
+import com.example.ui.theme.PrimaryBackground
+import com.example.ui.theme.PrimaryGold
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryText
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Regular
 import compose.icons.fontawesomeicons.Solid
@@ -85,12 +89,12 @@ fun SectionHeader(
     ) {
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+            verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onBackground,
+                color = PrimaryText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -98,13 +102,14 @@ fun SectionHeader(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = SecondaryText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
         }
         if (trailing != null) {
+            Spacer(modifier = Modifier.width(8.dp))
             trailing()
         }
     }
@@ -127,22 +132,18 @@ fun PublishedMoviePosterCard(
         modifier = modifier
             .testTag("movie_card_${movie.id}")
             .clickable { onMovieClick(movie) },
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant
-        ),
-        border = BorderStroke(
-            0.5.dp,
-            MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)
-        )
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = CardSurface),
+        border = BorderStroke(1.dp, CharcoalBorder),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(2f / 3f)
-                    .clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+                    .background(ElevatedSurface)
             ) {
                 if (!posterUrl.isNullOrBlank()) {
                     SubcomposeAsyncImage(
@@ -161,7 +162,6 @@ fun PublishedMoviePosterCard(
                     PosterFallback(title = movie.title)
                 }
 
-                // Bottom vignette scrim so badges and poster edge blend cleanly into the card
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -170,67 +170,65 @@ fun PublishedMoviePosterCard(
                                 colors = listOf(
                                     Color.Transparent,
                                     Color.Transparent,
-                                    MaterialTheme.colorScheme.background.copy(alpha = 0.72f)
+                                    PrimaryBackground.copy(alpha = 0.78f)
                                 )
                             )
                         )
                 )
 
-
-                // Real-time community rating badge
-                Surface(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(8.dp),
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.background.copy(alpha = 0.88f),
-                    border = BorderStroke(
-                        1.dp,
-                        if (hasRatings) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
-                        else MaterialTheme.colorScheme.outlineVariant
-                    )
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+                if (hasRatings) {
+                    Surface(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(8.dp),
+                        shape = RoundedCornerShape(7.dp),
+                        color = PrimaryBackground.copy(alpha = 0.9f),
+                        border = BorderStroke(1.dp, PrimaryGold.copy(alpha = 0.55f))
                     ) {
-                        if (hasRatings) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                        ) {
                             Icon(
                                 imageVector = FontAwesomeIcons.Solid.Star,
                                 contentDescription = "Average rating",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(11.dp)
+                                tint = PrimaryGold,
+                                modifier = Modifier.size(10.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 text = String.format(Locale.US, "%.1f", ratingStats?.averageRating ?: 0.0),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                fontWeight = FontWeight.Bold
-                            )
-                        } else {
-                            Text(
-                                text = "HD",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = PrimaryText,
                                 fontWeight = FontWeight.Bold
                             )
                         }
                     }
+                } else {
+                    SilverScreenBadge(
+                        text = "HD",
+                        style = SilverScreenBadgeStyle.HD,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(8.dp)
+                    )
                 }
 
-                // Real-time Heart Favorite Toggle (48dp touch target)
                 IconButton(
                     onClick = { onToggleFavorite(movie, isFavorite) },
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .minimumInteractiveComponentSize()
-                        .padding(4.dp)
+                        .padding(2.dp)
                         .testTag("favorite_toggle_${movie.id}")
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.background.copy(alpha = 0.85f),
+                        color = PrimaryBackground.copy(alpha = 0.88f),
+                        border = BorderStroke(
+                            1.dp,
+                            if (isFavorite) PrimaryGold.copy(alpha = 0.65f) else CharcoalBorder
+                        ),
                         modifier = Modifier.size(34.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -241,94 +239,58 @@ fun PublishedMoviePosterCard(
                                 } else {
                                     stringResource(R.string.action_add_favorite)
                                 },
-                                tint = if (isFavorite) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                },
-                                modifier = Modifier.size(15.dp)
+                                tint = if (isFavorite) PrimaryGold else PrimaryText,
+                                modifier = Modifier.size(14.dp)
                             )
                         }
                     }
                 }
 
-                // Optional VJ Spotlight Badge
                 if (movie.vjName.isNotBlank()) {
-                    Surface(
+                    SilverScreenBadge(
+                        text = movie.vjName,
+                        style = SilverScreenBadgeStyle.VJ_MOVIES,
+                        leadingIcon = FontAwesomeIcons.Solid.MicrophoneAlt,
                         modifier = Modifier
                             .align(Alignment.BottomStart)
-                            .padding(8.dp),
-                        shape = RoundedCornerShape(6.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.95f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
-                        ) {
-                            Icon(
-                                imageVector = FontAwesomeIcons.Solid.MicrophoneAlt,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(11.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = movie.vjName,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
+                            .padding(8.dp)
+                    )
                 }
             }
 
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 if (movie.isSeries) {
-                    Surface(
-                        shape = RoundedCornerShape(4.dp),
-                        color = MaterialTheme.colorScheme.tertiaryContainer,
-                        modifier = Modifier.padding(bottom = 4.dp)
-                    ) {
-                        Text(
-                            text = seriesSummary?.compactBadge ?: movie.formattedSeasonEpisode,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    SilverScreenBadge(
+                        text = seriesSummary?.compactBadge ?: movie.formattedSeasonEpisode,
+                        style = SilverScreenBadgeStyle.SERIES
+                    )
                 }
                 Text(
                     text = movie.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = PrimaryText,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    fontWeight = FontWeight.Bold
+                    overflow = TextOverflow.Ellipsis
                 )
-                Spacer(modifier = Modifier.height(6.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(4.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                        shape = RoundedCornerShape(6.dp),
+                        color = ElevatedSurface,
+                        border = BorderStroke(0.5.dp, CharcoalBorder)
                     ) {
                         Text(
                             text = movie.releaseYear.ifBlank { "HD" },
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = PrimaryGold,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                             fontWeight = FontWeight.Bold
                         )
@@ -336,8 +298,9 @@ fun PublishedMoviePosterCard(
                     Text(
                         text = movie.formattedRuntime,
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.SemiBold
+                        color = SecondaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -348,16 +311,15 @@ fun PublishedMoviePosterCard(
 @Composable
 fun PosterFallback(title: String, modifier: Modifier = Modifier) {
     val accent = MaterialTheme.colorScheme.primary
-    val secondary = MaterialTheme.colorScheme.tertiary
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(
                 Brush.linearGradient(
                     colors = listOf(
-                        MaterialTheme.colorScheme.surfaceContainerLowest,
-                        MaterialTheme.colorScheme.surfaceContainer,
-                        MaterialTheme.colorScheme.surfaceVariant
+                        PrimaryBackground,
+                        CardSurface,
+                        ElevatedSurface
                     )
                 )
             ),
@@ -369,8 +331,7 @@ fun PosterFallback(title: String, modifier: Modifier = Modifier) {
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        accent.copy(alpha = 0.22f),
-                        secondary.copy(alpha = 0.08f),
+                        accent.copy(alpha = 0.16f),
                         Color.Transparent
                     ),
                     center = center,
@@ -380,31 +341,21 @@ fun PosterFallback(title: String, modifier: Modifier = Modifier) {
                 radius = maxRadius
             )
             drawCircle(
-                color = accent.copy(alpha = 0.16f),
+                color = accent.copy(alpha = 0.14f),
                 radius = size.minDimension * 0.34f,
-                center = center,
-                style = Stroke(width = 1.dp.toPx())
-            )
-            drawCircle(
-                color = accent.copy(alpha = 0.1f),
-                radius = size.minDimension * 0.46f,
                 center = center,
                 style = Stroke(width = 1.dp.toPx())
             )
             val inset = 10.dp.toPx()
             val bracket = 12.dp.toPx()
             val strokeW = 1.2.dp.toPx()
-            val frameColor = accent.copy(alpha = 0.35f)
-            // Top-left viewfinder bracket
+            val frameColor = accent.copy(alpha = 0.32f)
             drawLine(frameColor, Offset(inset, inset), Offset(inset + bracket, inset), strokeW)
             drawLine(frameColor, Offset(inset, inset), Offset(inset, inset + bracket), strokeW)
-            // Top-right viewfinder bracket
             drawLine(frameColor, Offset(size.width - inset, inset), Offset(size.width - inset - bracket, inset), strokeW)
             drawLine(frameColor, Offset(size.width - inset, inset), Offset(size.width - inset, inset + bracket), strokeW)
-            // Bottom-left viewfinder bracket
             drawLine(frameColor, Offset(inset, size.height - inset), Offset(inset + bracket, size.height - inset), strokeW)
             drawLine(frameColor, Offset(inset, size.height - inset), Offset(inset, size.height - inset - bracket), strokeW)
-            // Bottom-right viewfinder bracket
             drawLine(frameColor, Offset(size.width - inset, size.height - inset), Offset(size.width - inset - bracket, size.height - inset), strokeW)
             drawLine(frameColor, Offset(size.width - inset, size.height - inset), Offset(size.width - inset, size.height - inset - bracket), strokeW)
         }
@@ -415,8 +366,8 @@ fun PosterFallback(title: String, modifier: Modifier = Modifier) {
         ) {
             Surface(
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
-                border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+                color = ElevatedSurface,
+                border = BorderStroke(1.dp, accent.copy(alpha = 0.4f)),
                 modifier = Modifier.size(44.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -432,7 +383,7 @@ fun PosterFallback(title: String, modifier: Modifier = Modifier) {
                 text = title,
                 fontFamily = EditorialSerifFontFamily,
                 style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = PrimaryText,
                 textAlign = TextAlign.Center,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis
@@ -446,7 +397,7 @@ fun ShimmerBox(modifier: Modifier = Modifier) {
     val transition = rememberInfiniteTransition(label = "shimmer")
     val alpha by transition.animateFloat(
         initialValue = 0.35f,
-        targetValue = 0.75f,
+        targetValue = 0.72f,
         animationSpec = infiniteRepeatable(
             animation = tween(durationMillis = 850),
             repeatMode = RepeatMode.Reverse
@@ -454,9 +405,7 @@ fun ShimmerBox(modifier: Modifier = Modifier) {
         label = "shimmer_alpha"
     )
     Box(
-        modifier = modifier.background(
-            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = alpha)
-        )
+        modifier = modifier.background(ElevatedSurface.copy(alpha = alpha))
     )
 }
 
@@ -472,12 +421,8 @@ fun ErrorStateCard(
             .padding(24.dp),
         contentAlignment = Alignment.Center
     ) {
-        Card(
-            shape = MaterialTheme.shapes.large,
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant
-            ),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
+        SilverScreenCard(
+            cornerRadius = 18.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -486,15 +431,16 @@ fun ErrorStateCard(
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.errorContainer,
+                    color = ErrorContainer,
+                    border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.55f)),
                     modifier = Modifier.size(56.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = FontAwesomeIcons.Solid.Film,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(24.dp)
+                            tint = ErrorRed,
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }
@@ -502,33 +448,23 @@ fun ErrorStateCard(
                 Text(
                     text = "Unable to Load Movies",
                     style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = PrimaryText,
+                    textAlign = TextAlign.Center
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = message,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = SecondaryText,
+                    textAlign = TextAlign.Center
                 )
                 Spacer(modifier = Modifier.height(20.dp))
-                Button(
+                SilverScreenPrimaryButton(
+                    text = stringResource(R.string.action_retry),
                     onClick = onRetry,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    ),
-                    modifier = Modifier
-                        .height(48.dp)
-                        .testTag("retry_movies_button")
-                ) {
-                    Icon(
-                        imageVector = FontAwesomeIcons.Solid.SyncAlt,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.action_retry))
-                }
+                    icon = FontAwesomeIcons.Solid.SyncAlt,
+                    modifier = Modifier.testTag("retry_movies_button")
+                )
             }
         }
     }

@@ -55,9 +55,18 @@ import com.example.model.ChatEmojiCatalog
 import com.example.model.ChatEmojiCategory
 import com.example.model.WatchPartyMessage
 import com.example.model.WatchPartyReaction
-import com.example.ui.theme.AmberHighlight
-import com.example.ui.theme.AmberPrimary
-import com.example.ui.theme.EmeraldMatch
+import com.example.ui.theme.CardSurface
+import com.example.ui.theme.CharcoalBorder
+import com.example.ui.theme.ElevatedSurface
+import com.example.ui.theme.GoldContainer
+import com.example.ui.theme.GoldHighlight
+import com.example.ui.theme.LiveGreen
+import com.example.ui.theme.LiveGreenContainer
+import com.example.ui.theme.PrimaryBackground
+import com.example.ui.theme.PrimaryGold
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryBackground
+import com.example.ui.theme.SecondaryText
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.PaperPlane
@@ -96,9 +105,9 @@ fun WatchPartyChatCard(
             .fillMaxWidth()
             .then(if (fillAvailableHeight) Modifier.fillMaxSize() else Modifier)
             .testTag("watch_party_chat_card"),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant)
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = CardSurface),
+        border = BorderStroke(1.dp, CharcoalBorder)
     ) {
         Column(
             modifier = Modifier
@@ -118,33 +127,33 @@ fun WatchPartyChatCard(
                         style = MaterialTheme.typography.labelSmall,
                         letterSpacing = 1.sp,
                         fontWeight = FontWeight.Bold,
-                        color = EmeraldMatch
+                        color = LiveGreen
                     )
                     Text(
                         text = targetTitle.ifBlank { "Live Room" },
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = PrimaryText,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = EmeraldMatch.copy(alpha = 0.14f),
-                    border = BorderStroke(0.75.dp, EmeraldMatch.copy(alpha = 0.45f))
+                    color = LiveGreenContainer,
+                    border = BorderStroke(1.dp, LiveGreen.copy(alpha = 0.55f))
                 ) {
                     Text(
                         text = "${messages.size} live",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = EmeraldMatch,
+                        color = LiveGreen,
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                     )
                 }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+            HorizontalDivider(color = CharcoalBorder)
 
             Box(
                 modifier = Modifier
@@ -153,8 +162,8 @@ fun WatchPartyChatCard(
                         if (fillAvailableHeight) Modifier.weight(1f)
                         else Modifier.height(170.dp)
                     )
-                    .clip(MaterialTheme.shapes.medium)
-                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(SecondaryBackground)
                     .padding(10.dp)
             ) {
                 when {
@@ -210,10 +219,10 @@ fun WatchPartyChatCard(
                 Button(
                     onClick = onPromptSignIn,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = AmberPrimary,
-                        contentColor = Color.Black
+                        containerColor = PrimaryGold,
+                        contentColor = PrimaryBackground
                     ),
-                    shape = MaterialTheme.shapes.medium,
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
@@ -237,8 +246,8 @@ fun WatchPartyChatCard(
                         Surface(
                             onClick = { appendEmoji(emoji) },
                             shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+                            color = ElevatedSurface,
+                            border = BorderStroke(1.dp, CharcoalBorder),
                             modifier = Modifier
                                 .size(width = 44.dp, height = 38.dp)
                                 .semantics { contentDescription = "Insert emoji $emoji" }
@@ -302,7 +311,7 @@ fun WatchPartyChatCard(
                             .size(48.dp)
                             .clip(CircleShape)
                             .background(
-                                if (canSend) EmeraldMatch else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                if (canSend) LiveGreen else ElevatedSurface,
                                 CircleShape
                             )
                             .testTag("watch_party_send_button")
@@ -310,7 +319,7 @@ fun WatchPartyChatCard(
                         Icon(
                             imageVector = FontAwesomeIcons.Solid.PaperPlane,
                             contentDescription = "Send watch party message",
-                            tint = if (canSend) Color.Black else MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = if (canSend) PrimaryBackground else SecondaryText,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -323,9 +332,9 @@ fun WatchPartyChatCard(
                     exit = shrinkVertically() + fadeOut()
                 ) {
                     Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant),
+                        shape = RoundedCornerShape(14.dp),
+                        color = SecondaryBackground,
+                        border = BorderStroke(1.dp, CharcoalBorder),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("watch_party_emoji_picker")
@@ -343,10 +352,10 @@ fun WatchPartyChatCard(
                                     Surface(
                                         onClick = { selectedCategory = category },
                                         shape = RoundedCornerShape(8.dp),
-                                        color = if (selected) AmberPrimary.copy(alpha = 0.2f) else Color.Transparent,
+                                        color = if (selected) GoldContainer else Color.Transparent,
                                         border = BorderStroke(
-                                            width = if (selected) 1.dp else 0.5.dp,
-                                            color = if (selected) AmberPrimary else MaterialTheme.colorScheme.outlineVariant
+                                            width = 1.dp,
+                                            color = if (selected) PrimaryGold else CharcoalBorder
                                         ),
                                         modifier = Modifier.weight(1f)
                                     ) {
@@ -359,7 +368,7 @@ fun WatchPartyChatCard(
                                                 text = "${category.iconEmoji} ${category.label}",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                                color = if (selected) AmberHighlight else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                color = if (selected) GoldHighlight else SecondaryText,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -437,7 +446,7 @@ private fun WatchPartyMessageBubble(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(10.dp))
+                .background(CardSurface, RoundedCornerShape(10.dp))
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -450,7 +459,7 @@ private fun WatchPartyMessageBubble(
                     text = message.senderName.ifBlank { "Film Fan" },
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
-                    color = AmberHighlight,
+                    color = GoldHighlight,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
@@ -472,7 +481,7 @@ private fun WatchPartyMessageBubble(
                 Text(
                     text = message.message,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = PrimaryText
                 )
             }
             Row(
@@ -482,8 +491,8 @@ private fun WatchPartyMessageBubble(
                 Surface(
                     onClick = onCheer,
                     shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+                    color = ElevatedSurface,
+                    border = BorderStroke(1.dp, CharcoalBorder)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -498,7 +507,7 @@ private fun WatchPartyMessageBubble(
                             text = if (message.cheersCount > 0) "${message.cheersCount}" else "Like",
                             style = MaterialTheme.typography.labelSmall,
                             fontSize = 10.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = SecondaryText
                         )
                     }
                 }
@@ -508,10 +517,10 @@ private fun WatchPartyMessageBubble(
 }
 
 private fun reactionAccentColor(reaction: WatchPartyReaction): Color = when (reaction) {
-    WatchPartyReaction.CHAT -> AmberHighlight
-    WatchPartyReaction.GOAL -> EmeraldMatch
-    WatchPartyReaction.FIRE -> AmberPrimary
-    WatchPartyReaction.VJ_CLASSIC -> AmberHighlight
-    WatchPartyReaction.LAUGH -> AmberPrimary
-    WatchPartyReaction.CLAP -> EmeraldMatch
+    WatchPartyReaction.CHAT -> GoldHighlight
+    WatchPartyReaction.GOAL -> LiveGreen
+    WatchPartyReaction.FIRE -> PrimaryGold
+    WatchPartyReaction.VJ_CLASSIC -> GoldHighlight
+    WatchPartyReaction.LAUGH -> PrimaryGold
+    WatchPartyReaction.CLAP -> LiveGreen
 }

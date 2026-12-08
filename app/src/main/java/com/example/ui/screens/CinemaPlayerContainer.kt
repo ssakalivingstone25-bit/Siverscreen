@@ -75,9 +75,19 @@ import com.example.ui.components.rememberIsInPipMode
 import com.example.ui.components.rememberSilverScreenPlayerController
 import com.example.ui.components.setLandscapeFullscreen
 import com.example.ui.components.trackPipVideoBounds
-import com.example.ui.theme.AmberPrimary
+import com.example.ui.theme.CardSurface
+import com.example.ui.theme.CharcoalBorder
 import com.example.ui.theme.CinemaBrandFontFamily
-import com.example.ui.theme.EmeraldMatch
+import com.example.ui.theme.ElevatedSurface
+import com.example.ui.theme.GoldContainer
+import com.example.ui.theme.LiveGreen
+import com.example.ui.theme.LiveGreenContainer
+import com.example.ui.theme.PrimaryBackground
+import com.example.ui.theme.PrimaryGold
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryBackground
+import com.example.ui.theme.SecondaryText
+import com.example.ui.theme.SubtleGold
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.ArrowLeft
@@ -251,14 +261,14 @@ fun CinemaPlayerContainer(
         Box(
             modifier = modifier
                 .fillMaxSize()
-                .background(Color.Black)
+                .background(PrimaryBackground)
         ) {
             SilverScreenVideoSurface(
                 controller = controller,
                 loadingLabel = "Buffering...",
                 errorTitle = "Playback Interrupted",
                 retryLabel = "Retry",
-                accentColor = AmberPrimary,
+                accentColor = PrimaryGold,
                 onSurfaceTap = {},
                 modifier = Modifier.fillMaxSize(),
                 overlayContent = {}
@@ -286,7 +296,7 @@ fun CinemaPlayerContainer(
             loadingLabel = "Buffering cinema stream...",
             errorTitle = "Playback Interrupted",
             retryLabel = "Retry Stream",
-            accentColor = AmberPrimary,
+            accentColor = PrimaryGold,
             onSurfaceTap = {
                 controlsVisible = !controlsVisible
                 interactionTick++
@@ -304,8 +314,8 @@ fun CinemaPlayerContainer(
                     Box(modifier = Modifier.fillMaxSize()) {
                         Surface(
                             shape = CircleShape,
-                            color = Color.Black.copy(alpha = 0.72f),
-                            border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.7f)),
+                            color = PrimaryBackground.copy(alpha = 0.78f),
+                            border = BorderStroke(1.dp, PrimaryGold.copy(alpha = 0.7f)),
                             modifier = Modifier
                                 .align(Alignment.CenterEnd)
                                 .padding(end = 16.dp)
@@ -323,7 +333,7 @@ fun CinemaPlayerContainer(
                                 Icon(
                                     imageVector = FontAwesomeIcons.Solid.Lock,
                                     contentDescription = "Unlock player controls",
-                                    tint = AmberPrimary,
+                                    tint = PrimaryGold,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
@@ -333,7 +343,7 @@ fun CinemaPlayerContainer(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(Color.Black.copy(alpha = 0.24f))
+                            .background(PrimaryBackground.copy(alpha = 0.24f))
                     ) {
                         // Top HUD Bar
                         Row(
@@ -341,7 +351,7 @@ fun CinemaPlayerContainer(
                                 .fillMaxWidth()
                                 .background(
                                     Brush.verticalGradient(
-                                        colors = listOf(Color.Black.copy(alpha = 0.84f), Color.Transparent)
+                                        colors = listOf(PrimaryBackground.copy(alpha = 0.88f), Color.Transparent)
                                     )
                                 )
                                 .then(
@@ -366,7 +376,7 @@ fun CinemaPlayerContainer(
                                     Icon(
                                         imageVector = FontAwesomeIcons.Solid.ArrowLeft,
                                         contentDescription = "Back",
-                                        tint = Color.White,
+                                        tint = PrimaryText,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
@@ -374,7 +384,7 @@ fun CinemaPlayerContainer(
                                     Text(
                                         text = title.ifBlank { "SilverScreen Cinema" },
                                         style = MaterialTheme.typography.titleSmall,
-                                        color = Color.White,
+                                        color = PrimaryText,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -383,7 +393,7 @@ fun CinemaPlayerContainer(
                                         Text(
                                             text = subtitle,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = AmberPrimary,
+                                            color = PrimaryGold,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -404,7 +414,7 @@ fun CinemaPlayerContainer(
                                     Icon(
                                         imageVector = FontAwesomeIcons.Solid.Video,
                                         contentDescription = "Cast to TV",
-                                        tint = if (castState.connectedRouteName != null) EmeraldMatch else AmberPrimary,
+                                        tint = if (castState.connectedRouteName != null) LiveGreen else PrimaryGold,
                                         modifier = Modifier.size(15.dp)
                                     )
                                 }
@@ -418,7 +428,7 @@ fun CinemaPlayerContainer(
                                         Icon(
                                             imageVector = FontAwesomeIcons.Solid.Tv,
                                             contentDescription = "Floating mini window",
-                                            tint = AmberPrimary,
+                                            tint = PrimaryGold,
                                             modifier = Modifier.size(15.dp)
                                         )
                                     }
@@ -435,7 +445,7 @@ fun CinemaPlayerContainer(
                                     Icon(
                                         imageVector = FontAwesomeIcons.Solid.Unlock,
                                         contentDescription = "Lock controls",
-                                        tint = Color.White,
+                                        tint = PrimaryText,
                                         modifier = Modifier.size(15.dp)
                                     )
                                 }
@@ -452,7 +462,7 @@ fun CinemaPlayerContainer(
                                             FontAwesomeIcons.Solid.Expand
                                         },
                                         contentDescription = "Toggle fullscreen",
-                                        tint = Color.White,
+                                        tint = PrimaryText,
                                         modifier = Modifier.size(15.dp)
                                     )
                                 }
@@ -468,8 +478,8 @@ fun CinemaPlayerContainer(
                             ) {
                                 Surface(
                                     shape = CircleShape,
-                                    color = Color.Black.copy(alpha = 0.56f),
-                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f))
+                                    color = PrimaryBackground.copy(alpha = 0.68f),
+                                    border = BorderStroke(1.dp, PrimaryText.copy(alpha = 0.25f))
                                 ) {
                                     IconButton(
                                         onClick = {
@@ -483,7 +493,7 @@ fun CinemaPlayerContainer(
                                         Icon(
                                             imageVector = FontAwesomeIcons.Solid.Undo,
                                             contentDescription = "Rewind 10 seconds",
-                                            tint = Color.White,
+                                            tint = PrimaryText,
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }
@@ -491,7 +501,7 @@ fun CinemaPlayerContainer(
 
                                 Surface(
                                     shape = CircleShape,
-                                    color = AmberPrimary,
+                                    color = PrimaryGold,
                                     shadowElevation = 6.dp
                                 ) {
                                     IconButton(
@@ -510,7 +520,7 @@ fun CinemaPlayerContainer(
                                                 FontAwesomeIcons.Solid.Play
                                             },
                                             contentDescription = if (controller.isPlaying) "Pause" else "Play",
-                                            tint = Color.Black,
+                                            tint = PrimaryBackground,
                                             modifier = Modifier.size(20.dp)
                                         )
                                     }
@@ -518,8 +528,8 @@ fun CinemaPlayerContainer(
 
                                 Surface(
                                     shape = CircleShape,
-                                    color = Color.Black.copy(alpha = 0.56f),
-                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f))
+                                    color = PrimaryBackground.copy(alpha = 0.68f),
+                                    border = BorderStroke(1.dp, PrimaryText.copy(alpha = 0.25f))
                                 ) {
                                     IconButton(
                                         onClick = {
@@ -533,7 +543,7 @@ fun CinemaPlayerContainer(
                                         Icon(
                                             imageVector = FontAwesomeIcons.Solid.Redo,
                                             contentDescription = "Forward 10 seconds",
-                                            tint = Color.White,
+                                            tint = PrimaryText,
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }
@@ -547,7 +557,7 @@ fun CinemaPlayerContainer(
                                 .fillMaxWidth()
                                 .background(
                                     Brush.verticalGradient(
-                                        colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f))
+                                        colors = listOf(Color.Transparent, PrimaryBackground.copy(alpha = 0.9f))
                                     )
                                 )
                                 .padding(horizontal = 12.dp, vertical = 6.dp)
@@ -575,9 +585,9 @@ fun CinemaPlayerContainer(
                                     interactionTick++
                                 },
                                 colors = SliderDefaults.colors(
-                                    thumbColor = AmberPrimary,
-                                    activeTrackColor = AmberPrimary,
-                                    inactiveTrackColor = Color.White.copy(alpha = 0.28f)
+                                    thumbColor = PrimaryGold,
+                                    activeTrackColor = PrimaryGold,
+                                    inactiveTrackColor = PrimaryText.copy(alpha = 0.28f)
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -593,7 +603,7 @@ fun CinemaPlayerContainer(
                                 Text(
                                     text = "${formatMediaTimestamp(displayTimeMs)} / ${formatMediaTimestamp(controller.durationMs)}",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White,
+                                    color = PrimaryText,
                                     fontWeight = FontWeight.Medium
                                 )
 
@@ -609,7 +619,7 @@ fun CinemaPlayerContainer(
                                                 interactionTick++
                                             },
                                             testTag = "cinema_audio_only_chip",
-                                            accentColor = if (controller.isAudioOnly) AmberPrimary else Color.White
+                                            accentColor = if (controller.isAudioOnly) PrimaryGold else PrimaryText
                                         )
                                         HudActionChip(
                                             label = controller.qualityPreset.shortLabel,
@@ -618,7 +628,7 @@ fun CinemaPlayerContainer(
                                                 interactionTick++
                                             },
                                             testTag = "player_quality_chip",
-                                            accentColor = AmberPrimary
+                                            accentColor = PrimaryGold
                                         )
                                     }
                                     HudActionChip(
@@ -653,7 +663,7 @@ fun CinemaPlayerContainer(
                                                 FontAwesomeIcons.Solid.VolumeUp
                                             },
                                             contentDescription = "Toggle audio",
-                                            tint = if (controller.isMuted) MaterialTheme.colorScheme.error else Color.White,
+                                            tint = if (controller.isMuted) MaterialTheme.colorScheme.error else PrimaryText,
                                             modifier = Modifier.size(14.dp)
                                         )
                                     }
@@ -668,8 +678,8 @@ fun CinemaPlayerContainer(
             if (showUpNextOverlay && nextEpisode != null) {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = Color.Black.copy(alpha = 0.88f),
-                    border = BorderStroke(1.2.dp, AmberPrimary.copy(alpha = 0.75f)),
+                    color = SecondaryBackground.copy(alpha = 0.94f),
+                    border = BorderStroke(1.2.dp, PrimaryGold.copy(alpha = 0.75f)),
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(horizontal = 14.dp, vertical = 14.dp)
@@ -693,7 +703,7 @@ fun CinemaPlayerContainer(
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Black,
-                                color = AmberPrimary
+                                color = PrimaryGold
                             )
                             IconButton(
                                 onClick = { upNextDismissed = true },
@@ -704,7 +714,7 @@ fun CinemaPlayerContainer(
                                 Icon(
                                     imageVector = FontAwesomeIcons.Solid.Times,
                                     contentDescription = "Cancel auto-play",
-                                    tint = Color.White.copy(alpha = 0.75f),
+                                    tint = SecondaryText,
                                     modifier = Modifier.size(12.dp)
                                 )
                             }
@@ -715,7 +725,7 @@ fun CinemaPlayerContainer(
                             },
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White,
+                            color = PrimaryText,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -725,9 +735,10 @@ fun CinemaPlayerContainer(
                                 latestPlayNext(nextEpisode)
                             },
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = AmberPrimary,
-                                contentColor = Color.Black
+                                containerColor = PrimaryGold,
+                                contentColor = PrimaryBackground
                             ),
+                            shape = RoundedCornerShape(10.dp),
                             contentPadding = PaddingValues(horizontal = 12.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -752,7 +763,7 @@ fun CinemaPlayerContainer(
         Box(
             modifier = modifier
                 .fillMaxSize()
-                .background(Color.Black)
+                .background(PrimaryBackground)
         ) {
             videoViewport(Modifier.fillMaxSize())
         }
@@ -763,7 +774,7 @@ fun CinemaPlayerContainer(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(PrimaryBackground)
             .windowInsetsPadding(WindowInsets.statusBars)
             .windowInsetsPadding(WindowInsets.navigationBars)
     ) {
@@ -773,8 +784,8 @@ fun CinemaPlayerContainer(
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             shape = RoundedCornerShape(18.dp),
-            color = Color.Black,
-            border = BorderStroke(1.2.dp, AmberPrimary.copy(alpha = 0.55f)),
+            color = PrimaryBackground,
+            border = BorderStroke(1.dp, SubtleGold),
             shadowElevation = 10.dp
         ) {
             videoViewport(
@@ -797,8 +808,8 @@ fun CinemaPlayerContainer(
             ) {
                 Surface(
                     shape = RoundedCornerShape(6.dp),
-                    color = AmberPrimary.copy(alpha = 0.16f),
-                    border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.5f))
+                    color = GoldContainer,
+                    border = BorderStroke(1.dp, SubtleGold)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -808,7 +819,7 @@ fun CinemaPlayerContainer(
                             imageVector = if (mode == PlayerMode.ORIGINAL) FontAwesomeIcons.Solid.Film
                             else FontAwesomeIcons.Solid.MicrophoneAlt,
                             contentDescription = null,
-                            tint = AmberPrimary,
+                            tint = PrimaryGold,
                             modifier = Modifier.size(11.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -818,15 +829,15 @@ fun CinemaPlayerContainer(
                             fontWeight = FontWeight.Bold,
                             fontSize = 10.sp,
                             letterSpacing = 1.1.sp,
-                            color = AmberPrimary
+                            color = PrimaryGold
                         )
                     }
                 }
 
                 Surface(
                     shape = RoundedCornerShape(6.dp),
-                    color = EmeraldMatch.copy(alpha = 0.15f),
-                    border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.45f))
+                    color = LiveGreenContainer,
+                    border = BorderStroke(1.dp, LiveGreen.copy(alpha = 0.55f))
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -835,14 +846,14 @@ fun CinemaPlayerContainer(
                         Icon(
                             imageVector = FontAwesomeIcons.Solid.CheckCircle,
                             contentDescription = null,
-                            tint = EmeraldMatch,
+                            tint = LiveGreen,
                             modifier = Modifier.size(10.dp)
                         )
                         Spacer(modifier = Modifier.width(5.dp))
                         Text(
                             text = if (isOffline) "Offline Storage" else "HD Stream",
                             style = MaterialTheme.typography.labelSmall,
-                            color = EmeraldMatch,
+                            color = LiveGreen,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
@@ -853,23 +864,23 @@ fun CinemaPlayerContainer(
                 Text(
                     text = title.ifBlank { "Now Playing" },
                     style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = PrimaryText,
                     fontWeight = FontWeight.Bold
                 )
                 if (subtitle.isNotBlank()) {
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary
+                        color = PrimaryGold
                     )
                 }
             }
 
             // One-Hand Cinema Deck Controls
             Card(
-                shape = MaterialTheme.shapes.large,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = CardSurface),
+                border = BorderStroke(1.dp, CharcoalBorder)
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -878,7 +889,7 @@ fun CinemaPlayerContainer(
                     Text(
                         text = "Theater Controls",
                         style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = SecondaryText
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -886,6 +897,12 @@ fun CinemaPlayerContainer(
                     ) {
                         OutlinedButton(
                             onClick = { controller.seekBy(-10_000L) },
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, CharcoalBorder),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = ElevatedSurface,
+                                contentColor = PrimaryText
+                            ),
                             contentPadding = PaddingValues(horizontal = 8.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -903,9 +920,10 @@ fun CinemaPlayerContainer(
                         Button(
                             onClick = { controller.togglePlayPause() },
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = AmberPrimary,
-                                contentColor = Color.Black
+                                containerColor = PrimaryGold,
+                                contentColor = PrimaryBackground
                             ),
+                            shape = RoundedCornerShape(12.dp),
                             contentPadding = PaddingValues(horizontal = 8.dp),
                             modifier = Modifier
                                 .weight(1.3f)
@@ -927,6 +945,12 @@ fun CinemaPlayerContainer(
 
                         OutlinedButton(
                             onClick = { controller.seekBy(10_000L) },
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, CharcoalBorder),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = ElevatedSurface,
+                                contentColor = PrimaryText
+                            ),
                             contentPadding = PaddingValues(horizontal = 8.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -948,6 +972,12 @@ fun CinemaPlayerContainer(
                     ) {
                         OutlinedButton(
                             onClick = { controller.cyclePlaybackSpeed() },
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, CharcoalBorder),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = ElevatedSurface,
+                                contentColor = PrimaryText
+                            ),
                             contentPadding = PaddingValues(horizontal = 8.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -964,6 +994,12 @@ fun CinemaPlayerContainer(
                         if (!isOffline) {
                             OutlinedButton(
                                 onClick = { controller.cycleQualityPreset() },
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, CharcoalBorder),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = ElevatedSurface,
+                                    contentColor = PrimaryText
+                                ),
                                 contentPadding = PaddingValues(horizontal = 8.dp),
                                 modifier = Modifier
                                     .weight(1f)
@@ -982,9 +1018,10 @@ fun CinemaPlayerContainer(
                         Button(
                             onClick = toggleFullscreen,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.primary
+                                containerColor = GoldContainer,
+                                contentColor = PrimaryGold
                             ),
+                            shape = RoundedCornerShape(12.dp),
                             contentPadding = PaddingValues(horizontal = 8.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -1007,6 +1044,12 @@ fun CinemaPlayerContainer(
                         if (pipSupported) {
                             OutlinedButton(
                                 onClick = enterMiniWindow,
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, CharcoalBorder),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = ElevatedSurface,
+                                    contentColor = PrimaryText
+                                ),
                                 contentPadding = PaddingValues(horizontal = 8.dp),
                                 modifier = Modifier
                                     .weight(1f)
@@ -1016,7 +1059,7 @@ fun CinemaPlayerContainer(
                                 Icon(
                                     imageVector = FontAwesomeIcons.Solid.Tv,
                                     contentDescription = null,
-                                    tint = AmberPrimary,
+                                    tint = PrimaryGold,
                                     modifier = Modifier.size(13.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
@@ -1025,11 +1068,16 @@ fun CinemaPlayerContainer(
                         }
                         OutlinedButton(
                             onClick = { controller.toggleBackgroundPlay() },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = ElevatedSurface,
+                                contentColor = if (controller.backgroundPlayEnabled) LiveGreen else SecondaryText
+                            ),
                             contentPadding = PaddingValues(horizontal = 8.dp),
                             border = BorderStroke(
                                 1.dp,
-                                if (controller.backgroundPlayEnabled) EmeraldMatch.copy(alpha = 0.7f)
-                                else MaterialTheme.colorScheme.outlineVariant
+                                if (controller.backgroundPlayEnabled) LiveGreen.copy(alpha = 0.7f)
+                                else CharcoalBorder
                             ),
                             modifier = Modifier
                                 .weight(1f)
@@ -1039,13 +1087,13 @@ fun CinemaPlayerContainer(
                             Icon(
                                 imageVector = FontAwesomeIcons.Solid.VolumeUp,
                                 contentDescription = null,
-                                tint = if (controller.backgroundPlayEnabled) EmeraldMatch else MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = if (controller.backgroundPlayEnabled) LiveGreen else SecondaryText,
                                 modifier = Modifier.size(13.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = if (controller.backgroundPlayEnabled) "Bg Play: ON" else "Bg Play: OFF",
-                                color = if (controller.backgroundPlayEnabled) EmeraldMatch else MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (controller.backgroundPlayEnabled) LiveGreen else SecondaryText,
                                 maxLines = 1
                             )
                         }
@@ -1059,10 +1107,15 @@ fun CinemaPlayerContainer(
                         ) {
                             OutlinedButton(
                                 onClick = { controller.toggleAudioOnly() },
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = ElevatedSurface,
+                                    contentColor = if (controller.isAudioOnly) PrimaryGold else PrimaryText
+                                ),
                                 contentPadding = PaddingValues(horizontal = 10.dp),
                                 border = BorderStroke(
                                     1.dp,
-                                    if (controller.isAudioOnly) AmberPrimary else MaterialTheme.colorScheme.outlineVariant
+                                    if (controller.isAudioOnly) PrimaryGold else CharcoalBorder
                                 ),
                                 modifier = Modifier
                                     .weight(1f)
@@ -1072,21 +1125,21 @@ fun CinemaPlayerContainer(
                                 Icon(
                                     imageVector = FontAwesomeIcons.Solid.Headphones,
                                     contentDescription = null,
-                                    tint = if (controller.isAudioOnly) AmberPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tint = if (controller.isAudioOnly) PrimaryGold else SecondaryText,
                                     modifier = Modifier.size(13.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = if (controller.isAudioOnly) "Audio-Only: ON" else "Audio-Only Mode",
-                                    color = if (controller.isAudioOnly) AmberPrimary else MaterialTheme.colorScheme.onSurface,
+                                    color = if (controller.isAudioOnly) PrimaryGold else PrimaryText,
                                     maxLines = 1
                                 )
                             }
 
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainer,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                                color = ElevatedSurface,
+                                border = BorderStroke(1.dp, CharcoalBorder)
                             ) {
                                 val usageLabel = buildString {
                                     append(
@@ -1104,9 +1157,9 @@ fun CinemaPlayerContainer(
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     color = if (controller.isAudioOnly || controller.autoDataSaverApplied) {
-                                        EmeraldMatch
+                                        LiveGreen
                                     } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                        SecondaryText
                                     },
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 14.dp)
                                 )
@@ -1116,13 +1169,11 @@ fun CinemaPlayerContainer(
                 }
             }
 
-
-
             if (nextEpisode != null) {
                 Card(
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                    border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.55f)),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = CardSurface),
+                    border = BorderStroke(1.dp, SubtleGold),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("cinema_player_next_episode_card")
@@ -1139,13 +1190,13 @@ fun CinemaPlayerContainer(
                                 text = "UP NEXT • S${nextEpisode.seasonNumber} E${nextEpisode.episodeNumber}",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = AmberPrimary
+                                color = PrimaryGold
                             )
                             Text(
                                 text = nextEpisode.episodeTitle.ifBlank { nextEpisode.title },
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = PrimaryText,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -1153,9 +1204,10 @@ fun CinemaPlayerContainer(
                         Button(
                             onClick = { onPlayNextEpisode(nextEpisode) },
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = AmberPrimary,
-                                contentColor = Color.Black
+                                containerColor = PrimaryGold,
+                                contentColor = PrimaryBackground
                             ),
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .height(48.dp)
                                 .testTag("cinema_player_next_episode_btn")
@@ -1174,9 +1226,9 @@ fun CinemaPlayerContainer(
 
             if (overview.isNotBlank()) {
                 Card(
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = CardSurface),
+                    border = BorderStroke(1.dp, CharcoalBorder)
                 ) {
                     Column(
                         modifier = Modifier.padding(14.dp),
@@ -1185,12 +1237,12 @@ fun CinemaPlayerContainer(
                         Text(
                             text = "About This Film",
                             style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = PrimaryText
                         )
                         Text(
                             text = overview,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = SecondaryText
                         )
                     }
                 }
@@ -1204,12 +1256,12 @@ internal fun HudActionChip(
     label: String,
     onClick: () -> Unit,
     testTag: String,
-    accentColor: Color = Color.White
+    accentColor: Color = PrimaryText
 ) {
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(8.dp),
-        color = Color.Black.copy(alpha = 0.6f),
+        color = PrimaryBackground.copy(alpha = 0.72f),
         border = BorderStroke(1.dp, accentColor.copy(alpha = 0.4f)),
         modifier = Modifier.testTag(testTag)
     ) {

@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -40,6 +39,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
@@ -52,9 +52,21 @@ import com.example.model.SeriesSummary
 import com.example.model.UiState
 import com.example.ui.components.ErrorStateCard
 import com.example.ui.components.PosterFallback
-import com.example.ui.components.SectionHeader
 import com.example.ui.components.ShimmerBox
-import com.example.ui.theme.EmeraldMatch
+import com.example.ui.components.SilverScreenBadge
+import com.example.ui.components.SilverScreenBadgeStyle
+import com.example.ui.components.SilverScreenEmptyStateCard
+import com.example.ui.components.SilverScreenPageHeader
+import com.example.ui.theme.CardSurface
+import com.example.ui.theme.CharcoalBorder
+import com.example.ui.theme.ElevatedSurface
+import com.example.ui.theme.GoldContainer
+import com.example.ui.theme.LiveGreen
+import com.example.ui.theme.PrimaryBackground
+import com.example.ui.theme.PrimaryGold
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryText
+import com.example.ui.theme.SubtleGold
 import com.example.ui.viewmodel.VjHubUiModel
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Regular
@@ -85,7 +97,9 @@ fun VjHubScreen(
     when (uiState) {
         is UiState.Loading -> {
             LazyColumn(
-                modifier = modifier.fillMaxSize(),
+                modifier = modifier
+                    .fillMaxSize()
+                    .background(PrimaryBackground),
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
@@ -94,7 +108,7 @@ fun VjHubScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(140.dp)
-                            .clip(MaterialTheme.shapes.large)
+                            .clip(RoundedCornerShape(16.dp))
                     )
                 }
                 items(3) {
@@ -102,7 +116,7 @@ fun VjHubScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(140.dp)
-                            .clip(MaterialTheme.shapes.medium)
+                            .clip(RoundedCornerShape(16.dp))
                     )
                 }
             }
@@ -118,48 +132,15 @@ fun VjHubScreen(
                 Box(
                     modifier = modifier
                         .fillMaxSize()
+                        .background(PrimaryBackground)
                         .padding(24.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Card(
-                        shape = MaterialTheme.shapes.large,
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(28.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                modifier = Modifier.size(60.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = FontAwesomeIcons.Solid.MicrophoneAlt,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(26.dp)
-                                    )
-                                }
-                            }
-                            Text(
-                                text = "No VJ Narrators Yet",
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "When movies with a VJ narrator are published to SilverScreen, they will be grouped here for easy streaming and downloading.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
+                    SilverScreenEmptyStateCard(
+                        icon = FontAwesomeIcons.Solid.MicrophoneAlt,
+                        title = "No VJ Narrators Yet",
+                        description = "When movies with a VJ narrator are published to SilverScreen, they will be grouped here for easy streaming and downloading."
+                    )
                 }
                 return
             }
@@ -169,19 +150,22 @@ fun VjHubScreen(
             } ?: data.groups.first()
 
             LazyColumn(
-                modifier = modifier.fillMaxSize(),
-                contentPadding = PaddingValues(top = 10.dp, bottom = 24.dp),
+                modifier = modifier
+                    .fillMaxSize()
+                    .background(PrimaryBackground),
+                contentPadding = PaddingValues(top = 12.dp, bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 item(key = "vj_header") {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        SectionHeader(
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        SilverScreenPageHeader(
                             title = "VJ Narrators",
-                            subtitle = "Active: ${selectedGroup.vjName} (${selectedGroup.movies.size} ${if (selectedGroup.movies.size == 1) "title" else "titles"})"
+                            subtitle = "Active: ${selectedGroup.vjName} (${selectedGroup.movies.size} ${if (selectedGroup.movies.size == 1) "title" else "titles"})",
+                            modifier = Modifier.padding(horizontal = 16.dp)
                         )
                         LazyRow(
                             contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             items(data.groups.distinctBy { it.vjName }, key = { it.vjName }) { group ->
                                 val active = group.vjName.equals(selectedGroup.vjName, ignoreCase = true)
@@ -232,16 +216,14 @@ private fun VjChipCard(
     onClick: () -> Unit
 ) {
     Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer
-        else MaterialTheme.colorScheme.surfaceVariant,
+        shape = RoundedCornerShape(14.dp),
+        color = if (selected) GoldContainer else CardSurface,
         border = BorderStroke(
             width = if (selected) 1.5.dp else 1.dp,
-            color = if (selected) MaterialTheme.colorScheme.primary
-            else MaterialTheme.colorScheme.outlineVariant
+            color = if (selected) PrimaryGold else CharcoalBorder
         ),
         modifier = Modifier
-            .clip(MaterialTheme.shapes.medium)
+            .clip(RoundedCornerShape(14.dp))
             .clickable { onClick() }
             .testTag("select_vj_$vjName")
     ) {
@@ -251,14 +233,15 @@ private fun VjChipCard(
         ) {
             Surface(
                 shape = CircleShape,
-                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainer,
+                color = if (selected) PrimaryGold else ElevatedSurface,
+                border = BorderStroke(1.dp, if (selected) PrimaryGold else CharcoalBorder),
                 modifier = Modifier.size(36.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = FontAwesomeIcons.Solid.MicrophoneAlt,
                         contentDescription = vjName,
-                        tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                        tint = if (selected) PrimaryBackground else PrimaryGold,
                         modifier = Modifier.size(14.dp)
                     )
                 }
@@ -268,13 +251,12 @@ private fun VjChipCard(
                 Text(
                     text = vjName,
                     style = MaterialTheme.typography.titleSmall,
-                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-                    else MaterialTheme.colorScheme.onSurface
+                    color = PrimaryText
                 )
                 Text(
                     text = "$movieCount ${if (movieCount == 1) "Movie" else "Movies"}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary
+                    color = PrimaryGold
                 )
             }
         }
@@ -304,24 +286,22 @@ private fun VjMovieRowCard(
             .padding(horizontal = 16.dp)
             .clickable { onOpenDetails() }
             .testTag("vj_movie_card_${movie.id}"),
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant
-        ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = CardSurface),
+        border = BorderStroke(1.dp, CharcoalBorder)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(10.dp),
+                .padding(12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .width(82.dp)
-                    .height(120.dp)
-                    .clip(MaterialTheme.shapes.small)
-                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .width(86.dp)
+                    .height(126.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(ElevatedSurface)
             ) {
                 if (!posterUrl.isNullOrBlank()) {
                     SubcomposeAsyncImage(
@@ -346,7 +326,7 @@ private fun VjMovieRowCard(
                     Text(
                         text = movie.title,
                         style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = PrimaryText,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
@@ -364,40 +344,31 @@ private fun VjMovieRowCard(
                             } else {
                                 stringResource(R.string.action_add_favorite)
                             },
-                            tint = if (isFavorite) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(17.dp)
+                            tint = if (isFavorite) PrimaryGold else SecondaryText,
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
 
                 if (seriesSummary != null) {
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = MaterialTheme.colorScheme.tertiaryContainer,
-                        modifier = Modifier.padding(bottom = 4.dp)
-                    ) {
-                        Text(
-                            text = seriesSummary.formattedBadge,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                        )
-                    }
+                    SilverScreenBadge(
+                        text = seriesSummary.formattedBadge,
+                        style = SilverScreenBadgeStyle.SERIES,
+                        modifier = Modifier.padding(bottom = 6.dp)
+                    )
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = movie.releaseYear.ifBlank { "Feature" },
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = SecondaryText
                     )
                     if (seriesSummary == null && movie.runtimeMinutes > 0L) {
                         Text(
                             text = " • ${movie.formattedRuntime}",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = SecondaryText
                         )
                     }
                     Spacer(modifier = Modifier.width(8.dp))
@@ -405,7 +376,7 @@ private fun VjMovieRowCard(
                         Icon(
                             imageVector = FontAwesomeIcons.Solid.Star,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = PrimaryGold,
                             modifier = Modifier.size(12.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
@@ -417,13 +388,12 @@ private fun VjMovieRowCard(
                                 ratingStats?.ratingCount ?: 0
                             ),
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = PrimaryText
                         )
                     } else {
-                        Text(
-                            text = "New",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
+                        SilverScreenBadge(
+                            text = "HD",
+                            style = SilverScreenBadgeStyle.HD
                         )
                     }
                 }
@@ -434,7 +404,7 @@ private fun VjMovieRowCard(
                         text = "\"${movie.vjNote}\"",
                         style = MaterialTheme.typography.bodySmall,
                         fontStyle = FontStyle.Italic,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = SecondaryText,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -445,10 +415,11 @@ private fun VjMovieRowCard(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = onOpenDetails,
+                            shape = RoundedCornerShape(10.dp),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary
+                                containerColor = PrimaryGold,
+                                contentColor = PrimaryBackground
                             ),
                             modifier = Modifier
                                 .weight(1f)
@@ -464,13 +435,19 @@ private fun VjMovieRowCard(
                             Text(
                                 text = "Episodes",
                                 style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
                                 maxLines = 1
                             )
                         }
                         OutlinedButton(
                             onClick = onWatchNow,
+                            shape = RoundedCornerShape(10.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                            border = BorderStroke(1.dp, SubtleGold),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = ElevatedSurface,
+                                contentColor = PrimaryGold
+                            ),
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp)
@@ -478,13 +455,13 @@ private fun VjMovieRowCard(
                             Icon(
                                 imageVector = FontAwesomeIcons.Solid.Play,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = PrimaryGold,
                                 modifier = Modifier.size(12.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = "S${movie.seasonNumber} E${movie.episodeNumber}",
-                                color = MaterialTheme.colorScheme.primary,
+                                color = PrimaryGold,
                                 style = MaterialTheme.typography.labelMedium,
                                 maxLines = 1
                             )
@@ -494,10 +471,11 @@ private fun VjMovieRowCard(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = onWatchNow,
+                            shape = RoundedCornerShape(10.dp),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary
+                                containerColor = PrimaryGold,
+                                contentColor = PrimaryBackground
                             ),
                             modifier = Modifier
                                 .weight(1f)
@@ -512,15 +490,21 @@ private fun VjMovieRowCard(
                             Text(
                                 text = "Watch",
                                 style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
                                 maxLines = 1
                             )
                         }
                         OutlinedButton(
                             onClick = onDownloadOrPlayOffline,
+                            shape = RoundedCornerShape(10.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                             border = BorderStroke(
                                 1.dp,
-                                if (isDlDone) EmeraldMatch else MaterialTheme.colorScheme.primary
+                                if (isDlDone) LiveGreen else CharcoalBorder
+                            ),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = ElevatedSurface,
+                                contentColor = if (isDlDone) LiveGreen else PrimaryText
                             ),
                             modifier = Modifier
                                 .weight(1f)
@@ -529,7 +513,7 @@ private fun VjMovieRowCard(
                             Icon(
                                 imageVector = if (isDlDone) FontAwesomeIcons.Solid.CheckCircle else FontAwesomeIcons.Solid.Download,
                                 contentDescription = null,
-                                tint = if (isDlDone) EmeraldMatch else MaterialTheme.colorScheme.primary,
+                                tint = if (isDlDone) LiveGreen else PrimaryGold,
                                 modifier = Modifier.size(12.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
@@ -539,7 +523,7 @@ private fun VjMovieRowCard(
                                     isDlBusy -> "${downloadState.progressPercent}%"
                                     else -> stringResource(R.string.action_download_movie)
                                 },
-                                color = if (isDlDone) EmeraldMatch else MaterialTheme.colorScheme.primary,
+                                color = if (isDlDone) LiveGreen else PrimaryText,
                                 style = MaterialTheme.typography.labelMedium,
                                 maxLines = 1
                             )

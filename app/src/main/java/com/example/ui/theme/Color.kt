@@ -2,37 +2,61 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Matte Cinema Charcoal & Brushed Champagne Gold Palette
-val ObsidianCanvas = Color(0xFF090A0D)
-val ObsidianSurface = Color(0xFF111318)
-val ObsidianElevated = Color(0xFF171A21)
-val ObsidianContainer = Color(0xFF20242E)
-val ObsidianBorder = Color(0xFF2B303D)
+// Official SilverScreen Brand Color System
+val PrimaryBackground = Color(0xFF08090C)
+val SecondaryBackground = Color(0xFF111217)
+val CardSurface = Color(0xFF171820)
+val ElevatedSurface = Color(0xFF20222B)
+val CharcoalBorder = Color(0xFF2A2D37)
 
-val NeonAmber = Color(0xFFE5B567)
-val NeonCyan = Color(0xFF25C281)
-val NeonPink = Color(0xFFE0526B)
-val ElectricBlue = Color(0xFF5FA8D3)
-val VioletGlow = Color(0xFF8B72BE)
+val PrimaryGold = Color(0xFFE8BB69)
+val SecondaryGold = Color(0xFFC99B4E)
+val SubtleGold = Color(0xFF76603C)
+val GoldHighlight = Color(0xFFF3D496)
+val GoldContainer = Color(0xFF261E11)
 
-val AmberPrimary = Color(0xFFE5B567)
-val AmberHighlight = Color(0xFFF3D295)
-val AmberMuted = Color(0xFFC48B3B)
-val AmberOnPrimary = Color(0xFF120D05)
-val AmberContainer = Color(0xFF2B2214)
-val AmberOnContainer = Color(0xFFF7E2B8)
+val PrimaryText = Color(0xFFF5F3EE)
+val SecondaryText = Color(0xFFA5A6B0)
+val MutedText = Color(0xFF737783)
 
-val ChampagneSecondary = Color(0xFFEDE0C8)
-val CopperTertiary = Color(0xFFD97746)
-val EmeraldMatch = Color(0xFF25C281)
+val LiveGreen = Color(0xFF159C76)
+val LiveGreenContainer = Color(0xFF0E2922)
+val LiveGreenText = Color(0xFFD5F5EB)
 
-val TextPrimary = Color(0xFFF4F4F6)
-val TextSecondary = Color(0xFFA0A8B8)
-val TextMuted = Color(0xFF6B7385)
+val ErrorRed = Color(0xFFE15D61)
+val ErrorContainer = Color(0xFF331518)
+val ErrorOnContainer = Color(0xFFFFDADF)
 
-val CoralError = Color(0xFFE65C6E)
-val CoralErrorContainer = Color(0xFF3E131B)
-val CoralOnError = Color(0xFFFFE6EA)
+// Harmonized Legacy Aliases (preserved for full codebase compatibility)
+val ObsidianCanvas = PrimaryBackground
+val ObsidianSurface = SecondaryBackground
+val ObsidianElevated = CardSurface
+val ObsidianContainer = ElevatedSurface
+val ObsidianBorder = CharcoalBorder
+
+val AmberPrimary = PrimaryGold
+val NeonAmber = PrimaryGold
+val AmberHighlight = GoldHighlight
+val AmberMuted = SecondaryGold
+val AmberOnPrimary = PrimaryBackground
+val AmberContainer = GoldContainer
+val AmberOnContainer = PrimaryText
+
+val ChampagneSecondary = SecondaryGold
+val CopperTertiary = SecondaryGold
+val EmeraldMatch = LiveGreen
+val NeonCyan = LiveGreen
+val ElectricBlue = SecondaryText
+val VioletGlow = SecondaryGold
+val NeonPink = ErrorRed
+
+val TextPrimary = PrimaryText
+val TextSecondary = SecondaryText
+val TextMuted = MutedText
+
+val CoralError = ErrorRed
+val CoralErrorContainer = ErrorContainer
+val CoralOnError = ErrorOnContainer
 
 val WhatsAppGreen = Color(0xFF25D366)
 val WhatsAppGreenDeep = Color(0xFF128C7E)

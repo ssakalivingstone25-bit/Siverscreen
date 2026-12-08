@@ -57,8 +57,17 @@ import com.example.model.MatchDetailTab
 import com.example.model.MatchDetailUiState
 import com.example.model.MatchStatusPhase
 import com.example.model.WatchPartyReaction
-import com.example.ui.theme.AmberPrimary
-import com.example.ui.theme.EmeraldMatch
+import com.example.ui.theme.CardSurface
+import com.example.ui.theme.CharcoalBorder
+import com.example.ui.theme.ElevatedSurface
+import com.example.ui.theme.GoldContainer
+import com.example.ui.theme.LiveGreen
+import com.example.ui.theme.LiveGreenContainer
+import com.example.ui.theme.PrimaryBackground
+import com.example.ui.theme.PrimaryGold
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryText
+import com.example.ui.theme.SubtleGold
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Regular
 import compose.icons.fontawesomeicons.Solid
@@ -288,7 +297,7 @@ private fun MatchDetailTopBar(
                     Icon(
                         imageVector = if (isReminderArmed) FontAwesomeIcons.Solid.Bell else FontAwesomeIcons.Regular.RegularBell,
                         contentDescription = if (isReminderArmed) "Remove match alert" else "Set match alert",
-                        tint = if (isReminderArmed) AmberPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = if (isReminderArmed) PrimaryGold else SecondaryText,
                         modifier = Modifier.size(17.dp)
                     )
                 }
@@ -334,11 +343,11 @@ private fun MatchScoreboardHeroCard(
 
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = CardSurface),
         border = BorderStroke(
             width = if (isLive) 1.5.dp else 1.dp,
-            color = if (isLive) EmeraldMatch.copy(alpha = 0.75f) else MaterialTheme.colorScheme.outlineVariant
+            color = if (isLive) LiveGreen.copy(alpha = 0.78f) else CharcoalBorder
         )
     ) {
         Box(
@@ -347,7 +356,7 @@ private fun MatchScoreboardHeroCard(
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            if (isLive) EmeraldMatch.copy(alpha = 0.14f) else AmberPrimary.copy(alpha = 0.08f),
+                            if (isLive) LiveGreen.copy(alpha = 0.14f) else PrimaryGold.copy(alpha = 0.06f),
                             Color.Transparent
                         )
                     )
@@ -368,11 +377,19 @@ private fun MatchScoreboardHeroCard(
                     Surface(
                         shape = RoundedCornerShape(8.dp),
                         color = when {
-                            isLive -> EmeraldMatch.copy(alpha = 0.2f)
-                            isPreMatchLineup -> AmberPrimary.copy(alpha = 0.2f)
-                            isUpcoming -> MaterialTheme.colorScheme.primaryContainer
-                            else -> MaterialTheme.colorScheme.surfaceContainer
-                        }
+                            isLive -> LiveGreenContainer
+                            isPreMatchLineup -> GoldContainer
+                            isUpcoming -> ElevatedSurface
+                            else -> ElevatedSurface
+                        },
+                        border = BorderStroke(
+                            1.dp,
+                            when {
+                                isLive -> LiveGreen.copy(alpha = 0.7f)
+                                isPreMatchLineup -> SubtleGold
+                                else -> CharcoalBorder
+                            }
+                        )
                     ) {
                         val badgeLabel = when {
                             isLive && match.clockLabel.isNotBlank() -> "LIVE • ${match.clockLabel}"
@@ -385,10 +402,10 @@ private fun MatchScoreboardHeroCard(
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.ExtraBold,
                             color = when {
-                                isLive -> EmeraldMatch
-                                isPreMatchLineup -> AmberPrimary
-                                isUpcoming -> MaterialTheme.colorScheme.primary
-                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                isLive -> LiveGreen
+                                isPreMatchLineup -> PrimaryGold
+                                isUpcoming -> PrimaryGold
+                                else -> SecondaryText
                             },
                             modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                         )
@@ -398,7 +415,7 @@ private fun MatchScoreboardHeroCard(
                         Text(
                             text = "TV: ${match.broadcastLabel}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = SecondaryText
                         )
                     }
                 }
@@ -422,7 +439,7 @@ private fun MatchScoreboardHeroCard(
                             text = match.homeName,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = PrimaryText,
                             textAlign = TextAlign.Center,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
@@ -431,10 +448,10 @@ private fun MatchScoreboardHeroCard(
 
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        color = ElevatedSurface,
                         border = BorderStroke(
                             1.dp,
-                            if (isLive) EmeraldMatch.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outlineVariant
+                            if (isLive) LiveGreen.copy(alpha = 0.65f) else CharcoalBorder
                         ),
                         modifier = Modifier.padding(horizontal = 10.dp)
                     ) {
@@ -442,7 +459,7 @@ private fun MatchScoreboardHeroCard(
                             text = if (isUpcoming) "VS" else "${match.homeScore}  :  ${match.awayScore}",
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.ExtraBold,
-                            color = if (isLive) EmeraldMatch else MaterialTheme.colorScheme.onSurface,
+                            color = if (isLive) LiveGreen else PrimaryText,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
                         )
                     }
@@ -461,7 +478,7 @@ private fun MatchScoreboardHeroCard(
                             text = match.awayName,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = PrimaryText,
                             textAlign = TextAlign.Center,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
@@ -478,7 +495,7 @@ private fun MatchScoreboardHeroCard(
                     Text(
                         text = metaParts.joinToString(" • "),
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = SecondaryText,
                         textAlign = TextAlign.Center
                     )
                 }
@@ -487,10 +504,10 @@ private fun MatchScoreboardHeroCard(
                     Button(
                         onClick = { onWatchLiveChannel(matchingChannel) },
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = EmeraldMatch,
-                            contentColor = Color.Black
+                            containerColor = LiveGreen,
+                            contentColor = PrimaryBackground
                         ),
-                        shape = MaterialTheme.shapes.medium,
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
@@ -557,10 +574,10 @@ private fun MatchDetailTabRow(
             Surface(
                 onClick = { onSelectTab(tab) },
                 shape = RoundedCornerShape(12.dp),
-                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                color = if (selected) PrimaryGold else CardSurface,
                 border = BorderStroke(
                     width = 1.dp,
-                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                    color = if (selected) PrimaryGold else CharcoalBorder
                 ),
                 modifier = Modifier
                     .height(48.dp)
@@ -574,26 +591,26 @@ private fun MatchDetailTabRow(
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                        tint = if (selected) PrimaryBackground else PrimaryGold,
                         modifier = Modifier.size(13.dp)
                     )
                     Text(
                         text = tab.label,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                        color = if (selected) PrimaryBackground else PrimaryText
                     )
                     if (badge != null) {
                         Surface(
                             shape = CircleShape,
-                            color = if (selected) Color.Black.copy(alpha = 0.25f) else MaterialTheme.colorScheme.surfaceContainer
+                            color = if (selected) PrimaryBackground.copy(alpha = 0.22f) else ElevatedSurface
                         ) {
                             Text(
                                 text = badge,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (selected) MaterialTheme.colorScheme.onPrimary else AmberPrimary,
+                                color = if (selected) PrimaryBackground else PrimaryGold,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                             )
                         }

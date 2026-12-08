@@ -47,15 +47,26 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.LocalAudioItem
+import com.example.model.LocalVideoItem
 import com.example.model.formatAudioTimeMs
 import com.example.player.RadioPlaybackState
-import com.example.ui.theme.AmberPrimary
-import com.example.ui.theme.EmeraldMatch
+import com.example.ui.theme.CardSurface
+import com.example.ui.theme.CharcoalBorder
+import com.example.ui.theme.ElevatedSurface
+import com.example.ui.theme.GoldContainer
+import com.example.ui.theme.LiveGreen
+import com.example.ui.theme.LiveGreenContainer
+import com.example.ui.theme.PrimaryBackground
+import com.example.ui.theme.PrimaryGold
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryText
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Regular
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.regular.TrashAlt
 import compose.icons.fontawesomeicons.solid.Backward
+import compose.icons.fontawesomeicons.solid.ExpandAlt
+import compose.icons.fontawesomeicons.solid.Film
 import compose.icons.fontawesomeicons.solid.Forward
 import compose.icons.fontawesomeicons.solid.Headphones
 import compose.icons.fontawesomeicons.solid.Music
@@ -73,6 +84,7 @@ import compose.icons.fontawesomeicons.solid.VolumeUp
 fun DedicatedAudioPlayerCard(
     playbackState: RadioPlaybackState,
     hasQueueNavigation: Boolean,
+    onOpenFullPlayer: () -> Unit = {},
     onTogglePlayPause: () -> Unit,
     onSeekTo: (Long) -> Unit,
     onSeekBy: (Long) -> Unit,
@@ -105,8 +117,8 @@ fun DedicatedAudioPlayerCard(
 
     Card(
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        border = BorderStroke(1.25.dp, EmeraldMatch.copy(alpha = 0.75f)),
+        colors = CardDefaults.cardColors(containerColor = CardSurface),
+        border = BorderStroke(1.25.dp, LiveGreen.copy(alpha = 0.75f)),
         modifier = modifier
             .fillMaxWidth()
             .testTag("dedicated_audio_player_card")
@@ -117,8 +129,8 @@ fun DedicatedAudioPlayerCard(
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            EmeraldMatch.copy(alpha = 0.16f),
-                            MaterialTheme.colorScheme.surfaceContainer
+                            LiveGreenContainer.copy(alpha = 0.55f),
+                            CardSurface
                         )
                     )
                 )
@@ -134,18 +146,22 @@ fun DedicatedAudioPlayerCard(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onOpenFullPlayer() }
+                            .testTag("open_full_audio_player_header")
                     ) {
                         Surface(
                             shape = CircleShape,
-                            color = EmeraldMatch,
+                            color = LiveGreen,
                             modifier = Modifier.size(42.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = FontAwesomeIcons.Solid.Headphones,
-                                    contentDescription = "Audio Player",
-                                    tint = Color.Black,
+                                    contentDescription = "Open Full Audio Player",
+                                    tint = PrimaryBackground,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -155,7 +171,7 @@ fun DedicatedAudioPlayerCard(
                                 text = "AUDIO PLAYER • ${audio.sourceLabel.uppercase()}",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = EmeraldMatch,
+                                color = LiveGreen,
                                 letterSpacing = 0.8.sp,
                                 maxLines = 1
                             )
@@ -163,14 +179,14 @@ fun DedicatedAudioPlayerCard(
                                 text = audio.title,
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = PrimaryText,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = audio.artist,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = SecondaryText,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -178,6 +194,19 @@ fun DedicatedAudioPlayerCard(
                     }
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = onOpenFullPlayer,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("audio_player_expand_button")
+                        ) {
+                            Icon(
+                                imageVector = FontAwesomeIcons.Solid.ExpandAlt,
+                                contentDescription = "Open full screen audio player",
+                                tint = LiveGreen,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
                         IconButton(
                             onClick = onToggleRepeat,
                             modifier = Modifier
@@ -187,7 +216,7 @@ fun DedicatedAudioPlayerCard(
                             Icon(
                                 imageVector = FontAwesomeIcons.Solid.Redo,
                                 contentDescription = if (playbackState.isRepeatOne) "Repeat track on" else "Repeat track off",
-                                tint = if (playbackState.isRepeatOne) EmeraldMatch else MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = if (playbackState.isRepeatOne) LiveGreen else SecondaryText,
                                 modifier = Modifier.size(15.dp)
                             )
                         }
@@ -200,7 +229,7 @@ fun DedicatedAudioPlayerCard(
                             Icon(
                                 imageVector = if (playbackState.isMuted) FontAwesomeIcons.Solid.VolumeMute else FontAwesomeIcons.Solid.VolumeUp,
                                 contentDescription = if (playbackState.isMuted) "Unmute audio" else "Mute audio",
-                                tint = if (playbackState.isMuted) AmberPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = if (playbackState.isMuted) PrimaryGold else SecondaryText,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -246,9 +275,9 @@ fun DedicatedAudioPlayerCard(
                         },
                         enabled = durationMs > 0L,
                         colors = SliderDefaults.colors(
-                            thumbColor = EmeraldMatch,
-                            activeTrackColor = EmeraldMatch,
-                            inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant
+                            thumbColor = LiveGreen,
+                            activeTrackColor = LiveGreen,
+                            inactiveTrackColor = ElevatedSurface
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -261,12 +290,12 @@ fun DedicatedAudioPlayerCard(
                         Text(
                             text = formatAudioTimeMs(displayedPosMs),
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = SecondaryText
                         )
                         Text(
                             text = if (durationMs > 0L) formatAudioTimeMs(durationMs) else "--:--",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = SecondaryText
                         )
                     }
                 }
@@ -288,9 +317,9 @@ fun DedicatedAudioPlayerCard(
                             imageVector = FontAwesomeIcons.Solid.StepBackward,
                             contentDescription = "Previous track",
                             tint = if (hasQueueNavigation || displayedPosMs > 3_500L) {
-                                MaterialTheme.colorScheme.onSurface
+                                PrimaryText
                             } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                                SecondaryText.copy(alpha = 0.4f)
                             },
                             modifier = Modifier.size(18.dp)
                         )
@@ -307,9 +336,9 @@ fun DedicatedAudioPlayerCard(
                             imageVector = FontAwesomeIcons.Solid.Backward,
                             contentDescription = "Rewind 10 seconds",
                             tint = if (durationMs > 0L) {
-                                MaterialTheme.colorScheme.onSurface
+                                PrimaryText
                             } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                                SecondaryText.copy(alpha = 0.4f)
                             },
                             modifier = Modifier.size(18.dp)
                         )
@@ -319,8 +348,8 @@ fun DedicatedAudioPlayerCard(
                         onClick = onTogglePlayPause,
                         shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = EmeraldMatch,
-                            contentColor = Color.Black
+                            containerColor = LiveGreen,
+                            contentColor = PrimaryBackground
                         ),
                         contentPadding = PaddingValues(0.dp),
                         modifier = Modifier
@@ -331,7 +360,7 @@ fun DedicatedAudioPlayerCard(
                             CircularProgressIndicator(
                                 modifier = Modifier.size(20.dp),
                                 strokeWidth = 2.5.dp,
-                                color = Color.Black
+                                color = PrimaryBackground
                             )
                         } else {
                             Icon(
@@ -408,17 +437,13 @@ fun LocalAudioTrackRowCard(
             .fillMaxWidth()
             .clickable { onTogglePlay() }
             .testTag("audio_track_card_${audio.id}"),
-        shape = MaterialTheme.shapes.medium,
+        shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (isActive) {
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-            } else {
-                MaterialTheme.colorScheme.surfaceVariant
-            }
+            containerColor = if (isActive) LiveGreenContainer else CardSurface
         ),
         border = BorderStroke(
             width = if (isActive) 1.25.dp else 1.dp,
-            color = if (isActive) EmeraldMatch else MaterialTheme.colorScheme.outlineVariant
+            color = if (isActive) LiveGreen else CharcoalBorder
         )
     ) {
         Row(
@@ -435,14 +460,14 @@ fun LocalAudioTrackRowCard(
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = if (isActive) EmeraldMatch.copy(alpha = 0.24f) else MaterialTheme.colorScheme.primaryContainer,
+                    color = if (isActive) LiveGreen.copy(alpha = 0.22f) else ElevatedSurface,
                     modifier = Modifier.size(40.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = if (isPlaying) FontAwesomeIcons.Solid.Headphones else FontAwesomeIcons.Solid.Music,
                             contentDescription = null,
-                            tint = if (isActive) EmeraldMatch else MaterialTheme.colorScheme.primary,
+                            tint = if (isActive) LiveGreen else PrimaryGold,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -452,14 +477,14 @@ fun LocalAudioTrackRowCard(
                         text = audio.title,
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (isActive) EmeraldMatch else MaterialTheme.colorScheme.onSurface,
+                        color = if (isActive) LiveGreen else PrimaryText,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = metaParts,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = SecondaryText,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -476,7 +501,7 @@ fun LocalAudioTrackRowCard(
                     Icon(
                         imageVector = if (isPlaying) FontAwesomeIcons.Solid.Pause else FontAwesomeIcons.Solid.Play,
                         contentDescription = if (isPlaying) "Pause track" else "Play track",
-                        tint = if (isActive) EmeraldMatch else MaterialTheme.colorScheme.primary,
+                        tint = if (isActive) LiveGreen else PrimaryGold,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -490,7 +515,7 @@ fun LocalAudioTrackRowCard(
                         Icon(
                             imageVector = FontAwesomeIcons.Regular.TrashAlt,
                             contentDescription = "Remove audio track",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = SecondaryText,
                             modifier = Modifier.size(15.dp)
                         )
                     }
@@ -523,8 +548,8 @@ fun LocalAudioMiniPlayerBar(
             .padding(horizontal = 12.dp, vertical = 6.dp)
             .testTag("local_audio_mini_player"),
         shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.7f)),
+        color = CardSurface,
+        border = BorderStroke(1.dp, LiveGreen.copy(alpha = 0.75f)),
         shadowElevation = 6.dp
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -547,14 +572,14 @@ fun LocalAudioMiniPlayerBar(
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = EmeraldMatch.copy(alpha = 0.2f),
+                        color = LiveGreenContainer,
                         modifier = Modifier.size(34.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = FontAwesomeIcons.Solid.Headphones,
                                 contentDescription = null,
-                                tint = EmeraldMatch,
+                                tint = LiveGreen,
                                 modifier = Modifier.size(15.dp)
                             )
                         }
@@ -564,7 +589,7 @@ fun LocalAudioMiniPlayerBar(
                         text = audio.title,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = PrimaryText,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -579,7 +604,7 @@ fun LocalAudioMiniPlayerBar(
                         Text(
                             text = subtitleText,
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (playbackState.errorMessage != null) MaterialTheme.colorScheme.error else EmeraldMatch,
+                            color = if (playbackState.errorMessage != null) MaterialTheme.colorScheme.error else LiveGreen,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -595,13 +620,13 @@ fun LocalAudioMiniPlayerBar(
                         CircularProgressIndicator(
                             modifier = Modifier.size(16.dp),
                             strokeWidth = 2.dp,
-                            color = EmeraldMatch
+                            color = LiveGreen
                         )
                     } else {
                         Icon(
                             imageVector = if (playbackState.isPlaying) FontAwesomeIcons.Solid.Pause else FontAwesomeIcons.Solid.Play,
                             contentDescription = if (playbackState.isPlaying) "Pause audio" else "Play audio",
-                            tint = EmeraldMatch,
+                            tint = LiveGreen,
                             modifier = Modifier.size(15.dp)
                         )
                     }
@@ -615,7 +640,7 @@ fun LocalAudioMiniPlayerBar(
                     Icon(
                         imageVector = FontAwesomeIcons.Solid.StepForward,
                         contentDescription = "Next audio track",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = SecondaryText,
                         modifier = Modifier.size(14.dp)
                     )
                 }
@@ -628,7 +653,7 @@ fun LocalAudioMiniPlayerBar(
                     Icon(
                         imageVector = FontAwesomeIcons.Solid.Times,
                         contentDescription = "Close audio player",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = SecondaryText,
                         modifier = Modifier.size(15.dp)
                     )
                 }
@@ -636,8 +661,8 @@ fun LocalAudioMiniPlayerBar(
             if (durationMs > 0L) {
                 LinearProgressIndicator(
                     progress = { progress },
-                    color = EmeraldMatch,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    color = LiveGreen,
+                    trackColor = ElevatedSurface,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(3.dp)
@@ -647,3 +672,102 @@ fun LocalAudioMiniPlayerBar(
         }
     }
 }
+
+@Composable
+fun LocalVideoTrackRowCard(
+    video: LocalVideoItem,
+    onPlay: () -> Unit,
+    onRemove: () -> Unit
+) {
+    val metaParts = buildList {
+        add(video.resolutionLabel)
+        if (video.durationMs > 0L) add(video.formattedDuration)
+        if (video.formattedSize.isNotBlank()) add(video.formattedSize)
+    }.joinToString(" • ")
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onPlay() }
+            .testTag("video_track_card_${video.id}"),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = CardSurface),
+        border = BorderStroke(1.dp, CharcoalBorder)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = GoldContainer,
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = FontAwesomeIcons.Solid.Film,
+                            contentDescription = null,
+                            tint = PrimaryGold,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = video.title,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = PrimaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = metaParts,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SecondaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
+                    onClick = onPlay,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("play_picked_video_${video.id}")
+                ) {
+                    Icon(
+                        imageVector = FontAwesomeIcons.Solid.Play,
+                        contentDescription = "Play video",
+                        tint = PrimaryGold,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                IconButton(
+                    onClick = onRemove,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("remove_picked_video_${video.id}")
+                ) {
+                    Icon(
+                        imageVector = FontAwesomeIcons.Regular.TrashAlt,
+                        contentDescription = "Remove video",
+                        tint = SecondaryText,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+

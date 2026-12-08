@@ -56,10 +56,17 @@ import com.example.model.LiveSession
 import com.example.model.LiveSessionFormat
 import com.example.model.LiveSessionParticipant
 import com.example.model.StageRole
-import com.example.ui.theme.AmberPrimary
-import com.example.ui.theme.CoralError
+import com.example.ui.theme.CardSurface
+import com.example.ui.theme.CharcoalBorder
 import com.example.ui.theme.ElectricBlue
-import com.example.ui.theme.EmeraldMatch
+import com.example.ui.theme.ElevatedSurface
+import com.example.ui.theme.ErrorRed
+import com.example.ui.theme.LiveGreen
+import com.example.ui.theme.PrimaryBackground
+import com.example.ui.theme.PrimaryGold
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryBackground
+import com.example.ui.theme.SecondaryText
 import com.example.ui.theme.VioletGlow
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
@@ -76,8 +83,8 @@ import compose.icons.fontawesomeicons.solid.VolumeMute
 import java.util.Locale
 
 fun liveFormatAccent(format: LiveSessionFormat): Color = when (format) {
-    LiveSessionFormat.PODCAST_DESK -> AmberPrimary
-    LiveSessionFormat.HD_VIDEO_CAST -> EmeraldMatch
+    LiveSessionFormat.PODCAST_DESK -> PrimaryGold
+    LiveSessionFormat.HD_VIDEO_CAST -> LiveGreen
     LiveSessionFormat.ROUNDTABLE -> VioletGlow
     LiveSessionFormat.MEETING_ROOM -> ElectricBlue
 }
@@ -116,9 +123,9 @@ fun AcousticHarmonicStageCanvas(
             .background(
                 Brush.radialGradient(
                     colors = listOf(
-                        accent.copy(alpha = if (isMuted) 0.10f else 0.22f),
-                        MaterialTheme.colorScheme.surfaceContainerLow,
-                        MaterialTheme.colorScheme.background
+                        accent.copy(alpha = if (isMuted) 0.10f else 0.20f),
+                        SecondaryBackground,
+                        PrimaryBackground
                     )
                 )
             )
@@ -165,7 +172,7 @@ fun AcousticHarmonicStageCanvas(
         ) {
             Surface(
                 shape = RoundedCornerShape(8.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.84f),
+                color = SecondaryBackground.copy(alpha = 0.88f),
                 border = BorderStroke(0.75.dp, accent.copy(alpha = 0.45f))
             ) {
                 Row(
@@ -191,7 +198,8 @@ fun AcousticHarmonicStageCanvas(
 
             Surface(
                 shape = RoundedCornerShape(8.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.84f)
+                color = SecondaryBackground.copy(alpha = 0.88f),
+                border = BorderStroke(0.75.dp, CharcoalBorder)
             ) {
                 Text(
                     text = when {
@@ -202,7 +210,7 @@ fun AcousticHarmonicStageCanvas(
                     style = MaterialTheme.typography.labelSmall,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
-                    color = if (isMuted) MaterialTheme.colorScheme.onSurfaceVariant else EmeraldMatch,
+                    color = if (isMuted) SecondaryText else LiveGreen,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                 )
             }
@@ -264,7 +272,7 @@ fun ViewfinderHudOverlay(
                 .align(Alignment.TopCenter)
                 .background(
                     Brush.verticalGradient(
-                        listOf(Color.Black.copy(alpha = 0.68f), Color.Transparent)
+                        listOf(PrimaryBackground.copy(alpha = 0.72f), Color.Transparent)
                     )
                 )
         )
@@ -275,7 +283,7 @@ fun ViewfinderHudOverlay(
                 .align(Alignment.BottomCenter)
                 .background(
                     Brush.verticalGradient(
-                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.68f))
+                        listOf(Color.Transparent, PrimaryBackground.copy(alpha = 0.72f))
                     )
                 )
         )
@@ -295,15 +303,15 @@ fun ViewfinderHudOverlay(
             ) {
                 Surface(
                     shape = RoundedCornerShape(8.dp),
-                    color = Color.Black.copy(alpha = 0.68f),
-                    border = BorderStroke(0.75.dp, EmeraldMatch.copy(alpha = 0.65f))
+                    color = PrimaryBackground.copy(alpha = 0.72f),
+                    border = BorderStroke(0.75.dp, LiveGreen.copy(alpha = 0.65f))
                 ) {
                     Text(
                         text = qualityBadge,
                         style = MaterialTheme.typography.labelSmall,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = EmeraldMatch,
+                        color = LiveGreen,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -313,7 +321,7 @@ fun ViewfinderHudOverlay(
                 if (isRecording) {
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = CoralError.copy(alpha = 0.92f)
+                        color = ErrorRed.copy(alpha = 0.92f)
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -324,28 +332,28 @@ fun ViewfinderHudOverlay(
                                 modifier = Modifier
                                     .size(7.dp)
                                     .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = recAlpha))
+                                    .background(PrimaryText.copy(alpha = recAlpha))
                             )
                             Text(
                                 text = "REC $formattedRec",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = Color.White
+                                color = PrimaryText
                             )
                         }
                     }
                 } else if (isBakingFilter) {
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = AmberPrimary.copy(alpha = 0.90f)
+                        color = PrimaryGold.copy(alpha = 0.92f)
                     ) {
                         Text(
                             text = "SAVING FX...",
                             style = MaterialTheme.typography.labelSmall,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            color = Color.Black,
+                            color = PrimaryBackground,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
@@ -361,7 +369,7 @@ fun ViewfinderHudOverlay(
                     Surface(
                         onClick = onToggleTorch,
                         shape = CircleShape,
-                        color = if (torchEnabled) AmberPrimary else Color.Black.copy(alpha = 0.62f),
+                        color = if (torchEnabled) PrimaryGold else PrimaryBackground.copy(alpha = 0.68f),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .testTag("studio_torch_button")
@@ -373,7 +381,7 @@ fun ViewfinderHudOverlay(
                             Icon(
                                 imageVector = FontAwesomeIcons.Solid.Star,
                                 contentDescription = "Toggle camera flash light",
-                                tint = if (torchEnabled) Color.Black else Color.White,
+                                tint = if (torchEnabled) PrimaryBackground else PrimaryText,
                                 modifier = Modifier.size(14.dp)
                             )
                         }
@@ -383,7 +391,7 @@ fun ViewfinderHudOverlay(
                 Surface(
                     onClick = onFlipCamera,
                     shape = CircleShape,
-                    color = Color.Black.copy(alpha = 0.62f),
+                    color = PrimaryBackground.copy(alpha = 0.68f),
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .testTag("studio_flip_camera_button")
@@ -395,7 +403,7 @@ fun ViewfinderHudOverlay(
                         Icon(
                             imageVector = FontAwesomeIcons.Solid.SyncAlt,
                             contentDescription = stringResource(R.string.cd_flip_camera),
-                            tint = Color.White,
+                            tint = PrimaryText,
                             modifier = Modifier.size(14.dp)
                         )
                     }
@@ -419,10 +427,10 @@ fun ViewfinderHudOverlay(
                     Surface(
                         onClick = { onSelectZoom(zoomVal) },
                         shape = CircleShape,
-                        color = if (active) AmberPrimary else Color.Black.copy(alpha = 0.62f),
+                        color = if (active) PrimaryGold else PrimaryBackground.copy(alpha = 0.68f),
                         border = BorderStroke(
                             0.75.dp,
-                            if (active) AmberPrimary else Color.White.copy(alpha = 0.28f)
+                            if (active) PrimaryGold else PrimaryText.copy(alpha = 0.28f)
                         ),
                         modifier = Modifier.testTag("studio_zoom_$label")
                     ) {
@@ -431,7 +439,7 @@ fun ViewfinderHudOverlay(
                             style = MaterialTheme.typography.labelSmall,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (active) Color.Black else Color.White,
+                            color = if (active) PrimaryBackground else PrimaryText,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
@@ -446,8 +454,8 @@ fun ViewfinderHudOverlay(
                         onSelectCaptureMode(next)
                     },
                     shape = RoundedCornerShape(8.dp),
-                    color = Color.Black.copy(alpha = 0.65f),
-                    border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.30f)),
+                    color = PrimaryBackground.copy(alpha = 0.68f),
+                    border = BorderStroke(0.75.dp, PrimaryText.copy(alpha = 0.30f)),
                     modifier = Modifier.testTag("studio_capture_mode_pill")
                 ) {
                     Text(
@@ -455,7 +463,7 @@ fun ViewfinderHudOverlay(
                         style = MaterialTheme.typography.labelSmall,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = PrimaryText,
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                     )
                 }
@@ -535,7 +543,7 @@ fun OrbitalPodiumRow(
                     displayName = coHost.displayName.ifBlank { "Speaker" },
                     photoUrl = coHost.photoUrl,
                     roleLabel = "SPEAKER",
-                    accentColor = EmeraldMatch,
+                    accentColor = LiveGreen,
                     isMuted = coHost.muted,
                     isSpeaking = coHost.speaking,
                     isCameraOn = coHost.cameraOn
@@ -558,10 +566,10 @@ private fun PodiumSpeakerChip(
     val activeVoice = isSpeaking && !isMuted
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = CardSurface,
         border = BorderStroke(
             width = if (activeVoice) 1.25.dp else 0.75.dp,
-            color = if (activeVoice) accentColor else MaterialTheme.colorScheme.outlineVariant
+            color = if (activeVoice) accentColor else CharcoalBorder
         )
     ) {
         Row(
@@ -576,7 +584,7 @@ private fun PodiumSpeakerChip(
                     .background(accentColor.copy(alpha = 0.16f))
                     .border(
                         width = if (activeVoice) 1.5.dp else 1.dp,
-                        color = if (activeVoice) EmeraldMatch else accentColor.copy(alpha = 0.6f),
+                        color = if (activeVoice) LiveGreen else accentColor.copy(alpha = 0.6f),
                         shape = CircleShape
                     ),
                 contentAlignment = Alignment.Center
@@ -607,7 +615,7 @@ private fun PodiumSpeakerChip(
                         text = displayName.ifBlank { "Host" },
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = PrimaryText,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -615,7 +623,7 @@ private fun PodiumSpeakerChip(
                         Icon(
                             imageVector = FontAwesomeIcons.Solid.Video,
                             contentDescription = "Camera active",
-                            tint = EmeraldMatch,
+                            tint = LiveGreen,
                             modifier = Modifier.size(10.dp)
                         )
                     }
@@ -634,7 +642,7 @@ private fun PodiumSpeakerChip(
                     Icon(
                         imageVector = if (isMuted) FontAwesomeIcons.Solid.VolumeMute else FontAwesomeIcons.Solid.Microphone,
                         contentDescription = if (isMuted) "Muted" else "Live Mic",
-                        tint = if (isMuted) MaterialTheme.colorScheme.onSurfaceVariant else EmeraldMatch,
+                        tint = if (isMuted) SecondaryText else LiveGreen,
                         modifier = Modifier.size(9.dp)
                     )
                 }
@@ -661,7 +669,7 @@ fun LiveSessionMiniBar(
             .padding(horizontal = 12.dp, vertical = 6.dp)
             .testTag("live_session_mini_bar"),
         shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = ElevatedSurface,
         border = BorderStroke(1.dp, accent.copy(alpha = 0.55f))
     ) {
         Row(
@@ -696,7 +704,7 @@ fun LiveSessionMiniBar(
                         style = MaterialTheme.typography.labelSmall,
                         fontSize = 9.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = EmeraldMatch
+                        color = LiveGreen
                     )
                     Text(
                         text = "• ${session.format.label}",
@@ -710,7 +718,7 @@ fun LiveSessionMiniBar(
                     text = session.title,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = PrimaryText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -726,7 +734,7 @@ fun LiveSessionMiniBar(
                     Icon(
                         imageVector = if (isMuted) FontAwesomeIcons.Solid.VolumeMute else FontAwesomeIcons.Solid.Microphone,
                         contentDescription = stringResource(R.string.cd_mic_toggle),
-                        tint = if (isMuted) MaterialTheme.colorScheme.onSurfaceVariant else EmeraldMatch,
+                        tint = if (isMuted) SecondaryText else LiveGreen,
                         modifier = Modifier.size(15.dp)
                     )
                 }
@@ -741,7 +749,7 @@ fun LiveSessionMiniBar(
                 Icon(
                     imageVector = FontAwesomeIcons.Solid.Times,
                     contentDescription = stringResource(R.string.cd_leave_stage),
-                    tint = MaterialTheme.colorScheme.error,
+                    tint = ErrorRed,
                     modifier = Modifier.size(15.dp)
                 )
             }

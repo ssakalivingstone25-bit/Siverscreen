@@ -52,7 +52,9 @@ data class FootballMatch(
     val phase: MatchStatusPhase,
     val venueName: String,
     val kickoffEpochMillis: Long,
-    val broadcastLabel: String
+    val broadcastLabel: String,
+    val latestGoalText: String = "",
+    val latestGoalTeamId: String = ""
 )
 
 @Immutable
@@ -242,6 +244,30 @@ object FootballScoreParser {
                 ""
             }
 
+            val detailsArr = comp.optJSONArray("details")
+            var latestGoalText = ""
+            var latestGoalTeamId = ""
+            if (detailsArr != null && detailsArr.length() > 0) {
+                for (d in detailsArr.length() - 1 downTo 0) {
+                    val detailObj = detailsArr.optJSONObject(d) ?: continue
+                    val isScoring = detailObj.optBoolean("scoringPlay", false)
+                    val typeText = detailObj.optJSONObject("type")?.optString("text").orEmpty().lowercase(Locale.US)
+                    if (isScoring || "goal" in typeText) {
+                        val minLabel = detailObj.optJSONObject("clock")?.optString("displayValue").orEmpty().trim()
+                        val athleteName = detailObj.optJSONArray("athletesInvolved")
+                            ?.optJSONObject(0)
+                            ?.optString("displayName")
+                            .orEmpty()
+                            .trim()
+                        latestGoalTeamId = detailObj.optJSONObject("team")?.optString("id").orEmpty().trim()
+                        latestGoalText = listOf(minLabel, athleteName)
+                            .filter { it.isNotBlank() }
+                            .joinToString(" • ")
+                        break
+                    }
+                }
+            }
+
             parsed.add(
                 FootballMatch(
                     id = id,
@@ -260,7 +286,9 @@ object FootballScoreParser {
                     phase = phase,
                     venueName = venueName,
                     kickoffEpochMillis = kickoffEpoch,
-                    broadcastLabel = broadcastLabel
+                    broadcastLabel = broadcastLabel,
+                    latestGoalText = latestGoalText,
+                    latestGoalTeamId = latestGoalTeamId
                 )
             )
         }

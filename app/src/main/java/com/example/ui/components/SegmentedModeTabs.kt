@@ -29,7 +29,19 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.ui.theme.EmeraldMatch
+import com.example.ui.theme.CardSurface
+import com.example.ui.theme.CharcoalBorder
+import com.example.ui.theme.ElevatedSurface
+import com.example.ui.theme.GoldContainer
+import com.example.ui.theme.LiveGreen
+import com.example.ui.theme.LiveGreenContainer
+import com.example.ui.theme.LiveGreenText
+import com.example.ui.theme.PrimaryBackground
+import com.example.ui.theme.PrimaryGold
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryBackground
+import com.example.ui.theme.SecondaryText
+import com.example.ui.theme.SubtleGold
 
 data class SilverScreenModeTab(
     val id: String,
@@ -49,9 +61,9 @@ fun SilverScreenModeTabs(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outline)
+        shape = RoundedCornerShape(14.dp),
+        color = SecondaryBackground,
+        border = BorderStroke(1.dp, CharcoalBorder)
     ) {
         Row(
             modifier = Modifier
@@ -62,29 +74,21 @@ fun SilverScreenModeTabs(
         ) {
             tabs.forEach { tab ->
                 val selected = tab.id == selectedTabId
-                val containerColor = if (selected) {
-                    MaterialTheme.colorScheme.surfaceContainerHigh
-                } else {
-                    Color.Transparent
-                }
-                val contentColor = if (selected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                }
-                val thumbShape = RoundedCornerShape(9.dp)
+                val thumbShape = RoundedCornerShape(10.dp)
+                val containerColor = if (selected) PrimaryGold else Color.Transparent
+                val contentColor = if (selected) PrimaryBackground else SecondaryText
 
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(42.dp)
+                        .height(44.dp)
                         .clip(thumbShape)
                         .background(containerColor)
                         .then(
                             if (selected) {
                                 Modifier.border(
-                                    width = 0.75.dp,
-                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
+                                    width = 1.dp,
+                                    color = PrimaryGold,
                                     shape = thumbShape
                                 )
                             } else {
@@ -98,7 +102,7 @@ fun SilverScreenModeTabs(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center,
-                        modifier = Modifier.padding(horizontal = 8.dp)
+                        modifier = Modifier.padding(horizontal = 10.dp)
                     ) {
                         Icon(
                             imageVector = tab.icon,
@@ -110,41 +114,43 @@ fun SilverScreenModeTabs(
                         Text(
                             text = tab.label,
                             style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selected) MaterialTheme.colorScheme.onSurface else contentColor,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                            color = contentColor,
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis
                         )
                         if (!tab.badgeText.isNullOrBlank()) {
                             Spacer(modifier = Modifier.width(6.dp))
+                            val badgeBg = when {
+                                selected && tab.isLiveBadge -> LiveGreenContainer
+                                selected -> PrimaryBackground.copy(alpha = 0.16f)
+                                tab.isLiveBadge -> LiveGreenContainer
+                                else -> CardSurface
+                            }
+                            val badgeFg = when {
+                                selected && tab.isLiveBadge -> LiveGreenText
+                                selected -> PrimaryBackground
+                                tab.isLiveBadge -> LiveGreen
+                                else -> PrimaryGold
+                            }
+                            val badgeBorder = when {
+                                tab.isLiveBadge -> LiveGreen.copy(alpha = 0.65f)
+                                selected -> PrimaryBackground.copy(alpha = 0.25f)
+                                else -> SubtleGold.copy(alpha = 0.45f)
+                            }
                             Surface(
                                 shape = CircleShape,
-                                color = if (tab.isLiveBadge) {
-                                    EmeraldMatch.copy(alpha = 0.16f)
-                                } else {
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                                },
-                                border = BorderStroke(
-                                    width = 0.5.dp,
-                                    color = if (tab.isLiveBadge) {
-                                        EmeraldMatch.copy(alpha = 0.5f)
-                                    } else {
-                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-                                    }
-                                )
+                                color = badgeBg,
+                                border = BorderStroke(0.75.dp, badgeBorder)
                             ) {
                                 Text(
                                     text = tab.badgeText,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (tab.isLiveBadge) {
-                                        EmeraldMatch
-                                    } else {
-                                        MaterialTheme.colorScheme.primary
-                                    },
+                                    color = badgeFg,
                                     maxLines = 1,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                 )
                             }
                         }

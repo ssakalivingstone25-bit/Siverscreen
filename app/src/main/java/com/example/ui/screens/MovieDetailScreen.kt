@@ -70,9 +70,18 @@ import com.example.ui.components.PublishedMoviePosterCard
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.SeriesEpisodesSection
 import com.example.ui.components.ShimmerBox
+import com.example.ui.components.SilverScreenBadge
+import com.example.ui.components.SilverScreenBadgeStyle
 import com.example.ui.components.WatchPartyChatCard
-import com.example.ui.theme.AmberPrimary
-import com.example.ui.theme.EmeraldMatch
+import com.example.ui.theme.CardSurface
+import com.example.ui.theme.CharcoalBorder
+import com.example.ui.theme.ElevatedSurface
+import com.example.ui.theme.LiveGreen
+import com.example.ui.theme.PrimaryBackground
+import com.example.ui.theme.PrimaryGold
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryText
+import com.example.ui.theme.SubtleGold
 import com.example.ui.viewmodel.MovieDetailUiModel
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Regular
@@ -212,9 +221,9 @@ fun MovieDetailScreen(
                                 .background(
                                     Brush.verticalGradient(
                                         colors = listOf(
-                                            MaterialTheme.colorScheme.background.copy(alpha = 0.4f),
-                                            MaterialTheme.colorScheme.background.copy(alpha = 0.65f),
-                                            MaterialTheme.colorScheme.background
+                                            PrimaryBackground.copy(alpha = 0.25f),
+                                            PrimaryBackground.copy(alpha = 0.72f),
+                                            PrimaryBackground
                                         )
                                     )
                                 )
@@ -231,14 +240,15 @@ fun MovieDetailScreen(
                         ) {
                             Surface(
                                 shape = CircleShape,
-                                color = MaterialTheme.colorScheme.background.copy(alpha = 0.78f),
+                                color = PrimaryBackground.copy(alpha = 0.82f),
+                                border = BorderStroke(1.dp, CharcoalBorder),
                                 modifier = Modifier.size(40.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = FontAwesomeIcons.Solid.ArrowLeft,
                                         contentDescription = "Back",
-                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        tint = PrimaryText,
                                         modifier = Modifier.size(17.dp)
                                     )
                                 }
@@ -253,12 +263,14 @@ fun MovieDetailScreen(
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
                             verticalAlignment = Alignment.Bottom
                         ) {
-                            Box(
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = CardSurface,
+                                border = BorderStroke(1.dp, CharcoalBorder),
+                                shadowElevation = 6.dp,
                                 modifier = Modifier
-                                    .width(104.dp)
-                                    .height(156.dp)
-                                    .clip(MaterialTheme.shapes.medium)
-                                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                                    .width(106.dp)
+                                    .height(158.dp)
                             ) {
                                 val posterUrl = movie.effectivePosterUrl
                                 if (!posterUrl.isNullOrBlank()) {
@@ -276,54 +288,26 @@ fun MovieDetailScreen(
 
                             Column(modifier = Modifier.weight(1f)) {
                                 if (movie.vjName.isNotBlank()) {
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f),
-                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = FontAwesomeIcons.Solid.MicrophoneAlt,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(11.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(5.dp))
-                                            Text(
-                                                text = "Narrated by ${movie.vjName}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
-                                    }
+                                    SilverScreenBadge(
+                                        text = "Narrated by ${movie.vjName}",
+                                        style = SilverScreenBadgeStyle.VJ_MOVIES,
+                                        leadingIcon = FontAwesomeIcons.Solid.MicrophoneAlt
+                                    )
                                     Spacer(modifier = Modifier.height(6.dp))
                                 }
 
                                 if (movie.isSeries) {
-                                    Surface(
-                                        shape = RoundedCornerShape(6.dp),
-                                        color = MaterialTheme.colorScheme.tertiaryContainer,
-                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.5f))
-                                    ) {
-                                        Text(
-                                            text = data.seriesSummary?.formattedBadge ?: movie.formattedSeasonEpisode,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
+                                    SilverScreenBadge(
+                                        text = data.seriesSummary?.formattedBadge ?: movie.formattedSeasonEpisode,
+                                        style = SilverScreenBadgeStyle.SERIES
+                                    )
                                     Spacer(modifier = Modifier.height(6.dp))
                                 }
 
                                 Text(
                                     text = movie.title,
-                                    style = MaterialTheme.typography.headlineMedium,
-                                    color = MaterialTheme.colorScheme.onBackground,
+                                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = PrimaryText,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -398,10 +382,10 @@ fun MovieDetailScreen(
                         Button(
                             onClick = { onWatchMovie(movie) },
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary
+                                containerColor = PrimaryGold,
+                                contentColor = PrimaryBackground
                             ),
-                            shape = MaterialTheme.shapes.medium,
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(52.dp)
@@ -410,7 +394,7 @@ fun MovieDetailScreen(
                             Icon(
                                 imageVector = FontAwesomeIcons.Solid.Play,
                                 contentDescription = null,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(15.dp)
                             )
                             Spacer(modifier = Modifier.width(9.dp))
                             Text(
@@ -419,7 +403,8 @@ fun MovieDetailScreen(
                                 } else {
                                     stringResource(R.string.action_watch_movie)
                                 },
-                                style = MaterialTheme.typography.labelLarge
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold
                             )
                         }
 
@@ -436,11 +421,15 @@ fun MovieDetailScreen(
                                         onDownloadMovie(movie)
                                     }
                                 },
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = CardSurface,
+                                    contentColor = if (isDlDone) LiveGreen else PrimaryGold
+                                ),
                                 border = BorderStroke(
                                     1.dp,
-                                    if (isDlDone) EmeraldMatch else MaterialTheme.colorScheme.primary
+                                    if (isDlDone) LiveGreen else SubtleGold
                                 ),
-                                shape = MaterialTheme.shapes.medium,
+                                shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
@@ -453,7 +442,7 @@ fun MovieDetailScreen(
                                         else -> FontAwesomeIcons.Solid.Download
                                     },
                                     contentDescription = null,
-                                    tint = if (isDlDone) EmeraldMatch else MaterialTheme.colorScheme.primary,
+                                    tint = if (isDlDone) LiveGreen else PrimaryGold,
                                     modifier = Modifier.size(15.dp)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
@@ -464,7 +453,10 @@ fun MovieDetailScreen(
                                         isDlNight -> "Scheduled (12–6 AM / Wi-Fi)"
                                         else -> "Download to Watch Offline"
                                     },
-                                    color = if (isDlDone) EmeraldMatch else MaterialTheme.colorScheme.primary
+                                    color = if (isDlDone) LiveGreen else PrimaryGold,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
 
@@ -478,7 +470,7 @@ fun MovieDetailScreen(
                                     Icon(
                                         imageVector = FontAwesomeIcons.Regular.TrashAlt,
                                         contentDescription = "Remove download",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        tint = SecondaryText,
                                         modifier = Modifier.size(17.dp)
                                     )
                                 }
@@ -490,17 +482,21 @@ fun MovieDetailScreen(
                             Text(
                                 text = "Est. file size: $estSize • Mode: ${downloadScheduleMode.shortLabel} (Favorites → Downloads)",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = SecondaryText
                             )
                         }
 
                         OutlinedButton(
                             onClick = { onToggleFavorite(movie, isFavorite) },
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = CardSurface,
+                                contentColor = if (isFavorite) PrimaryGold else SecondaryText
+                            ),
                             border = BorderStroke(
                                 1.dp,
-                                if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+                                if (isFavorite) SubtleGold else CharcoalBorder
                             ),
-                            shape = MaterialTheme.shapes.medium,
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
@@ -509,13 +505,14 @@ fun MovieDetailScreen(
                             Icon(
                                 imageVector = if (isFavorite) FontAwesomeIcons.Solid.Heart else FontAwesomeIcons.Regular.Heart,
                                 contentDescription = null,
-                                tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                tint = if (isFavorite) PrimaryGold else PrimaryText,
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = if (isFavorite) stringResource(R.string.action_favorited) else stringResource(R.string.action_add_favorite),
-                                color = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                color = if (isFavorite) PrimaryGold else PrimaryText,
+                                fontWeight = FontWeight.SemiBold
                             )
                         }
                     }
@@ -555,13 +552,13 @@ fun MovieDetailScreen(
                                 items(data.genres.distinctBy { it.id }, key = { it.id }) { genre ->
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
-                                        color = MaterialTheme.colorScheme.surfaceVariant,
-                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                                        color = ElevatedSurface,
+                                        border = BorderStroke(1.dp, CharcoalBorder)
                                     ) {
                                         Text(
                                             text = genre.name,
                                             style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            color = SecondaryText,
                                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                                         )
                                     }
@@ -571,7 +568,7 @@ fun MovieDetailScreen(
                         Text(
                             text = movie.overview.ifBlank { "No synopsis provided for this movie." },
                             style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = SecondaryText
                         )
                     }
                 }
@@ -583,11 +580,9 @@ fun MovieDetailScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp),
-                            shape = MaterialTheme.shapes.medium,
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                            ),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = CardSurface),
+                            border = BorderStroke(1.dp, SubtleGold.copy(alpha = 0.7f))
                         ) {
                             Column(
                                 modifier = Modifier.padding(14.dp),
@@ -597,14 +592,14 @@ fun MovieDetailScreen(
                                     Icon(
                                         imageVector = FontAwesomeIcons.Solid.MicrophoneAlt,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
+                                        tint = PrimaryGold,
                                         modifier = Modifier.size(15.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
                                         text = movie.vjName.ifBlank { "Curator Note" },
                                         style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.primary
+                                        color = PrimaryGold
                                     )
                                 }
                                 if (movie.vjNote.isNotBlank()) {
@@ -612,7 +607,7 @@ fun MovieDetailScreen(
                                         text = "\"${movie.vjNote}\"",
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontStyle = FontStyle.Italic,
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        color = PrimaryText
                                     )
                                 }
                             }
@@ -626,14 +621,11 @@ fun MovieDetailScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp),
-                        shape = MaterialTheme.shapes.large,
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant
-                        ),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = CardSurface),
                         border = BorderStroke(
                             1.dp,
-                            if (stats.userRating != null) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                            else MaterialTheme.colorScheme.outlineVariant
+                            if (stats.userRating != null) SubtleGold else CharcoalBorder
                         )
                     ) {
                         Column(
@@ -656,13 +648,13 @@ fun MovieDetailScreen(
                                         Text(
                                             text = "Viewer Rating",
                                             style = MaterialTheme.typography.titleMedium,
-                                            color = MaterialTheme.colorScheme.onSurface
+                                            color = PrimaryText
                                         )
                                         if (data.isSubmittingRating) {
                                             CircularProgressIndicator(
                                                 modifier = Modifier.size(14.dp),
                                                 strokeWidth = 2.dp,
-                                                color = MaterialTheme.colorScheme.primary
+                                                color = PrimaryGold
                                             )
                                         }
                                     }
@@ -674,17 +666,16 @@ fun MovieDetailScreen(
                                             else -> "Tap 1 to 5 stars to rate this film"
                                         },
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = SecondaryText
                                     )
                                 }
 
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainer,
+                                    color = ElevatedSurface,
                                     border = BorderStroke(
                                         1.dp,
-                                        if (hasRatings) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
-                                        else MaterialTheme.colorScheme.outlineVariant
+                                        if (hasRatings) SubtleGold.copy(alpha = 0.7f) else CharcoalBorder
                                     )
                                 ) {
                                     Column(

@@ -3,6 +3,8 @@ package com.example.player
 import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
@@ -16,6 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
 
 object LocalAudioDeviceLoader {
     private const val PREFS_NAME = "silverscreen_picked_audio"
@@ -23,6 +26,27 @@ object LocalAudioDeviceLoader {
 
     private val _localAudioList = MutableStateFlow<List<LocalAudioItem>>(emptyList())
     val localAudioList: StateFlow<List<LocalAudioItem>> = _localAudioList.asStateFlow()
+
+    private val albumArtCache = ConcurrentHashMap<String, Bitmap>()
+
+    suspend fun loadAlbumArtBitmap(context: Context, uriString: String): Bitmap? {
+        if (uriString.isBlank()) return null
+        albumArtCache[uriString]?.let { return it }
+        return withContext(Dispatchers.IO) {
+            val retriever = MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(context.applicationContext, Uri.parse(uriString))
+                val artBytes = retriever.embeddedPicture ?: return@withContext null
+                val bitmap = BitmapFactory.decodeByteArray(artBytes, 0, artBytes.size) ?: return@withContext null
+                albumArtCache[uriString] = bitmap
+                bitmap
+            } catch (_: Exception) {
+                null
+            } finally {
+                runCatching { retriever.release() }
+            }
+        }
+    }
 
     fun loadSavedPickedAudio(context: Context) {
         val persisted = readPickedFromPrefs(context.applicationContext)
@@ -47,6 +71,7 @@ object LocalAudioDeviceLoader {
                 MediaStore.Audio.Media._ID,
                 MediaStore.Audio.Media.TITLE,
                 MediaStore.Audio.Media.ARTIST,
+                MediaStore.Audio.Media.ALBUM,
                 MediaStore.Audio.Media.DURATION,
                 MediaStore.Audio.Media.SIZE,
                 MediaStore.Audio.Media.DATE_ADDED
@@ -63,6 +88,7 @@ object LocalAudioDeviceLoader {
                     val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
                     val titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
                     val artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
+                    val albumCol = cursor.getColumnIndex(MediaStore.Audio.Media.ALBUM)
                     val durCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
                     val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE)
                     val dateCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
@@ -74,6 +100,11 @@ object LocalAudioDeviceLoader {
                         val artist = cursor.getString(artistCol)?.trim()
                             ?.takeIf { it.isNotBlank() && !it.equals("<unknown>", ignoreCase = true) }
                             ?: "Device Music"
+                        val album = if (albumCol >= 0) {
+                            cursor.getString(albumCol)?.trim()
+                                ?.takeIf { it.isNotBlank() && !it.equals("<unknown>", ignoreCase = true) }
+                                .orEmpty()
+                        } else ""
                         val duration = cursor.getLong(durCol).coerceAtLeast(0L)
                         val size = cursor.getLong(sizeCol).coerceAtLeast(0L)
                         val dateAdded = cursor.getLong(dateCol)
@@ -87,7 +118,8 @@ object LocalAudioDeviceLoader {
                             durationMs = duration,
                             sizeBytes = size,
                             createdAtMs = if (dateAdded > 0L) dateAdded * 1000L else System.currentTimeMillis(),
-                            sourceLabel = "Device Library"
+                            sourceLabel = "Device Library",
+                            album = album
                         )
                     }
                 }
@@ -95,6 +127,16 @@ object LocalAudioDeviceLoader {
             (persisted + scanned).distinctBy { it.contentUri }
         }
         _localAudioList.value = loaded
+    }
+
+    fun addPickedAudioUris(context: Context, uris: List<Uri>): List<LocalAudioItem> {
+        if (uris.isEmpty()) return emptyList()
+        val added = mutableListOf<LocalAudioItem>()
+        // Iterate in reverse so the first selected track ends up at index 0
+        uris.asReversed().forEach { uri ->
+            addPickedAudioUri(context, uri)?.let { added.add(0, it) }
+        }
+        return added
     }
 
     fun addPickedAudioUri(context: Context, uri: Uri): LocalAudioItem? {
@@ -127,14 +169,25 @@ object LocalAudioDeviceLoader {
 
         var metaTitle: String? = null
         var metaArtist: String? = null
+        var metaAlbum: String? = null
         var metaDurationMs = 0L
+        var metaBitrateKbps = 0
         val retriever = MediaMetadataRetriever()
         try {
             retriever.setDataSource(appContext, uri)
             metaTitle = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)?.trim()
             metaArtist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)?.trim()
+            metaAlbum = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)?.trim()
             metaDurationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
                 ?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+            val bitrateBps = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)
+                ?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+            metaBitrateKbps = if (bitrateBps > 0) (bitrateBps / 1000).coerceAtLeast(1) else 0
+            retriever.embeddedPicture?.let { artBytes ->
+                BitmapFactory.decodeByteArray(artBytes, 0, artBytes.size)?.let { bmp ->
+                    albumArtCache[uri.toString()] = bmp
+                }
+            }
         } catch (_: Exception) {
         } finally {
             runCatching { retriever.release() }
@@ -150,6 +203,7 @@ object LocalAudioDeviceLoader {
         val finalTitle = metaTitle?.takeIf { it.isNotBlank() } ?: fallbackTitle
         val finalArtist = metaArtist?.takeIf { it.isNotBlank() && !it.equals("<unknown>", ignoreCase = true) }
             ?: "Picked Device Audio"
+        val finalAlbum = metaAlbum?.takeIf { it.isNotBlank() && !it.equals("<unknown>", ignoreCase = true) }.orEmpty()
 
         val uriStr = uri.toString()
         val item = LocalAudioItem(
@@ -160,7 +214,9 @@ object LocalAudioDeviceLoader {
             durationMs = metaDurationMs,
             sizeBytes = sizeBytes.coerceAtLeast(0L),
             createdAtMs = System.currentTimeMillis(),
-            sourceLabel = "Picked Track"
+            sourceLabel = "Picked Track",
+            album = finalAlbum,
+            bitrateKbps = metaBitrateKbps
         )
 
         val current = _localAudioList.value.toMutableList()
@@ -186,18 +242,22 @@ object LocalAudioDeviceLoader {
         val persisted = readPickedFromPrefs(appContext).filterNot { it.id == audioId }
         writePickedToPrefs(appContext, persisted)
 
-        if (target != null && target.id.startsWith("picked_")) {
-            runCatching {
-                appContext.contentResolver.releasePersistableUriPermission(
-                    Uri.parse(target.contentUri),
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
+        if (target != null) {
+            albumArtCache.remove(target.contentUri)
+            if (target.id.startsWith("picked_")) {
+                runCatching {
+                    appContext.contentResolver.releasePersistableUriPermission(
+                        Uri.parse(target.contentUri),
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                }
             }
         }
     }
 
     internal fun clearForTests(context: Context? = null) {
         _localAudioList.value = emptyList()
+        albumArtCache.clear()
         if (context != null) {
             context.applicationContext
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -228,7 +288,9 @@ object LocalAudioDeviceLoader {
                             durationMs = obj.optLong("durationMs", 0L).coerceAtLeast(0L),
                             sizeBytes = obj.optLong("sizeBytes", 0L).coerceAtLeast(0L),
                             createdAtMs = obj.optLong("createdAtMs", 0L),
-                            sourceLabel = obj.optString("sourceLabel").ifBlank { "Picked Track" }
+                            sourceLabel = obj.optString("sourceLabel").ifBlank { "Picked Track" },
+                            album = obj.optString("album"),
+                            bitrateKbps = obj.optInt("bitrateKbps", 0).coerceAtLeast(0)
                         )
                     )
                 }
@@ -249,6 +311,8 @@ object LocalAudioDeviceLoader {
                     put("sizeBytes", item.sizeBytes)
                     put("createdAtMs", item.createdAtMs)
                     put("sourceLabel", item.sourceLabel)
+                    put("album", item.album)
+                    put("bitrateKbps", item.bitrateKbps)
                 }
             )
         }

@@ -65,8 +65,14 @@ import com.example.model.CameraBoothFilter
 import com.example.model.CameraEmojiLens
 import com.example.model.FloatingEmojiBurst
 import com.example.model.TrackedFaceOverlay
-import com.example.ui.theme.AmberPrimary
-import com.example.ui.theme.EmeraldMatch
+import com.example.ui.theme.CardSurface
+import com.example.ui.theme.CharcoalBorder
+import com.example.ui.theme.LiveGreen
+import com.example.ui.theme.LiveGreenContainer
+import com.example.ui.theme.PrimaryBackground
+import com.example.ui.theme.PrimaryGold
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryText
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -110,7 +116,7 @@ fun FaceTrackedEmojiOverlay(
                             colors = listOf(
                                 Color.Transparent,
                                 Color.Transparent,
-                                Color.Black.copy(alpha = vignetteAlpha)
+                                PrimaryBackground.copy(alpha = vignetteAlpha)
                             )
                         )
                     )
@@ -295,28 +301,28 @@ fun CameraBoothFxStrip(
             BoothFxTabPill(
                 label = "🎨 2025 Filters",
                 selected = activeTab == 0,
-                accent = AmberPrimary,
+                accent = PrimaryGold,
                 onClick = { activeTab = 0 },
                 testTag = "booth_tab_filters"
             )
             BoothFxTabPill(
                 label = "😎 Emoji AR",
                 selected = activeTab == 1,
-                accent = EmeraldMatch,
+                accent = LiveGreen,
                 onClick = { activeTab = 1 },
                 testTag = "booth_tab_emoji_ar"
             )
             Spacer(modifier = Modifier.weight(1f))
             Surface(
                 shape = RoundedCornerShape(8.dp),
-                color = EmeraldMatch.copy(alpha = 0.16f)
+                color = LiveGreenContainer
             ) {
                 Text(
                     text = "FREE 2025",
                     style = MaterialTheme.typography.labelSmall,
                     fontSize = 9.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    color = EmeraldMatch,
+                    color = LiveGreen,
                     modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                 )
             }
@@ -333,7 +339,7 @@ fun CameraBoothFxStrip(
                 Text(
                     text = "Depth",
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color.White.copy(alpha = 0.85f),
+                    color = SecondaryText,
                     fontWeight = FontWeight.SemiBold
                 )
                 Slider(
@@ -352,7 +358,7 @@ fun CameraBoothFxStrip(
                 Text(
                     text = "${(filterIntensity * 100).roundToInt()}%",
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color.White,
+                    color = PrimaryText,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -370,10 +376,10 @@ fun CameraBoothFxStrip(
                     Surface(
                         onClick = { onSelectFilter(filter) },
                         shape = RoundedCornerShape(14.dp),
-                        color = if (isSelected) swatchColor.copy(alpha = 0.28f) else Color.Black.copy(alpha = 0.54f),
+                        color = if (isSelected) swatchColor.copy(alpha = 0.24f) else CardSurface,
                         border = BorderStroke(
                             width = if (isSelected) 1.5.dp else 0.75.dp,
-                            color = if (isSelected) swatchColor else Color.White.copy(alpha = 0.20f)
+                            color = if (isSelected) swatchColor else CharcoalBorder
                         ),
                         modifier = Modifier
                             .width(78.dp)
@@ -396,7 +402,7 @@ fun CameraBoothFxStrip(
                                             )
                                         )
                                     )
-                                    .border(1.dp, Color.White.copy(alpha = 0.5f), CircleShape),
+                                    .border(1.dp, PrimaryText.copy(alpha = 0.5f), CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(text = filter.emoji, fontSize = 16.sp)
@@ -406,7 +412,7 @@ fun CameraBoothFxStrip(
                                 style = MaterialTheme.typography.labelSmall,
                                 fontSize = 10.sp,
                                 fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
-                                color = Color.White,
+                                color = PrimaryText,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -425,10 +431,10 @@ fun CameraBoothFxStrip(
                     Surface(
                         onClick = { onSelectEmojiLens(lens) },
                         shape = RoundedCornerShape(14.dp),
-                        color = if (isSelected) EmeraldMatch.copy(alpha = 0.28f) else Color.Black.copy(alpha = 0.54f),
+                        color = if (isSelected) LiveGreenContainer else CardSurface,
                         border = BorderStroke(
                             width = if (isSelected) 1.5.dp else 0.75.dp,
-                            color = if (isSelected) EmeraldMatch else Color.White.copy(alpha = 0.20f)
+                            color = if (isSelected) LiveGreen else CharcoalBorder
                         ),
                         modifier = Modifier
                             .width(78.dp)
@@ -445,7 +451,7 @@ fun CameraBoothFxStrip(
                                 style = MaterialTheme.typography.labelSmall,
                                 fontSize = 10.sp,
                                 fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
-                                color = Color.White,
+                                color = PrimaryText,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -468,10 +474,10 @@ private fun BoothFxTabPill(
     Surface(
         onClick = onClick,
         shape = CircleShape,
-        color = if (selected) accent.copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.55f),
+        color = if (selected) accent.copy(alpha = 0.22f) else CardSurface,
         border = BorderStroke(
             width = if (selected) 1.25.dp else 0.75.dp,
-            color = if (selected) accent else Color.White.copy(alpha = 0.24f)
+            color = if (selected) accent else CharcoalBorder
         ),
         modifier = Modifier.testTag(testTag)
     ) {
@@ -479,7 +485,7 @@ private fun BoothFxTabPill(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = Color.White,
+            color = PrimaryText,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
         )
     }

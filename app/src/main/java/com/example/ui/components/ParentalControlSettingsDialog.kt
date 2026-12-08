@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +45,16 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.ads.SilverScreenAdsManager
 import com.example.notifications.ParentalControlStore
+import com.example.ui.theme.CardSurface
+import com.example.ui.theme.CharcoalBorder
+import com.example.ui.theme.ErrorRed
+import com.example.ui.theme.GoldContainer
+import com.example.ui.theme.PrimaryBackground
+import com.example.ui.theme.PrimaryGold
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryBackground
+import com.example.ui.theme.SecondaryText
+import com.example.ui.theme.SubtleGold
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.Lock
@@ -60,7 +72,11 @@ fun ParentalControlSettingsDialog(
     var isPinPrompt by remember { mutableStateOf(false) }
     var pendingToggleState by remember { mutableStateOf(false) }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = SecondaryBackground,
+        contentColor = PrimaryText
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -72,18 +88,20 @@ fun ParentalControlSettingsDialog(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
-                    contentAlignment = Alignment.Center
+                Surface(
+                    shape = CircleShape,
+                    color = GoldContainer,
+                    border = BorderStroke(1.dp, SubtleGold),
+                    modifier = Modifier.size(44.dp)
                 ) {
-                    Icon(
-                        imageVector = FontAwesomeIcons.Solid.Lock,
-                        contentDescription = "Parental Control",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp)
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = FontAwesomeIcons.Solid.Lock,
+                            contentDescription = "Parental Control",
+                            tint = PrimaryGold,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
@@ -91,12 +109,12 @@ fun ParentalControlSettingsDialog(
                         text = "Parental Controls & Kids Mode",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = PrimaryText
                     )
                     Text(
                         text = "Protect young viewers with PIN-secured content restrictions.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = SecondaryText
                     )
                 }
             }
@@ -126,12 +144,12 @@ fun ParentalControlSettingsDialog(
                             .fillMaxWidth()
                             .testTag("parental_pin_input")
                     )
-                    errorMsg?.let { msg ->
+                        errorMsg?.let { msg ->
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = msg,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error
+                            color = ErrorRed
                         )
                     }
                     Spacer(modifier = Modifier.height(16.dp))
@@ -145,6 +163,8 @@ fun ParentalControlSettingsDialog(
                                 pinInput = ""
                                 errorMsg = null
                             },
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, CharcoalBorder),
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 48.dp)
@@ -165,19 +185,25 @@ fun ParentalControlSettingsDialog(
                                     errorMsg = "Incorrect PIN code. Try 1234."
                                 }
                             },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = PrimaryGold,
+                                contentColor = PrimaryBackground
+                            ),
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 48.dp)
                                 .testTag("parental_pin_confirm_button")
                         ) {
-                            Text("Confirm PIN")
+                            Text("Confirm PIN", fontWeight = FontWeight.Bold)
                         }
                     }
                 }
             } else {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    color = CardSurface,
+                    border = BorderStroke(1.dp, CharcoalBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -192,12 +218,12 @@ fun ParentalControlSettingsDialog(
                                 text = "Enable Kids Mode",
                                 style = MaterialTheme.typography.bodyLarge,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = PrimaryText
                             )
                             Text(
                                 text = "Restricts playback to family-friendly G/PG content only.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = SecondaryText
                             )
                         }
                         Switch(

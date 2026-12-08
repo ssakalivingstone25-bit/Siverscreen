@@ -59,11 +59,23 @@ import com.example.model.LiveSessionFormat
 import com.example.model.LiveSessionStatus
 import com.example.model.LocalStudioRecording
 import com.example.ui.components.SectionHeader
+import com.example.ui.components.SilverScreenBadge
+import com.example.ui.components.SilverScreenBadgeStyle
 import com.example.ui.components.liveFormatAccent
 import com.example.ui.components.liveFormatIcon
-import com.example.ui.theme.AmberPrimary
-import com.example.ui.theme.EmeraldMatch
-import com.example.ui.theme.VioletGlow
+import com.example.ui.theme.CardSurface
+import com.example.ui.theme.CharcoalBorder
+import com.example.ui.theme.ElevatedSurface
+import com.example.ui.theme.ErrorRed
+import com.example.ui.theme.GoldContainer
+import com.example.ui.theme.LiveGreen
+import com.example.ui.theme.LiveGreenContainer
+import com.example.ui.theme.LiveGreenText
+import com.example.ui.theme.PrimaryBackground
+import com.example.ui.theme.PrimaryGold
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryText
+import com.example.ui.theme.SubtleGold
 import com.example.ui.viewmodel.LiveSessionsLobbyUiState
 import com.example.util.MediaShareHelper
 import compose.icons.FontAwesomeIcons
@@ -95,8 +107,9 @@ fun LiveSessionsDiscoverContent(
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
+            .background(PrimaryBackground)
             .testTag("live_stage_lobby_list"),
-        contentPadding = PaddingValues(top = 6.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item(key = "live_stage_hero") {
@@ -118,7 +131,7 @@ fun LiveSessionsDiscoverContent(
                     FormatFilterChip(
                         label = "All Stages",
                         selected = selected,
-                        accent = MaterialTheme.colorScheme.primary,
+                        accent = PrimaryGold,
                         onClick = { onSelectFormatFilter(null) },
                         testTag = "live_filter_all"
                     )
@@ -251,17 +264,9 @@ private fun LiveStageStudioHeroCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        border = BorderStroke(
-            width = 1.dp,
-            brush = Brush.linearGradient(
-                colors = listOf(
-                    EmeraldMatch.copy(alpha = 0.55f),
-                    AmberPrimary.copy(alpha = 0.45f)
-                )
-            )
-        )
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = CardSurface),
+        border = BorderStroke(1.dp, SubtleGold)
     ) {
         Box(
             modifier = Modifier
@@ -269,9 +274,9 @@ private fun LiveStageStudioHeroCard(
                 .background(
                     Brush.radialGradient(
                         colors = listOf(
-                            EmeraldMatch.copy(alpha = 0.14f),
-                            VioletGlow.copy(alpha = 0.08f),
-                            MaterialTheme.colorScheme.surfaceContainerLow
+                            LiveGreen.copy(alpha = 0.14f),
+                            GoldContainer.copy(alpha = 0.35f),
+                            CardSurface
                         )
                     )
                 )
@@ -285,8 +290,8 @@ private fun LiveStageStudioHeroCard(
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = EmeraldMatch.copy(alpha = 0.16f),
-                        border = BorderStroke(0.75.dp, EmeraldMatch.copy(alpha = 0.55f))
+                        color = LiveGreenContainer,
+                        border = BorderStroke(1.dp, LiveGreen.copy(alpha = 0.7f))
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -298,15 +303,15 @@ private fun LiveStageStudioHeroCard(
                                     .size(7.dp)
                                     .alpha(if (liveCount > 0) liveDotAlpha else 1f)
                                     .clip(CircleShape)
-                                    .background(EmeraldMatch)
+                                    .background(LiveGreen)
                             )
                             Text(
                                 text = if (liveCount > 0) "$liveCount ON AIR NOW" else "1080p HD BROADCAST STUDIO",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontSize = 10.sp,
-                                fontWeight = FontWeight.ExtraBold,
+                                fontWeight = FontWeight.Bold,
                                 letterSpacing = 0.6.sp,
-                                color = EmeraldMatch
+                                color = LiveGreenText
                             )
                         }
                     }
@@ -314,7 +319,7 @@ private fun LiveStageStudioHeroCard(
                     Text(
                         text = "$takesCount Saved ${if (takesCount == 1) "Take" else "Takes"}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = AmberPrimary,
+                        color = PrimaryGold,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
@@ -323,26 +328,25 @@ private fun LiveStageStudioHeroCard(
                     Text(
                         text = stringResource(R.string.live_stage_headline),
                         style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        fontWeight = FontWeight.Bold,
+                        color = PrimaryText
                     )
                     Text(
                         text = stringResource(R.string.live_stage_subheadline),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = SecondaryText
                     )
                 }
 
-                // Studio Capabilities Strip
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    listOf("1080p Cam", "48kHz Mic", "2025 FX & AR").forEach { spec ->
+                    listOf("1080p Cam", "48kHz Mic", "Studio FX").forEach { spec ->
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
-                            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+                            color = ElevatedSurface,
+                            border = BorderStroke(1.dp, CharcoalBorder),
                             modifier = Modifier.weight(1f)
                         ) {
                             Box(
@@ -354,7 +358,7 @@ private fun LiveStageStudioHeroCard(
                                     style = MaterialTheme.typography.labelSmall,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                    color = PrimaryText,
                                     maxLines = 1
                                 )
                             }
@@ -365,10 +369,10 @@ private fun LiveStageStudioHeroCard(
                 Button(
                     onClick = onStartBroadcastClick,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isSignedIn) EmeraldMatch else AmberPrimary,
-                        contentColor = Color.Black
+                        containerColor = if (isSignedIn) LiveGreen else PrimaryGold,
+                        contentColor = if (isSignedIn) PrimaryText else PrimaryBackground
                     ),
-                    shape = MaterialTheme.shapes.medium,
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
@@ -421,8 +425,8 @@ private fun StudioQuickLaunchGrid(
                     Surface(
                         onClick = { onLaunchFormat(format) },
                         shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(0.75.dp, accent.copy(alpha = 0.42f)),
+                        color = CardSurface,
+                        border = BorderStroke(1.dp, CharcoalBorder),
                         modifier = Modifier
                             .weight(1f)
                             .testTag("studio_quick_launch_${format.id}")
@@ -430,14 +434,6 @@ private fun StudioQuickLaunchGrid(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(
-                                    Brush.verticalGradient(
-                                        colors = listOf(
-                                            accent.copy(alpha = 0.12f),
-                                            Color.Transparent
-                                        )
-                                    )
-                                )
                                 .padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
@@ -448,8 +444,8 @@ private fun StudioQuickLaunchGrid(
                             ) {
                                 Surface(
                                     shape = CircleShape,
-                                    color = accent.copy(alpha = 0.18f),
-                                    border = BorderStroke(0.75.dp, accent.copy(alpha = 0.5f)),
+                                    color = ElevatedSurface,
+                                    border = BorderStroke(1.dp, CharcoalBorder),
                                     modifier = Modifier.size(34.dp)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
@@ -464,9 +460,8 @@ private fun StudioQuickLaunchGrid(
                                 Text(
                                     text = "Launch",
                                     style = MaterialTheme.typography.labelSmall,
-                                    fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = accent
+                                    color = PrimaryGold
                                 )
                             }
 
@@ -474,7 +469,7 @@ private fun StudioQuickLaunchGrid(
                                 text = format.label,
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = PrimaryText,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -482,7 +477,7 @@ private fun StudioQuickLaunchGrid(
                             Text(
                                 text = format.tagline,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = SecondaryText,
                                 lineHeight = 15.sp,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
@@ -509,10 +504,10 @@ private fun FormatFilterChip(
     Surface(
         onClick = onClick,
         shape = CircleShape,
-        color = if (selected) accent.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainerLow,
+        color = if (selected) GoldContainer else CardSurface,
         border = BorderStroke(
-            width = if (selected) 1.dp else 0.75.dp,
-            color = if (selected) accent else MaterialTheme.colorScheme.outlineVariant
+            width = 1.dp,
+            color = if (selected) PrimaryGold else CharcoalBorder
         ),
         modifier = Modifier.testTag(testTag)
     ) {
@@ -520,7 +515,7 @@ private fun FormatFilterChip(
             text = label,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (selected) PrimaryGold else SecondaryText,
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
         )
     }
@@ -535,16 +530,17 @@ private fun LiveSessionLobbyCard(
     onDelete: () -> Unit
 ) {
     val accent = liveFormatAccent(session.format)
+    val isLive = session.status == LiveSessionStatus.LIVE
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .testTag("live_session_card_${session.id}"),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        colors = CardDefaults.cardColors(containerColor = CardSurface),
         border = BorderStroke(
-            width = if (isCurrentlyJoined) 1.5.dp else 0.85.dp,
-            color = if (isCurrentlyJoined) EmeraldMatch else accent.copy(alpha = 0.42f)
+            width = if (isCurrentlyJoined) 1.5.dp else 1.dp,
+            color = if (isCurrentlyJoined) LiveGreen else CharcoalBorder
         )
     ) {
         Column(
@@ -560,52 +556,19 @@ private fun LiveSessionLobbyCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = if (session.status == LiveSessionStatus.LIVE) {
-                            EmeraldMatch.copy(alpha = 0.18f)
-                        } else {
-                            AmberPrimary.copy(alpha = 0.16f)
-                        }
-                    ) {
-                        Text(
-                            text = session.status.badgeText,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = if (session.status == LiveSessionStatus.LIVE) EmeraldMatch else AmberPrimary,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                        )
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = accent.copy(alpha = 0.14f)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = liveFormatIcon(session.format),
-                                contentDescription = null,
-                                tint = accent,
-                                modifier = Modifier.size(10.dp)
-                            )
-                            Text(
-                                text = session.format.label,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = accent
-                            )
-                        }
-                    }
+                    SilverScreenBadge(
+                        text = session.status.badgeText,
+                        style = if (isLive) SilverScreenBadgeStyle.LIVE else SilverScreenBadgeStyle.FEATURED
+                    )
+                    SilverScreenBadge(
+                        text = session.format.label,
+                        style = SilverScreenBadgeStyle.HD,
+                        leadingIcon = liveFormatIcon(session.format)
+                    )
                     Text(
                         text = session.qualityPreset.specBadge,
                         style = MaterialTheme.typography.labelSmall,
-                        fontSize = 10.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = SecondaryText
                     )
                 }
 
@@ -619,7 +582,7 @@ private fun LiveSessionLobbyCard(
                         Icon(
                             imageVector = FontAwesomeIcons.Solid.Trash,
                             contentDescription = "Delete stage session",
-                            tint = MaterialTheme.colorScheme.error,
+                            tint = ErrorRed,
                             modifier = Modifier.size(13.dp)
                         )
                     }
@@ -631,7 +594,7 @@ private fun LiveSessionLobbyCard(
                     text = session.title,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = PrimaryText,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -639,7 +602,7 @@ private fun LiveSessionLobbyCard(
                     Text(
                         text = session.description,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = SecondaryText,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -651,16 +614,17 @@ private fun LiveSessionLobbyCard(
                     ?: session.agendaItems.first()
                 Surface(
                     shape = RoundedCornerShape(8.dp),
-                    color = accent.copy(alpha = 0.10f)
+                    color = ElevatedSurface,
+                    border = BorderStroke(1.dp, CharcoalBorder)
                 ) {
                     Text(
                         text = "Topic ${session.activeAgendaIndex + 1}/${session.agendaItems.size}: $activeChapter",
                         style = MaterialTheme.typography.labelSmall,
-                        color = accent,
+                        color = PrimaryGold,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                     )
                 }
             }
@@ -677,10 +641,10 @@ private fun LiveSessionLobbyCard(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(28.dp)
+                            .size(30.dp)
                             .clip(CircleShape)
-                            .background(accent.copy(alpha = 0.18f))
-                            .border(0.75.dp, accent.copy(alpha = 0.5f), CircleShape),
+                            .background(ElevatedSurface)
+                            .border(1.dp, SubtleGold, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         if (session.hostPhotoUrl.startsWith("https://")) {
@@ -704,7 +668,7 @@ private fun LiveSessionLobbyCard(
                             text = session.hostName.ifBlank { "SilverScreen Host" },
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = PrimaryText,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -715,13 +679,13 @@ private fun LiveSessionLobbyCard(
                             Icon(
                                 imageVector = FontAwesomeIcons.Solid.Users,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = SecondaryText,
                                 modifier = Modifier.size(10.dp)
                             )
                             Text(
                                 text = "${session.participantCount} on stage",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = SecondaryText
                             )
                         }
                     }
@@ -730,13 +694,13 @@ private fun LiveSessionLobbyCard(
                 Button(
                     onClick = onEnter,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isCurrentlyJoined) EmeraldMatch else accent,
-                        contentColor = Color.Black
+                        containerColor = if (isCurrentlyJoined || isLive) LiveGreen else PrimaryGold,
+                        contentColor = if (isCurrentlyJoined || isLive) PrimaryText else PrimaryBackground
                     ),
                     shape = RoundedCornerShape(10.dp),
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     modifier = Modifier
-                        .height(42.dp)
+                        .height(44.dp)
                         .testTag("enter_session_${session.id}")
                 ) {
                     Text(
@@ -769,8 +733,8 @@ private fun LocalStudioTakeCard(
             .padding(horizontal = 16.dp)
             .testTag("local_take_${take.id}"),
         shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant)
+        color = CardSurface,
+        border = BorderStroke(1.dp, CharcoalBorder)
     ) {
         Row(
             modifier = Modifier
@@ -781,14 +745,15 @@ private fun LocalStudioTakeCard(
         ) {
             Surface(
                 shape = CircleShape,
-                color = EmeraldMatch.copy(alpha = 0.16f),
+                color = LiveGreenContainer,
+                border = BorderStroke(1.dp, LiveGreen.copy(alpha = 0.6f)),
                 modifier = Modifier.size(40.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = FontAwesomeIcons.Solid.Video,
                         contentDescription = null,
-                        tint = EmeraldMatch,
+                        tint = LiveGreen,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -798,13 +763,14 @@ private fun LocalStudioTakeCard(
                     text = take.title,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
+                    color = PrimaryText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = "${take.qualityLabel} • ${take.formattedDuration} • ${take.formattedSize}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = SecondaryText
                 )
             }
             IconButton(
@@ -816,13 +782,14 @@ private fun LocalStudioTakeCard(
                 Icon(
                     imageVector = FontAwesomeIcons.Solid.ShareAlt,
                     contentDescription = stringResource(R.string.cd_share_take),
-                    tint = AmberPrimary,
+                    tint = PrimaryGold,
                     modifier = Modifier.size(15.dp)
                 )
             }
             Surface(
                 shape = RoundedCornerShape(9.dp),
-                color = EmeraldMatch.copy(alpha = 0.18f)
+                color = LiveGreenContainer,
+                border = BorderStroke(1.dp, LiveGreen.copy(alpha = 0.6f))
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
@@ -832,14 +799,14 @@ private fun LocalStudioTakeCard(
                     Icon(
                         imageVector = FontAwesomeIcons.Solid.Play,
                         contentDescription = null,
-                        tint = EmeraldMatch,
+                        tint = LiveGreenText,
                         modifier = Modifier.size(11.dp)
                     )
                     Text(
                         text = "Watch",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = EmeraldMatch
+                        color = LiveGreenText
                     )
                 }
             }

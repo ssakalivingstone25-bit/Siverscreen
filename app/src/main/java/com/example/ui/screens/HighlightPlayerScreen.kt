@@ -63,7 +63,15 @@ import coil.compose.SubcomposeAsyncImage
 import com.example.data.repository.NewsRepository
 import com.example.model.FootballHighlight
 import com.example.ui.components.HighlightWebViewViewport
-import com.example.ui.theme.EmeraldMatch
+import com.example.ui.components.SilverScreenBadge
+import com.example.ui.components.SilverScreenBadgeStyle
+import com.example.ui.theme.CardSurface
+import com.example.ui.theme.CharcoalBorder
+import com.example.ui.theme.LiveGreen
+import com.example.ui.theme.PrimaryBackground
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryBackground
+import com.example.ui.theme.SecondaryText
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.ArrowLeft
@@ -134,12 +142,12 @@ fun HighlightPlayerScreen(
         Column(
             modifier = modifier
                 .fillMaxSize()
-                .background(Color.Black)
+                .background(PrimaryBackground)
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color(0xD90B1120))
+                    .background(SecondaryBackground.copy(alpha = 0.9f))
                     .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -156,14 +164,14 @@ fun HighlightPlayerScreen(
                         Icon(
                             imageVector = FontAwesomeIcons.Solid.ArrowLeft,
                             contentDescription = "Exit fullscreen",
-                            tint = Color.White,
+                            tint = PrimaryText,
                             modifier = Modifier.size(16.dp)
                         )
                     }
                     Text(
                         text = activeHighlight.title,
                         style = MaterialTheme.typography.titleSmall,
-                        color = Color.White,
+                        color = PrimaryText,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -178,7 +186,7 @@ fun HighlightPlayerScreen(
                         Icon(
                             imageVector = FontAwesomeIcons.Solid.SyncAlt,
                             contentDescription = "Reload video",
-                            tint = EmeraldMatch,
+                            tint = LiveGreen,
                             modifier = Modifier.size(15.dp)
                         )
                     }
@@ -191,7 +199,7 @@ fun HighlightPlayerScreen(
                         Icon(
                             imageVector = FontAwesomeIcons.Solid.Compress,
                             contentDescription = "Normal view",
-                            tint = EmeraldMatch,
+                            tint = LiveGreen,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -247,7 +255,7 @@ fun HighlightPlayerScreen(
                         Text(
                             text = activeHighlight.competition,
                             style = MaterialTheme.typography.labelSmall,
-                            color = EmeraldMatch,
+                            color = LiveGreen,
                             fontWeight = FontWeight.ExtraBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -255,7 +263,7 @@ fun HighlightPlayerScreen(
                         Text(
                             text = activeHighlight.title,
                             style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onBackground,
+                            color = PrimaryText,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -263,19 +271,10 @@ fun HighlightPlayerScreen(
                     }
                 }
 
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = EmeraldMatch.copy(alpha = 0.16f),
-                    border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.5f))
-                ) {
-                    Text(
-                        text = "IN-APP HD",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = EmeraldMatch,
-                        fontWeight = FontWeight.ExtraBold,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
-                }
+                SilverScreenBadge(
+                    text = "IN-APP HD",
+                    style = SilverScreenBadgeStyle.HD
+                )
             }
 
             // Unclipped 16:9 WebView player directly inside the main Activity window
@@ -320,7 +319,7 @@ fun HighlightPlayerScreen(
                             Icon(
                                 imageVector = FontAwesomeIcons.Solid.CheckCircle,
                                 contentDescription = null,
-                                tint = EmeraldMatch,
+                                tint = LiveGreen,
                                 modifier = Modifier.size(14.dp)
                             )
                             val timeLabel = if (activeHighlight.publishedAtMillis > 0L) {
@@ -331,7 +330,7 @@ fun HighlightPlayerScreen(
                             Text(
                                 text = "${activeHighlight.sourceName} • Official Highlight$timeLabel",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = SecondaryText
                             )
                         }
 
@@ -341,6 +340,8 @@ fun HighlightPlayerScreen(
                         ) {
                             OutlinedButton(
                                 onClick = { reloadToken++ },
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, CharcoalBorder),
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
@@ -358,9 +359,10 @@ fun HighlightPlayerScreen(
                             Button(
                                 onClick = { isFullscreen = true },
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = EmeraldMatch,
-                                    contentColor = Color.Black
+                                    containerColor = LiveGreen,
+                                    contentColor = PrimaryBackground
                                 ),
+                                shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier
                                     .weight(1.4f)
                                     .height(48.dp)
@@ -384,7 +386,7 @@ fun HighlightPlayerScreen(
                             text = "Up Next Highlights",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onBackground,
+                            color = PrimaryText,
                             modifier = Modifier.padding(top = 6.dp)
                         )
                     }
@@ -399,10 +401,8 @@ fun HighlightPlayerScreen(
                                 }
                                 .testTag("highlight_up_next_${item.id}"),
                             shape = RoundedCornerShape(14.dp),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant
-                            ),
-                            border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.35f))
+                            colors = CardDefaults.cardColors(containerColor = CardSurface),
+                            border = BorderStroke(1.dp, CharcoalBorder)
                         ) {
                             Row(
                                 modifier = Modifier
@@ -416,7 +416,7 @@ fun HighlightPlayerScreen(
                                         .width(120.dp)
                                         .height(68.dp)
                                         .clip(RoundedCornerShape(10.dp))
-                                        .background(Color.Black),
+                                        .background(PrimaryBackground),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     if (item.thumbnailUrl.isNotBlank()) {
@@ -429,14 +429,14 @@ fun HighlightPlayerScreen(
                                     }
                                     Surface(
                                         shape = CircleShape,
-                                        color = Color.Black.copy(alpha = 0.72f),
+                                        color = PrimaryBackground.copy(alpha = 0.78f),
                                         modifier = Modifier.size(30.dp)
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
                                             Icon(
                                                 imageVector = FontAwesomeIcons.Solid.Play,
                                                 contentDescription = null,
-                                                tint = EmeraldMatch,
+                                                tint = LiveGreen,
                                                 modifier = Modifier.size(11.dp)
                                             )
                                         }
@@ -450,7 +450,7 @@ fun HighlightPlayerScreen(
                                     Text(
                                         text = item.competition,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = EmeraldMatch,
+                                        color = LiveGreen,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -459,14 +459,14 @@ fun HighlightPlayerScreen(
                                         text = item.title,
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface,
+                                        color = PrimaryText,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
                                         text = item.sourceName,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = SecondaryText,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )

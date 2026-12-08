@@ -1,0 +1,989 @@
+package com.example.ui.screens
+
+import android.graphics.Bitmap
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.model.AudioEqPreset
+import com.example.model.AudioRepeatMode
+import com.example.model.LocalAudioItem
+import com.example.model.formatAudioTimeMs
+import com.example.player.LocalAudioDeviceLoader
+import com.example.player.RadioAudioManager
+import com.example.ui.components.LocalAudioTrackRowCard
+import com.example.ui.theme.CardSurface
+import com.example.ui.theme.CharcoalBorder
+import com.example.ui.theme.ElevatedSurface
+import com.example.ui.theme.LiveGreen
+import com.example.ui.theme.LiveGreenContainer
+import com.example.ui.theme.PrimaryBackground
+import com.example.ui.theme.PrimaryGold
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryBackground
+import com.example.ui.theme.SecondaryText
+import compose.icons.FontAwesomeIcons
+import compose.icons.fontawesomeicons.Solid
+import compose.icons.fontawesomeicons.solid.ArrowLeft
+import compose.icons.fontawesomeicons.solid.Backward
+import compose.icons.fontawesomeicons.solid.Forward
+import compose.icons.fontawesomeicons.solid.Headphones
+import compose.icons.fontawesomeicons.solid.ListUl
+import compose.icons.fontawesomeicons.solid.Music
+import compose.icons.fontawesomeicons.solid.Pause
+import compose.icons.fontawesomeicons.solid.Play
+import compose.icons.fontawesomeicons.solid.Plus
+import compose.icons.fontawesomeicons.solid.Random
+import compose.icons.fontawesomeicons.solid.Redo
+import compose.icons.fontawesomeicons.solid.SlidersH
+import compose.icons.fontawesomeicons.solid.StepBackward
+import compose.icons.fontawesomeicons.solid.StepForward
+import compose.icons.fontawesomeicons.solid.Stop
+import compose.icons.fontawesomeicons.solid.VolumeMute
+import compose.icons.fontawesomeicons.solid.VolumeUp
+import kotlin.math.abs
+import kotlin.math.sin
+
+@Composable
+fun AudioPlayerScreen(
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    BackHandler { onBack() }
+
+    val context = LocalContext.current
+    val playbackState by RadioAudioManager.state.collectAsStateWithLifecycle()
+    val deviceAudioList by LocalAudioDeviceLoader.localAudioList.collectAsStateWithLifecycle()
+    val activeAudio = playbackState.activeLocalAudio
+    val activeQueue = remember(playbackState.audioQueue, deviceAudioList) {
+        if (playbackState.audioQueue.isNotEmpty()) playbackState.audioQueue else deviceAudioList
+    }
+
+    var showQueueSheet by remember { mutableStateOf(false) }
+    var showEqPanel by remember { mutableStateOf(false) }
+    var albumArtBitmap by remember(activeAudio?.contentUri) { mutableStateOf<Bitmap?>(null) }
+
+    LaunchedEffect(activeAudio?.contentUri) {
+        val uri = activeAudio?.contentUri.orEmpty()
+        albumArtBitmap = if (uri.isNotBlank()) {
+            LocalAudioDeviceLoader.loadAlbumArtBitmap(context, uri)
+        } else {
+            null
+        }
+    }
+
+    val audioPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris: List<Uri> ->
+        if (uris.isNotEmpty()) {
+            val added = LocalAudioDeviceLoader.addPickedAudioUris(context, uris)
+            added.firstOrNull()?.let { first ->
+                RadioAudioManager.playOrToggleLocalAudio(context, first, LocalAudioDeviceLoader.localAudioList.value)
+            }
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        SecondaryBackground,
+                        PrimaryBackground,
+                        PrimaryBackground
+                    )
+                )
+            )
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .testTag("full_audio_player_screen"),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 680.dp)
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            // Top Studio Header
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("audio_player_back_button")
+                ) {
+                    Icon(
+                        imageVector = FontAwesomeIcons.Solid.ArrowLeft,
+                        contentDescription = "Back",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "SILVERSCREEN AUDIO",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = LiveGreen,
+                        letterSpacing = 1.6.sp
+                    )
+                    Text(
+                        text = activeAudio?.sourceLabel ?: "Hi-Fi Audio Player",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = SecondaryText
+                    )
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = { showEqPanel = !showEqPanel },
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("audio_player_eq_toggle_button")
+                    ) {
+                        Icon(
+                            imageVector = FontAwesomeIcons.Solid.SlidersH,
+                            contentDescription = "Equalizer & Sound",
+                            tint = if (showEqPanel || playbackState.eqPreset != AudioEqPreset.FLAT) {
+                                LiveGreen
+                            } else {
+                                SecondaryText
+                            },
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = { showQueueSheet = !showQueueSheet },
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("audio_player_queue_toggle_button")
+                    ) {
+                        Icon(
+                            imageVector = FontAwesomeIcons.Solid.ListUl,
+                            contentDescription = "Audio Queue",
+                            tint = if (showQueueSheet) LiveGreen else SecondaryText,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                }
+            }
+
+            if (activeAudio == null) {
+                EmptyAudioStudioState(
+                    onPickAudio = { audioPickerLauncher.launch(arrayOf("audio/*")) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                )
+            } else if (showQueueSheet) {
+                AudioQueueSection(
+                    queue = activeQueue,
+                    activeAudioId = activeAudio.id,
+                    isPlaying = playbackState.isPlaying,
+                    onPickMore = { audioPickerLauncher.launch(arrayOf("audio/*")) },
+                    onSelectTrack = { track ->
+                        RadioAudioManager.playOrToggleLocalAudio(context, track, activeQueue)
+                    },
+                    onRemoveTrack = { track ->
+                        if (track.id == activeAudio.id) RadioAudioManager.stop()
+                        LocalAudioDeviceLoader.removeAudio(context, track.id)
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                )
+            } else {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    // Vinyl / Embedded Album Artwork Showcase
+                    AudioArtworkTurntable(
+                        albumArt = albumArtBitmap,
+                        isPlaying = playbackState.isPlaying,
+                        eqPreset = playbackState.eqPreset,
+                        positionMs = playbackState.positionMs
+                    )
+
+                    // Track Metadata + Audio Badges
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = activeAudio.title,
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("audio_player_title")
+                        )
+                        val artistLine = buildList {
+                            add(activeAudio.artist)
+                            if (activeAudio.album.isNotBlank()) add(activeAudio.album)
+                        }.joinToString(" • ")
+                        Text(
+                            text = artistLine,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(top = 4.dp)
+                        ) {
+                            if (activeAudio.bitrateKbps > 0) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = LiveGreenContainer,
+                                    border = BorderStroke(1.dp, LiveGreen.copy(alpha = 0.55f))
+                                ) {
+                                    Text(
+                                        text = "${activeAudio.bitrateKbps} kbps",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = LiveGreen,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+                            if (activeAudio.formattedSize.isNotBlank()) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = CardSurface,
+                                    border = BorderStroke(1.dp, CharcoalBorder)
+                                ) {
+                                    Text(
+                                        text = activeAudio.formattedSize,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = SecondaryText,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+                            Surface(
+                                onClick = { RadioAudioManager.cyclePlaybackSpeed() },
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (abs(playbackState.playbackSpeed - 1.0f) > 0.05f) {
+                                    PrimaryGold.copy(alpha = 0.16f)
+                                } else {
+                                    CardSurface
+                                },
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (abs(playbackState.playbackSpeed - 1.0f) > 0.05f) PrimaryGold
+                                    else CharcoalBorder
+                                ),
+                                modifier = Modifier.testTag("audio_player_speed_chip")
+                            ) {
+                                Text(
+                                    text = "${playbackState.playbackSpeed}x Speed",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (abs(playbackState.playbackSpeed - 1.0f) > 0.05f) {
+                                        PrimaryGold
+                                    } else {
+                                        PrimaryText
+                                    },
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    // Equalizer & DSP Preset Drawer
+                    AnimatedVisibility(visible = showEqPanel) {
+                        Card(
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = CardSurface),
+                            border = BorderStroke(1.dp, LiveGreen.copy(alpha = 0.55f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "Audio Equalizer & Bass DSP",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = PrimaryText
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    AudioEqPreset.entries.forEach { preset ->
+                                        val selected = playbackState.eqPreset == preset
+                                        FilterChip(
+                                            selected = selected,
+                                            onClick = { RadioAudioManager.selectEqPreset(preset) },
+                                            label = { Text(preset.label, fontSize = 12.sp) },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                containerColor = ElevatedSurface,
+                                                labelColor = SecondaryText,
+                                                selectedContainerColor = LiveGreen,
+                                                selectedLabelColor = PrimaryBackground
+                                            ),
+                                            border = FilterChipDefaults.filterChipBorder(
+                                                enabled = true,
+                                                selected = selected,
+                                                borderColor = CharcoalBorder,
+                                                selectedBorderColor = LiveGreen
+                                            ),
+                                            modifier = Modifier.testTag("eq_preset_${preset.id}")
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (!playbackState.errorMessage.isNullOrBlank()) {
+                        Text(
+                            text = playbackState.errorMessage.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+
+                    // Scrubber & Timestamps
+                    val durationMs = playbackState.durationMs.takeIf { it > 0L } ?: activeAudio.durationMs.coerceAtLeast(0L)
+                    val currentPosMs = playbackState.positionMs.coerceIn(0L, durationMs.coerceAtLeast(1L))
+                    var isScrubbing by remember(activeAudio.id) { mutableStateOf(false) }
+                    var scrubFraction by remember(activeAudio.id) { mutableFloatStateOf(0f) }
+
+                    val sliderValue = if (isScrubbing) {
+                        scrubFraction
+                    } else if (durationMs > 0L) {
+                        (currentPosMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+                    } else {
+                        0f
+                    }
+                    val displayedPosMs = if (isScrubbing && durationMs > 0L) {
+                        (scrubFraction * durationMs).toLong()
+                    } else {
+                        currentPosMs
+                    }
+
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Slider(
+                            value = sliderValue,
+                            onValueChange = { v ->
+                                if (durationMs > 0L) {
+                                    isScrubbing = true
+                                    scrubFraction = v.coerceIn(0f, 1f)
+                                }
+                            },
+                            onValueChangeFinished = {
+                                if (durationMs > 0L) {
+                                    RadioAudioManager.seekTo((scrubFraction * durationMs).toLong())
+                                }
+                                isScrubbing = false
+                            },
+                            enabled = durationMs > 0L,
+                            colors = SliderDefaults.colors(
+                                thumbColor = LiveGreen,
+                                activeTrackColor = LiveGreen,
+                                inactiveTrackColor = ElevatedSurface
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("full_audio_seek_slider")
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = formatAudioTimeMs(displayedPosMs),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = SecondaryText
+                            )
+                            Text(
+                                text = if (durationMs > 0L) formatAudioTimeMs(durationMs) else "--:--",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = SecondaryText
+                            )
+                        }
+                    }
+
+                    // Primary Studio Transport Controls (5 core controls fit >=48dp on all screens)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(
+                            onClick = { RadioAudioManager.playPreviousLocalAudio(context, activeQueue) },
+                            enabled = activeQueue.size > 1 || displayedPosMs > 3_500L,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("full_audio_prev_button")
+                        ) {
+                            Icon(
+                                imageVector = FontAwesomeIcons.Solid.StepBackward,
+                                contentDescription = "Previous track",
+                                tint = PrimaryText,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
+                        IconButton(
+                            onClick = { RadioAudioManager.seekBy(-10_000L) },
+                            enabled = durationMs > 0L,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("full_audio_rew_button")
+                        ) {
+                            Icon(
+                                imageVector = FontAwesomeIcons.Solid.Backward,
+                                contentDescription = "Rewind 10 seconds",
+                                tint = PrimaryText,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+
+                        Button(
+                            onClick = { RadioAudioManager.togglePlayPause() },
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = LiveGreen,
+                                contentColor = PrimaryBackground
+                            ),
+                            contentPadding = PaddingValues(0.dp),
+                            modifier = Modifier
+                                .size(64.dp)
+                                .testTag("full_audio_play_pause_button")
+                        ) {
+                            if (playbackState.isBuffering) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(24.dp),
+                                    strokeWidth = 3.dp,
+                                    color = PrimaryBackground
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = if (playbackState.isPlaying) FontAwesomeIcons.Solid.Pause else FontAwesomeIcons.Solid.Play,
+                                    contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+
+                        IconButton(
+                            onClick = { RadioAudioManager.seekBy(10_000L) },
+                            enabled = durationMs > 0L,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("full_audio_fwd_button")
+                        ) {
+                            Icon(
+                                imageVector = FontAwesomeIcons.Solid.Forward,
+                                contentDescription = "Forward 10 seconds",
+                                tint = PrimaryText,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+
+                        IconButton(
+                            onClick = { RadioAudioManager.playNextLocalAudio(context, activeQueue) },
+                            enabled = activeQueue.size > 1,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("full_audio_next_button")
+                        ) {
+                            Icon(
+                                imageVector = FontAwesomeIcons.Solid.StepForward,
+                                contentDescription = "Next track",
+                                tint = PrimaryText,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+
+                    // Mode & Output Utility Bar: Shuffle, Repeat, Mute, Stop
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(
+                            onClick = { RadioAudioManager.toggleShuffle() },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("full_audio_shuffle_button")
+                        ) {
+                            Icon(
+                                imageVector = FontAwesomeIcons.Solid.Random,
+                                contentDescription = "Shuffle",
+                                tint = if (playbackState.isShuffleEnabled) LiveGreen else SecondaryText,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
+
+                        Box(contentAlignment = Alignment.TopEnd) {
+                            IconButton(
+                                onClick = { RadioAudioManager.cycleRepeatMode() },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("full_audio_repeat_button")
+                            ) {
+                                Icon(
+                                    imageVector = FontAwesomeIcons.Solid.Redo,
+                                    contentDescription = playbackState.repeatMode.label,
+                                    tint = if (playbackState.repeatMode != AudioRepeatMode.OFF) {
+                                        LiveGreen
+                                    } else {
+                                        SecondaryText
+                                    },
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
+                            if (playbackState.repeatMode == AudioRepeatMode.ONE) {
+                                Text(
+                                    text = "1",
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = LiveGreen,
+                                    modifier = Modifier.padding(top = 6.dp, end = 6.dp)
+                                )
+                            }
+                        }
+
+                        IconButton(
+                            onClick = { RadioAudioManager.toggleMute() },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("full_audio_mute_button")
+                        ) {
+                            Icon(
+                                imageVector = if (playbackState.isMuted) FontAwesomeIcons.Solid.VolumeMute else FontAwesomeIcons.Solid.VolumeUp,
+                                contentDescription = if (playbackState.isMuted) "Unmute audio" else "Mute audio",
+                                tint = if (playbackState.isMuted) PrimaryGold else SecondaryText,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
+
+                        IconButton(
+                            onClick = {
+                                RadioAudioManager.stop()
+                                onBack()
+                            },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("full_audio_stop_button")
+                        ) {
+                            Icon(
+                                imageVector = FontAwesomeIcons.Solid.Stop,
+                                contentDescription = "Stop playback",
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+
+                    // Bottom Action Row: Add Audio + Queue count
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedButton(
+                            onClick = { audioPickerLauncher.launch(arrayOf("audio/*")) },
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, CharcoalBorder),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = CardSurface,
+                                contentColor = PrimaryText
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("full_audio_pick_more_button")
+                        ) {
+                            Icon(
+                                imageVector = FontAwesomeIcons.Solid.Plus,
+                                contentDescription = null,
+                                tint = LiveGreen,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Add Audio", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        }
+
+                        OutlinedButton(
+                            onClick = { showQueueSheet = true },
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, CharcoalBorder),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = CardSurface,
+                                contentColor = PrimaryText
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("full_audio_view_queue_button")
+                        ) {
+                            Icon(
+                                imageVector = FontAwesomeIcons.Solid.ListUl,
+                                contentDescription = null,
+                                tint = LiveGreen,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Queue (${activeQueue.size})", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AudioArtworkTurntable(
+    albumArt: Bitmap?,
+    isPlaying: Boolean,
+    eqPreset: AudioEqPreset,
+    positionMs: Long
+) {
+    val infiniteTransition = rememberInfiniteTransition(label = "turntable")
+    val spinDegrees by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 18_000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "disc_spin"
+    )
+    val spectrumPhase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 6.283185f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1400, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "spectrum"
+    )
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(0.68f)
+                .widthIn(max = 215.dp)
+                .aspectRatio(1f)
+                .clip(RoundedCornerShape(24.dp))
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            LiveGreen.copy(alpha = if (isPlaying) 0.30f else 0.14f),
+                            CardSurface,
+                            SecondaryBackground
+                        )
+                    )
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            if (albumArt != null) {
+                Image(
+                    bitmap = albumArt.asImageBitmap(),
+                    contentDescription = "Album artwork",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                // Studio Vinyl Disc Artwork
+                Box(
+                    modifier = Modifier
+                        .size(175.dp)
+                        .rotate(if (isPlaying) spinDegrees else 0f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val center = Offset(size.width / 2f, size.height / 2f)
+                        val maxR = size.minDimension / 2f
+                        drawCircle(color = CardSurface, radius = maxR, center = center)
+                        for (i in 1..6) {
+                            drawCircle(
+                                color = CharcoalBorder.copy(alpha = 0.7f),
+                                radius = maxR * (0.42f + i * 0.085f),
+                                center = center,
+                                style = Stroke(width = 1.5f)
+                            )
+                        }
+                        drawCircle(
+                            color = LiveGreen.copy(alpha = 0.9f),
+                            radius = maxR * 0.32f,
+                            center = center
+                        )
+                        drawCircle(
+                            color = PrimaryBackground,
+                            radius = maxR * 0.09f,
+                            center = center
+                        )
+                    }
+                    Icon(
+                        imageVector = FontAwesomeIcons.Solid.Music,
+                        contentDescription = null,
+                        tint = PrimaryBackground.copy(alpha = 0.72f),
+                        modifier = Modifier
+                            .size(22.dp)
+                            .padding(bottom = 2.dp)
+                    )
+                }
+            }
+        }
+
+        // Studio Spectrum Visualizer Bars
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth(0.84f)
+                .height(34.dp)
+        ) {
+            val barCount = 24
+            val gap = 4.dp.toPx()
+            val barWidth = ((size.width - gap * (barCount - 1)) / barCount).coerceAtLeast(2f)
+            val eqScale = when (eqPreset) {
+                AudioEqPreset.BASS_BOOST -> 1.15f
+                AudioEqPreset.AFROBEAT -> 1.1f
+                else -> 1.0f
+            }
+            for (i in 0 until barCount) {
+                val wave = if (isPlaying) {
+                    val phaseShift = i * 0.45f + spectrumPhase + (positionMs % 5000L) * 0.001f
+                    (0.28f + 0.68f * abs(sin(phaseShift))) * eqScale
+                } else {
+                    0.18f
+                }
+                val h = (size.height * wave.coerceIn(0.14f, 1f))
+                val x = i * (barWidth + gap)
+                val top = (size.height - h) / 2f
+                drawRoundRect(
+                    color = if (i % 4 == 0) PrimaryGold else LiveGreen,
+                    topLeft = Offset(x, top),
+                    size = Size(barWidth, h),
+                    cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AudioQueueSection(
+    queue: List<LocalAudioItem>,
+    activeAudioId: String,
+    isPlaying: Boolean,
+    onPickMore: () -> Unit,
+    onSelectTrack: (LocalAudioItem) -> Unit,
+    onRemoveTrack: (LocalAudioItem) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier.padding(top = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Audio Queue (${queue.size})",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = PrimaryText
+            )
+            Button(
+                onClick = onPickMore,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = LiveGreen,
+                    contentColor = PrimaryBackground
+                ),
+                shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier.testTag("audio_queue_add_button")
+            ) {
+                Icon(FontAwesomeIcons.Solid.Plus, contentDescription = null, modifier = Modifier.size(12.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Add Audio", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            }
+        }
+
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(queue, key = { it.id }) { track ->
+                val isActive = track.id == activeAudioId
+                LocalAudioTrackRowCard(
+                    audio = track,
+                    isActive = isActive,
+                    isPlaying = isActive && isPlaying,
+                    onTogglePlay = { onSelectTrack(track) },
+                    onRemove = if (track.id.startsWith("picked_")) {
+                        { onRemoveTrack(track) }
+                    } else null
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyAudioStudioState(
+    onPickAudio: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier.padding(24.dp)
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = LiveGreenContainer,
+                border = BorderStroke(1.dp, LiveGreen.copy(alpha = 0.55f)),
+                modifier = Modifier.size(72.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = FontAwesomeIcons.Solid.Headphones,
+                        contentDescription = null,
+                        tint = LiveGreen,
+                        modifier = Modifier.size(30.dp)
+                    )
+                }
+            }
+            Text(
+                text = "SilverScreen Audio Player",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = PrimaryText
+            )
+            Text(
+                text = "Pick one or more audio files from your device to play them offline with Equalizer, Bass Boost, Speed & Queue controls.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = SecondaryText
+            )
+            Button(
+                onClick = onPickAudio,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = LiveGreen,
+                    contentColor = PrimaryBackground
+                ),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .height(48.dp)
+                    .testTag("empty_audio_studio_pick_button")
+            ) {
+                Icon(FontAwesomeIcons.Solid.Music, contentDescription = null, modifier = Modifier.size(14.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Pick Audio Files", fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}

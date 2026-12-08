@@ -1,11 +1,11 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import com.example.ui.components.WrappingFlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,8 +24,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -34,7 +32,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RangeSlider
@@ -57,6 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.GenreItem
@@ -67,6 +65,19 @@ import com.example.model.UiState
 import com.example.ui.components.ErrorStateCard
 import com.example.ui.components.PublishedMoviePosterCard
 import com.example.ui.components.ShimmerBox
+import com.example.ui.components.SilverScreenEmptyStateCard
+import com.example.ui.components.SilverScreenPageHeader
+import com.example.ui.components.SilverScreenPrimaryButton
+import com.example.ui.components.WrappingFlowRow
+import com.example.ui.theme.CardSurface
+import com.example.ui.theme.CharcoalBorder
+import com.example.ui.theme.ElevatedSurface
+import com.example.ui.theme.GoldContainer
+import com.example.ui.theme.PrimaryBackground
+import com.example.ui.theme.PrimaryGold
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryBackground
+import com.example.ui.theme.SecondaryText
 import com.example.ui.viewmodel.SearchUiModel
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
@@ -95,11 +106,21 @@ fun SearchFilterScreen(
 ) {
     var showFilterSheet by remember { mutableStateOf(false) }
 
-    Column(modifier = modifier.fillMaxSize()) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(PrimaryBackground)
+    ) {
+        SilverScreenPageHeader(
+            title = "Search",
+            subtitle = "Movies, series & VJ-narrated releases",
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)
+        )
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 6.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -109,6 +130,7 @@ fun SearchFilterScreen(
                 placeholder = {
                     Text(
                         text = stringResource(R.string.search_placeholder),
+                        color = SecondaryText,
                         maxLines = 1
                     )
                 },
@@ -116,8 +138,8 @@ fun SearchFilterScreen(
                     Icon(
                         imageVector = FontAwesomeIcons.Solid.Search,
                         contentDescription = "Search",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(17.dp)
+                        tint = PrimaryGold,
+                        modifier = Modifier.size(16.dp)
                     )
                 },
                 trailingIcon = {
@@ -129,18 +151,22 @@ fun SearchFilterScreen(
                             Icon(
                                 imageVector = FontAwesomeIcons.Solid.Times,
                                 contentDescription = "Clear search",
-                                modifier = Modifier.size(16.dp)
+                                tint = SecondaryText,
+                                modifier = Modifier.size(15.dp)
                             )
                         }
                     }
                 },
                 singleLine = true,
-                shape = MaterialTheme.shapes.medium,
+                shape = RoundedCornerShape(14.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = MaterialTheme.colorScheme.primary,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant
+                    focusedBorderColor = PrimaryGold,
+                    unfocusedBorderColor = CharcoalBorder,
+                    focusedContainerColor = CardSurface,
+                    unfocusedContainerColor = CardSurface,
+                    focusedTextColor = PrimaryText,
+                    unfocusedTextColor = PrimaryText,
+                    cursorColor = PrimaryGold
                 ),
                 modifier = Modifier
                     .weight(1f)
@@ -148,16 +174,11 @@ fun SearchFilterScreen(
             )
 
             Surface(
-                shape = MaterialTheme.shapes.medium,
-                color = if (filterState.activeFilterCount > 0) {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    MaterialTheme.colorScheme.surfaceVariant
-                },
+                shape = RoundedCornerShape(14.dp),
+                color = if (filterState.activeFilterCount > 0) GoldContainer else CardSurface,
                 border = BorderStroke(
                     1.dp,
-                    if (filterState.activeFilterCount > 0) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.outline
+                    if (filterState.activeFilterCount > 0) PrimaryGold else CharcoalBorder
                 )
             ) {
                 IconButton(
@@ -170,10 +191,13 @@ fun SearchFilterScreen(
                         badge = {
                             if (filterState.activeFilterCount > 0) {
                                 Badge(
-                                    containerColor = MaterialTheme.colorScheme.primary,
-                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                    containerColor = PrimaryGold,
+                                    contentColor = PrimaryBackground
                                 ) {
-                                    Text("${filterState.activeFilterCount}")
+                                    Text(
+                                        text = "${filterState.activeFilterCount}",
+                                        fontWeight = FontWeight.Bold
+                                    )
                                 }
                             }
                         }
@@ -181,12 +205,8 @@ fun SearchFilterScreen(
                         Icon(
                             imageVector = FontAwesomeIcons.Solid.SlidersH,
                             contentDescription = "Search Filters",
-                            tint = if (filterState.activeFilterCount > 0) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            },
-                            modifier = Modifier.size(18.dp)
+                            tint = if (filterState.activeFilterCount > 0) PrimaryGold else PrimaryText,
+                            modifier = Modifier.size(17.dp)
                         )
                     }
                 }
@@ -204,10 +224,23 @@ fun SearchFilterScreen(
                     FilterChip(
                         selected = selected,
                         onClick = { onToggleQuickGenre(genre.id) },
-                        label = { Text(genre.name) },
+                        label = {
+                            Text(
+                                text = genre.name,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            )
+                        },
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = selected,
+                            borderColor = CharcoalBorder,
+                            selectedBorderColor = PrimaryGold
+                        ),
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primary,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                            containerColor = CardSurface,
+                            labelColor = SecondaryText,
+                            selectedContainerColor = PrimaryGold,
+                            selectedLabelColor = PrimaryBackground
                         )
                     )
                 }
@@ -229,18 +262,19 @@ fun SearchFilterScreen(
                     Text(
                         text = filterState.sortOption.label,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary
+                        color = PrimaryGold,
+                        fontWeight = FontWeight.SemiBold
                     )
                     if (filterState.minRating > 0f) {
                         Text(
                             text = " • ${String.format(Locale.US, "%.1f+", filterState.minRating)} ",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary
+                            color = PrimaryGold
                         )
                         Icon(
                             imageVector = FontAwesomeIcons.Solid.Star,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = PrimaryGold,
                             modifier = Modifier.size(11.dp)
                         )
                     }
@@ -256,12 +290,12 @@ fun SearchFilterScreen(
                         Text(
                             text = suffix,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary
+                            color = PrimaryGold
                         )
                     }
                 }
                 TextButton(onClick = onClearFilters) {
-                    Text(stringResource(R.string.action_clear_filters))
+                    Text(stringResource(R.string.action_clear_filters), color = PrimaryGold)
                 }
             }
         } else {
@@ -282,7 +316,7 @@ fun SearchFilterScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(250.dp)
-                                .clip(MaterialTheme.shapes.medium)
+                                .clip(RoundedCornerShape(16.dp))
                         )
                     }
                 }
@@ -290,7 +324,7 @@ fun SearchFilterScreen(
             is UiState.Error -> ErrorStateCard(
                 message = uiState.message,
                 onRetry = onRetry,
-                modifier = modifier
+                modifier = Modifier.weight(1f)
             )
             is UiState.Success -> {
                 val results = uiState.data.results
@@ -302,42 +336,22 @@ fun SearchFilterScreen(
                             .padding(24.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(
-                                imageVector = if (hasActiveQueryOrFilters) FontAwesomeIcons.Solid.Search else FontAwesomeIcons.Solid.Film,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(40.dp)
-                            )
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Text(
-                                text = if (hasActiveQueryOrFilters) "No matching movies found" else "No movies uploaded yet",
-                                style = MaterialTheme.typography.titleLarge,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = if (hasActiveQueryOrFilters) {
-                                    "Try widening your search, minimum rating, or genre filters."
-                                } else {
-                                    "Published movies will appear here immediately for search and filtering."
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            if (hasActiveQueryOrFilters) {
-                                Spacer(modifier = Modifier.height(16.dp))
-                                OutlinedButton(
-                                    onClick = {
-                                        onQueryChange("")
-                                        onClearFilters()
-                                    },
-                                    modifier = Modifier.height(48.dp)
-                                ) {
-                                    Text(stringResource(R.string.action_clear_filters))
+                        SilverScreenEmptyStateCard(
+                            icon = if (hasActiveQueryOrFilters) FontAwesomeIcons.Solid.Search else FontAwesomeIcons.Solid.Film,
+                            title = if (hasActiveQueryOrFilters) "No matching movies found" else "No movies uploaded yet",
+                            description = if (hasActiveQueryOrFilters) {
+                                "Try widening your search, minimum rating, or genre filters."
+                            } else {
+                                "Published movies will appear here immediately for search and filtering."
+                            },
+                            actionLabel = if (hasActiveQueryOrFilters) stringResource(R.string.action_clear_filters) else null,
+                            onAction = if (hasActiveQueryOrFilters) {
+                                {
+                                    onQueryChange("")
+                                    onClearFilters()
                                 }
-                            }
-                        }
+                            } else null
+                        )
                     }
                 } else {
                     LazyVerticalGrid(
@@ -392,8 +406,8 @@ private fun DetailedFilterModalSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
-        contentColor = MaterialTheme.colorScheme.onSurface
+        containerColor = SecondaryBackground,
+        contentColor = PrimaryText
     ) {
         Column(
             modifier = Modifier
@@ -410,12 +424,12 @@ private fun DetailedFilterModalSheet(
                 Text(
                     text = "Filter & Sort",
                     style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = PrimaryText
                 )
                 TextButton(
                     onClick = { draft = SearchFilterState(query = draft.query) }
                 ) {
-                    Text(stringResource(R.string.action_clear_filters))
+                    Text(stringResource(R.string.action_clear_filters), color = PrimaryGold)
                 }
             }
 
@@ -423,7 +437,7 @@ private fun DetailedFilterModalSheet(
                 Text(
                     text = "Sort Movies By",
                     style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = PrimaryText
                 )
                 WrappingFlowRow(
                     modifier = Modifier.fillMaxWidth(),
@@ -431,20 +445,29 @@ private fun DetailedFilterModalSheet(
                     verticalSpacing = 8.dp
                 ) {
                     SortOption.entries.forEach { option ->
+                        val selected = draft.sortOption == option
                         FilterChip(
-                            selected = draft.sortOption == option,
+                            selected = selected,
                             onClick = { draft = draft.copy(sortOption = option) },
                             label = { Text(option.label) },
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = selected,
+                                borderColor = CharcoalBorder,
+                                selectedBorderColor = PrimaryGold
+                            ),
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                containerColor = CardSurface,
+                                labelColor = SecondaryText,
+                                selectedContainerColor = PrimaryGold,
+                                selectedLabelColor = PrimaryBackground
                             )
                         )
                     }
                 }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            HorizontalDivider(color = CharcoalBorder)
 
             Column {
                 Row(
@@ -453,26 +476,27 @@ private fun DetailedFilterModalSheet(
                 ) {
                     Text(
                         text = "Minimum Viewer Rating",
-                        style = MaterialTheme.typography.titleSmall
+                        style = MaterialTheme.typography.titleSmall,
+                        color = PrimaryText
                     )
                     if (draft.minRating == 0f) {
                         Text(
                             text = "Any",
                             style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary
+                            color = PrimaryGold
                         )
                     } else {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 text = String.format(Locale.US, "%.1f", draft.minRating),
                                 style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary
+                                color = PrimaryGold
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Icon(
                                 imageVector = FontAwesomeIcons.Solid.Star,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = PrimaryGold,
                                 modifier = Modifier.size(13.dp)
                             )
                         }
@@ -486,8 +510,9 @@ private fun DetailedFilterModalSheet(
                     },
                     valueRange = 0f..5f,
                     colors = SliderDefaults.colors(
-                        thumbColor = MaterialTheme.colorScheme.primary,
-                        activeTrackColor = MaterialTheme.colorScheme.primary
+                        thumbColor = PrimaryGold,
+                        activeTrackColor = PrimaryGold,
+                        inactiveTrackColor = ElevatedSurface
                     )
                 )
             }
@@ -499,12 +524,13 @@ private fun DetailedFilterModalSheet(
                 ) {
                     Text(
                         text = "Release Year Range",
-                        style = MaterialTheme.typography.titleSmall
+                        style = MaterialTheme.typography.titleSmall,
+                        color = PrimaryText
                     )
                     Text(
                         text = "${draft.minYear} – ${draft.maxYear}",
                         style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary
+                        color = PrimaryGold
                     )
                 }
                 RangeSlider(
@@ -517,16 +543,17 @@ private fun DetailedFilterModalSheet(
                     },
                     valueRange = 1980f..2026f,
                     colors = SliderDefaults.colors(
-                        thumbColor = MaterialTheme.colorScheme.primary,
-                        activeTrackColor = MaterialTheme.colorScheme.primary
+                        thumbColor = PrimaryGold,
+                        activeTrackColor = PrimaryGold,
+                        inactiveTrackColor = ElevatedSurface
                     )
                 )
             }
 
             Surface(
-                shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                shape = RoundedCornerShape(14.dp),
+                color = CardSurface,
+                border = BorderStroke(1.dp, CharcoalBorder)
             ) {
                 Row(
                     modifier = Modifier
@@ -542,19 +569,20 @@ private fun DetailedFilterModalSheet(
                         Icon(
                             imageVector = FontAwesomeIcons.Solid.MicrophoneAlt,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = PrimaryGold,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Column {
                             Text(
                                 text = "VJ Narrated Only",
-                                style = MaterialTheme.typography.titleSmall
+                                style = MaterialTheme.typography.titleSmall,
+                                color = PrimaryText
                             )
                             Text(
                                 text = "Limit results to movies with a VJ narrator",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = SecondaryText
                             )
                         }
                     }
@@ -562,8 +590,8 @@ private fun DetailedFilterModalSheet(
                         checked = draft.onlyVjPicks,
                         onCheckedChange = { draft = draft.copy(onlyVjPicks = it) },
                         colors = SwitchDefaults.colors(
-                            checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                            checkedTrackColor = MaterialTheme.colorScheme.primary
+                            checkedThumbColor = PrimaryBackground,
+                            checkedTrackColor = PrimaryGold
                         )
                     )
                 }
@@ -573,7 +601,8 @@ private fun DetailedFilterModalSheet(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = "Genres",
-                        style = MaterialTheme.typography.titleSmall
+                        style = MaterialTheme.typography.titleSmall,
+                        color = PrimaryText
                     )
                     WrappingFlowRow(
                         modifier = Modifier.fillMaxWidth(),
@@ -593,9 +622,17 @@ private fun DetailedFilterModalSheet(
                                     draft = draft.copy(selectedGenreIds = updated)
                                 },
                                 label = { Text(genre.name) },
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = selected,
+                                    borderColor = CharcoalBorder,
+                                    selectedBorderColor = PrimaryGold
+                                ),
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                    containerColor = CardSurface,
+                                    labelColor = SecondaryText,
+                                    selectedContainerColor = PrimaryGold,
+                                    selectedLabelColor = PrimaryBackground
                                 )
                             )
                         }
@@ -603,23 +640,14 @@ private fun DetailedFilterModalSheet(
                 }
             }
 
-            Button(
+            SilverScreenPrimaryButton(
+                text = stringResource(R.string.action_apply_filters),
                 onClick = { onApply(draft) },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                ),
-                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp)
                     .testTag("apply_filters_button")
-            ) {
-                Text(
-                    text = stringResource(R.string.action_apply_filters),
-                    style = MaterialTheme.typography.labelLarge
-                )
-            }
+            )
 
             Spacer(modifier = Modifier.height(16.dp))
         }

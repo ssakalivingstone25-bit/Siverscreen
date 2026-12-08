@@ -67,10 +67,21 @@ import com.example.model.NewsCategory
 import com.example.ui.components.ErrorStateCard
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.ShimmerBox
-import com.example.ui.theme.AmberPrimary
+import com.example.ui.components.SilverScreenBadge
+import com.example.ui.components.SilverScreenBadgeStyle
+import com.example.ui.components.SilverScreenEmptyStateCard
+import com.example.ui.theme.CardSurface
+import com.example.ui.theme.CharcoalBorder
 import com.example.ui.theme.CinemaBrandFontFamily
 import com.example.ui.theme.EditorialSerifFontFamily
-import com.example.ui.theme.EmeraldMatch
+import com.example.ui.theme.ElevatedSurface
+import com.example.ui.theme.GoldContainer
+import com.example.ui.theme.LiveGreen
+import com.example.ui.theme.PrimaryBackground
+import com.example.ui.theme.PrimaryGold
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryText
+import com.example.ui.theme.SubtleGold
 import com.example.ui.viewmodel.NewsUiState
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
@@ -165,12 +176,12 @@ fun NewsScreen(
                                     }
                                 }
                             },
-                            shape = MaterialTheme.shapes.medium,
+                            shape = RoundedCornerShape(14.dp),
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant
+                                focusedBorderColor = PrimaryGold,
+                                unfocusedBorderColor = CharcoalBorder,
+                                focusedContainerColor = CardSurface,
+                                unfocusedContainerColor = CardSurface
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -254,39 +265,12 @@ fun NewsScreen(
 
                     if (remainingArticles.isEmpty() && leadArticle == null) {
                         item(key = "news_empty_filter") {
-                            Card(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp),
-                                shape = MaterialTheme.shapes.large,
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(24.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = FontAwesomeIcons.Solid.Newspaper,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(28.dp)
-                                    )
-                                    Text(
-                                        text = "No matching stories found",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = "Try switching news categories or clearing your search.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
+                            SilverScreenEmptyStateCard(
+                                icon = FontAwesomeIcons.Solid.Newspaper,
+                                title = "No matching stories found",
+                                description = "Try switching news categories or clearing your search.",
+                                modifier = Modifier.padding(horizontal = 16.dp)
+                            )
                         }
                     } else if (remainingArticles.isNotEmpty()) {
                         item(key = "news_feed_header") {
@@ -331,14 +315,14 @@ private fun NewsHeaderBanner(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+        shape = RoundedCornerShape(16.dp),
+        color = CardSurface,
+        border = BorderStroke(1.dp, CharcoalBorder)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -348,28 +332,18 @@ private fun NewsHeaderBanner(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
                         text = "Daily Newsroom",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = PrimaryText
                     )
-                    Surface(
-                        shape = RoundedCornerShape(4.dp),
-                        color = EmeraldMatch.copy(alpha = 0.16f),
-                        border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.5f))
-                    ) {
-                        Text(
-                            text = "LIVE",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = EmeraldMatch,
-                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                        )
-                    }
+                    SilverScreenBadge(
+                        text = "LIVE",
+                        style = SilverScreenBadgeStyle.LIVE
+                    )
                 }
                 val refreshedLabel = if (lastUpdatedMillis > 0L) {
                     NewsRepository.formatRelativeTime(lastUpdatedMillis)
@@ -426,11 +400,11 @@ private fun LeadNewsCard(
             .animateContentSize()
             .testTag("news_lead_card_${article.id}")
             .clickable { onToggleExpand() },
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = CardSurface),
         border = BorderStroke(
             width = if (isExpanded) 1.5.dp else 1.dp,
-            color = MaterialTheme.colorScheme.primary.copy(alpha = if (isExpanded) 0.75f else 0.42f)
+            color = if (isExpanded) PrimaryGold else SubtleGold.copy(alpha = 0.72f)
         )
     ) {
         Column {
@@ -588,15 +562,11 @@ private fun NewsArticleRowCard(
             .animateContentSize()
             .testTag("news_article_${article.id}")
             .clickable { onToggleExpand() },
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = CardSurface),
         border = BorderStroke(
-            width = if (isExpanded) 1.5.dp else 1.dp,
-            color = if (isExpanded) {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
-            } else {
-                MaterialTheme.colorScheme.outlineVariant
-            }
+            width = if (isExpanded) 1.4.dp else 1.dp,
+            color = if (isExpanded) SubtleGold else CharcoalBorder
         )
     ) {
         Column(
@@ -994,7 +964,7 @@ private fun LiveNewsBroadcastsSection(
                     text = if (showExpandedGrid) "Carousel" else "All (${visibleBroadcasts.size})",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
-                    color = AmberPrimary
+                    color = PrimaryGold
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Icon(
@@ -1004,7 +974,7 @@ private fun LiveNewsBroadcastsSection(
                         FontAwesomeIcons.Solid.ChevronDown
                     },
                     contentDescription = if (showExpandedGrid) "Collapse channel grid" else "Show all live channels",
-                    tint = AmberPrimary,
+                    tint = PrimaryGold,
                     modifier = Modifier.size(12.dp)
                 )
             }
@@ -1034,8 +1004,16 @@ private fun LiveNewsBroadcastsSection(
                         )
                     },
                     colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = if (filter == LiveBroadcastFilter.UGANDA) AmberPrimary else MaterialTheme.colorScheme.primary,
-                        selectedLabelColor = if (filter == LiveBroadcastFilter.UGANDA) Color.Black else MaterialTheme.colorScheme.onPrimary
+                        selectedContainerColor = PrimaryGold,
+                        selectedLabelColor = PrimaryBackground,
+                        containerColor = CardSurface,
+                        labelColor = SecondaryText
+                    ),
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = selected,
+                        borderColor = CharcoalBorder,
+                        selectedBorderColor = PrimaryGold
                     ),
                     modifier = Modifier.testTag("live_tv_filter_${filter.name.lowercase()}")
                 )
@@ -1099,20 +1077,18 @@ private fun LiveBroadcastChannelCard(
         modifier = modifier
             .clickable { onWatchBroadcast(broadcast) }
             .testTag("live_news_card_${broadcast.id}"),
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = CardSurface),
         border = BorderStroke(
-            1.2.dp,
-            if (isUgandaStation) AmberPrimary.copy(alpha = 0.72f)
-            else if (broadcast.liveNow) EmeraldMatch.copy(alpha = 0.7f)
-            else MaterialTheme.colorScheme.outlineVariant
+            1.dp,
+            if (broadcast.liveNow) LiveGreen.copy(alpha = 0.7f) else CharcoalBorder
         )
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(11.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1121,8 +1097,8 @@ private fun LiveBroadcastChannelCard(
             ) {
                 Surface(
                     shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+                    color = ElevatedSurface,
+                    border = BorderStroke(1.dp, CharcoalBorder),
                     modifier = Modifier.weight(1f, fill = false)
                 ) {
                     Row(
@@ -1132,7 +1108,7 @@ private fun LiveBroadcastChannelCard(
                         Icon(
                             imageVector = FontAwesomeIcons.Solid.BroadcastTower,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = PrimaryGold,
                             modifier = Modifier.size(11.dp)
                         )
                         Spacer(modifier = Modifier.width(5.dp))
@@ -1140,7 +1116,7 @@ private fun LiveBroadcastChannelCard(
                             text = broadcast.broadcasterName.ifBlank { "Live News" },
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = PrimaryGold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1149,28 +1125,10 @@ private fun LiveBroadcastChannelCard(
 
                 if (broadcast.liveNow) {
                     Spacer(modifier = Modifier.width(6.dp))
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = EmeraldMatch
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(6.dp)
-                                    .background(Color.White, CircleShape)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "LIVE",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Black,
-                                color = Color.Black
-                            )
-                        }
-                    }
+                    SilverScreenBadge(
+                        text = "LIVE",
+                        style = SilverScreenBadgeStyle.LIVE
+                    )
                 }
             }
 
@@ -1178,7 +1136,7 @@ private fun LiveBroadcastChannelCard(
                 text = broadcast.title,
                 style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = PrimaryText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1186,7 +1144,7 @@ private fun LiveBroadcastChannelCard(
             Text(
                 text = broadcast.description.ifBlank { "Official free-to-air international live broadcast." },
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = SecondaryText,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1202,23 +1160,23 @@ private fun LiveBroadcastChannelCard(
                     modifier = Modifier.weight(1f, fill = false)
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(4.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        shape = RoundedCornerShape(5.dp),
+                        color = ElevatedSurface,
+                        border = BorderStroke(1.dp, CharcoalBorder)
                     ) {
                         Text(
                             text = if (compact) broadcast.qualityLabel.substringBefore(" ") else broadcast.qualityLabel,
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = SecondaryText,
                             maxLines = 1,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
                     if (isUgandaStation || isAfricaStation) {
                         Surface(
-                            shape = RoundedCornerShape(4.dp),
-                            color = AmberPrimary.copy(alpha = 0.16f),
-                            border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.5f))
+                            shape = RoundedCornerShape(5.dp),
+                            color = GoldContainer,
+                            border = BorderStroke(1.dp, SubtleGold)
                         ) {
                             Text(
                                 text = when {
@@ -1229,7 +1187,7 @@ private fun LiveBroadcastChannelCard(
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = AmberPrimary,
+                                color = PrimaryGold,
                                 maxLines = 1,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
@@ -1246,14 +1204,14 @@ private fun LiveBroadcastChannelCard(
                     Icon(
                         imageVector = FontAwesomeIcons.Solid.Play,
                         contentDescription = null,
-                        tint = EmeraldMatch,
+                        tint = LiveGreen,
                         modifier = Modifier.size(10.dp)
                     )
                     Text(
                         text = if (compact) "Watch" else "Watch Stream",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
-                        color = EmeraldMatch,
+                        color = LiveGreen,
                         maxLines = 1
                     )
                 }

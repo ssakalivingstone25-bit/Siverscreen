@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,12 +17,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -33,7 +33,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.model.AppUpdateInfo
-import com.example.ui.theme.AmberPrimary
+import com.example.ui.theme.CardSurface
+import com.example.ui.theme.CharcoalBorder
+import com.example.ui.theme.ElevatedSurface
+import com.example.ui.theme.GoldContainer
+import com.example.ui.theme.PrimaryGold
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryText
+import com.example.ui.theme.SubtleGold
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.ArrowCircleDown
@@ -61,23 +68,23 @@ fun AppUpdateDialog(
         onDismissRequest = {
             if (!effectiveMandatory) onDismiss()
         },
+        containerColor = CardSurface,
+        titleContentColor = PrimaryText,
+        textContentColor = SecondaryText,
         modifier = modifier.testTag("app_update_dialog"),
         icon = {
             Surface(
                 shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
+                color = GoldContainer,
+                border = BorderStroke(1.dp, SubtleGold),
                 modifier = Modifier.size(48.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(12.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = FontAwesomeIcons.Solid.ArrowCircleDown,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(24.dp)
+                        tint = PrimaryGold,
+                        modifier = Modifier.size(22.dp)
                     )
                 }
             }
@@ -85,19 +92,23 @@ fun AppUpdateDialog(
         title = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                SilverScreenBadge(
+                    text = "NEW VERSION",
+                    style = SilverScreenBadgeStyle.NEW
+                )
                 Text(
-                    text = "New Update Available!",
+                    text = "New Update Available",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = PrimaryText
                 )
-                Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "v${updateInfo.latestVersionName} (You have v$currentVersionName)",
+                    text = "v${updateInfo.latestVersionName} (Installed v$currentVersionName)",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = PrimaryGold,
                     fontWeight = FontWeight.Medium
                 )
             }
@@ -111,9 +122,9 @@ fun AppUpdateDialog(
             ) {
                 if (isAdminBypass) {
                     Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = AmberPrimary.copy(alpha = 0.14f),
-                        border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.55f)),
+                        shape = RoundedCornerShape(10.dp),
+                        color = GoldContainer,
+                        border = BorderStroke(1.dp, SubtleGold),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -124,7 +135,7 @@ fun AppUpdateDialog(
                             Icon(
                                 imageVector = FontAwesomeIcons.Solid.UserShield,
                                 contentDescription = null,
-                                tint = AmberPrimary,
+                                tint = PrimaryGold,
                                 modifier = Modifier.size(15.dp)
                             )
                             Text(
@@ -134,37 +145,37 @@ fun AppUpdateDialog(
                                     "Admin Preview: You can continue into Studio or test the download link."
                                 },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = PrimaryText
                             )
                         }
                     }
                 }
 
                 Text(
-                    text = "A new version of SilverScreen is ready. Update now to enjoy the latest movie streams, live Ugandan & world TV, and enhancements.",
+                    text = "A new version of SilverScreen is ready. Update now to enjoy the latest movie streams, live TV, and enhancements.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = SecondaryText
                 )
 
                 if (updateInfo.changelog.isNotBlank()) {
                     Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        shape = RoundedCornerShape(12.dp),
+                        color = ElevatedSurface,
+                        border = BorderStroke(1.dp, CharcoalBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(12.dp)) {
                             Text(
-                                text = "What's New:",
+                                text = "What's New",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = PrimaryText
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = updateInfo.changelog,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = SecondaryText
                             )
                         }
                     }
@@ -172,9 +183,9 @@ fun AppUpdateDialog(
 
                 if (isDirectApkLink) {
                     Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        shape = RoundedCornerShape(10.dp),
+                        color = ElevatedSurface.copy(alpha = 0.72f),
+                        border = BorderStroke(1.dp, CharcoalBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -185,13 +196,13 @@ fun AppUpdateDialog(
                             Icon(
                                 imageVector = FontAwesomeIcons.Solid.ShieldAlt,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = PrimaryGold,
                                 modifier = Modifier.size(14.dp)
                             )
                             Text(
                                 text = "If Play Protect pauses a direct APK install, tap \"More details\" → \"Scan app\" or \"Install anyway\" to verify the signed release.",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = SecondaryText
                             )
                         }
                     }
@@ -203,7 +214,9 @@ fun AppUpdateDialog(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Button(
+                SilverScreenPrimaryButton(
+                    text = "Update Now",
+                    icon = FontAwesomeIcons.Solid.Download,
                     onClick = {
                         val raw = updateInfo.updateUrl.trim()
                         val safeUrl = when {
@@ -225,42 +238,35 @@ fun AppUpdateDialog(
                         }
                         if (!effectiveMandatory) onDismiss()
                     },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("app_update_confirm_button")
-                ) {
-                    Icon(
-                        imageVector = FontAwesomeIcons.Solid.Download,
-                        contentDescription = null,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Update Now")
-                }
+                )
 
                 if (isAdminBypass && updateInfo.isMandatory && onDisableMandatoryLock != null) {
                     OutlinedButton(
                         onClick = onDisableMandatoryLock,
                         enabled = !isDisablingMandatory,
-                        border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.7f)),
+                        border = BorderStroke(1.dp, SubtleGold),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = ElevatedSurface,
+                            contentColor = PrimaryGold
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .height(48.dp)
                             .testTag("app_update_disable_mandatory_button")
                     ) {
                         if (isDisablingMandatory) {
                             CircularProgressIndicator(
                                 strokeWidth = 2.dp,
                                 modifier = Modifier.size(14.dp),
-                                color = AmberPrimary
+                                color = PrimaryGold
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("Turning Off Force Lock...")
                         } else {
-                            Text("Turn Off Force Lock for All Users", color = AmberPrimary)
+                            Text("Turn Off Force Lock for All Users", color = PrimaryGold)
                         }
                     }
                 }
@@ -275,7 +281,10 @@ fun AppUpdateDialog(
                             .fillMaxWidth()
                             .testTag("app_update_dismiss_button")
                     ) {
-                        Text(if (isAdminBypass) "Continue as Admin" else "Remind Me Later")
+                        Text(
+                            text = if (isAdminBypass) "Continue as Admin" else "Remind Me Later",
+                            color = SecondaryText
+                        )
                     }
                 }
             }
@@ -287,7 +296,7 @@ fun AppUpdateDialog(
                             .fillMaxWidth()
                             .testTag("app_update_admin_signin_button")
                     ) {
-                        Text("App Owner / Admin? Sign In to Bypass")
+                        Text("App Owner / Admin? Sign In to Bypass", color = PrimaryGold)
                     }
                 }
             }

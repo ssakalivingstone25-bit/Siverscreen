@@ -3,6 +3,7 @@ package com.example.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,10 +49,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -67,12 +67,23 @@ import coil.compose.SubcomposeAsyncImage
 import com.example.R
 import com.example.model.TrialEntitlementState
 import com.example.player.SilverScreenCastManager
-import com.example.ui.theme.AmberHighlight
-import com.example.ui.theme.AmberPrimary
+import com.example.ui.theme.CardSurface
+import com.example.ui.theme.CharcoalBorder
 import com.example.ui.theme.CinemaBrandFontFamily
-import com.example.ui.theme.CopperTertiary
-import com.example.ui.theme.EmeraldMatch
+import com.example.ui.theme.ElevatedSurface
+import com.example.ui.theme.ErrorRed
+import com.example.ui.theme.GoldContainer
+import com.example.ui.theme.LiveGreen
+import com.example.ui.theme.MutedText
+import com.example.ui.theme.PrimaryBackground
+import com.example.ui.theme.PrimaryGold
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryBackground
+import com.example.ui.theme.SecondaryText
+import com.example.ui.theme.SubtleGold
 import com.example.ui.theme.WhatsAppGreen
+import com.example.util.PrivacyPolicyHelper
+import com.example.util.WhatsAppSupportHelper
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Brands
 import compose.icons.fontawesomeicons.Regular
@@ -82,19 +93,17 @@ import compose.icons.fontawesomeicons.regular.Compass
 import compose.icons.fontawesomeicons.regular.Heart
 import compose.icons.fontawesomeicons.regular.Newspaper
 import compose.icons.fontawesomeicons.solid.Compass
+import compose.icons.fontawesomeicons.solid.FileAlt
 import compose.icons.fontawesomeicons.solid.Heart
+import compose.icons.fontawesomeicons.solid.Lock
 import compose.icons.fontawesomeicons.solid.Microphone
 import compose.icons.fontawesomeicons.solid.MicrophoneAlt
 import compose.icons.fontawesomeicons.solid.Newspaper
 import compose.icons.fontawesomeicons.solid.Search
+import compose.icons.fontawesomeicons.solid.ShieldAlt
 import compose.icons.fontawesomeicons.solid.SignInAlt
 import compose.icons.fontawesomeicons.solid.SignOutAlt
-import compose.icons.fontawesomeicons.solid.FileAlt
-import compose.icons.fontawesomeicons.solid.Lock
-import compose.icons.fontawesomeicons.solid.ShieldAlt
 import compose.icons.fontawesomeicons.solid.Video
-import com.example.util.PrivacyPolicyHelper
-import com.example.util.WhatsAppSupportHelper
 
 enum class TopDestination(
     val route: String,
@@ -157,17 +166,17 @@ fun SilverScreenTopBar(
     onSignOutClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val context = LocalContext.current
     var showProfileMenu by remember { mutableStateOf(false) }
     var showTermsSheet by remember { mutableStateOf(false) }
     val castState by SilverScreenCastManager.state.collectAsStateWithLifecycle()
 
-    Column(modifier = modifier) {
+    Column(modifier = modifier.background(SecondaryBackground)) {
         TopAppBar(
             windowInsets = WindowInsets.statusBars,
             colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = MaterialTheme.colorScheme.surface,
-                titleContentColor = MaterialTheme.colorScheme.onSurface
+                containerColor = SecondaryBackground,
+                titleContentColor = PrimaryText
             ),
             title = {
                 Row(
@@ -175,30 +184,27 @@ fun SilverScreenTopBar(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(9.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        border = BorderStroke(
-                            0.75.dp,
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
-                        ),
-                        modifier = Modifier.size(36.dp)
+                        shape = RoundedCornerShape(10.dp),
+                        color = GoldContainer,
+                        border = BorderStroke(1.dp, SubtleGold.copy(alpha = 0.75f)),
+                        modifier = Modifier.size(38.dp)
                     ) {
                         Image(
                             painter = painterResource(id = R.drawable.img_app_icon),
                             contentDescription = stringResource(R.string.app_name),
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(9.dp))
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(10.dp))
                         )
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                         Text(
                             text = buildAnnotatedString {
-                                withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurface)) {
+                                withStyle(SpanStyle(color = PrimaryText)) {
                                     append("SILVER")
                                 }
-                                withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary)) {
+                                withStyle(SpanStyle(color = PrimaryGold)) {
                                     append("SCREEN")
                                 }
                             },
@@ -206,7 +212,7 @@ fun SilverScreenTopBar(
                             fontWeight = FontWeight.Bold,
                             fontSize = 18.sp,
                             lineHeight = 20.sp,
-                            letterSpacing = 1.8.sp,
+                            letterSpacing = 1.6.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -214,9 +220,9 @@ fun SilverScreenTopBar(
                             text = "KIBANDA & CINEMA",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontSize = 9.sp,
-                                letterSpacing = 1.6.sp
+                                letterSpacing = 1.5.sp
                             ),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = SecondaryText,
                             maxLines = 1
                         )
                     }
@@ -236,11 +242,7 @@ fun SilverScreenTopBar(
                         } else {
                             "Cast to Smart TV"
                         },
-                        tint = if (castState.connectedRouteName != null) {
-                            EmeraldMatch
-                        } else {
-                            MaterialTheme.colorScheme.primary
-                        },
+                        tint = if (castState.connectedRouteName != null) LiveGreen else PrimaryGold,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -253,18 +255,18 @@ fun SilverScreenTopBar(
                     Icon(
                         imageVector = FontAwesomeIcons.Solid.Lock,
                         contentDescription = "Parental Controls & Kids Mode",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
+                        tint = SecondaryText,
+                        modifier = Modifier.size(17.dp)
                     )
                 }
                 if (!isSignedIn) {
                     OutlinedButton(
                         onClick = onSignInClick,
-                        shape = RoundedCornerShape(20.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                        shape = RoundedCornerShape(18.dp),
+                        border = BorderStroke(1.dp, SubtleGold),
                         colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
-                            contentColor = MaterialTheme.colorScheme.primary
+                            containerColor = CardSurface,
+                            contentColor = PrimaryGold
                         ),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                         modifier = Modifier
@@ -275,7 +277,7 @@ fun SilverScreenTopBar(
                         Icon(
                             imageVector = FontAwesomeIcons.Solid.SignInAlt,
                             contentDescription = null,
-                            modifier = Modifier.size(13.dp)
+                            modifier = Modifier.size(12.dp)
                         )
                         Spacer(modifier = Modifier.width(5.dp))
                         Text(
@@ -284,7 +286,7 @@ fun SilverScreenTopBar(
                             maxLines = 1
                         )
                     }
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Spacer(modifier = Modifier.width(2.dp))
                 }
 
                 Box {
@@ -301,7 +303,8 @@ fun SilverScreenTopBar(
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
                                     .size(34.dp)
-                                    .clip(CircleShape),
+                                    .clip(CircleShape)
+                                    .border(1.dp, SubtleGold, CircleShape),
                                 error = {
                                     UserInitialAvatar(userDisplayName = userDisplayName)
                                 }
@@ -315,20 +318,21 @@ fun SilverScreenTopBar(
 
                     DropdownMenu(
                         expanded = showProfileMenu,
-                        onDismissRequest = { showProfileMenu = false }
+                        onDismissRequest = { showProfileMenu = false },
+                        containerColor = ElevatedSurface
                     ) {
                         if (isSignedIn) {
                             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
                                 Text(
                                     text = userDisplayName?.takeIf { it.isNotBlank() } ?: "SilverScreen Member",
                                     style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = PrimaryText
                                 )
                                 if (!userEmail.isNullOrBlank()) {
                                     Text(
                                         text = userEmail,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = SecondaryText
                                     )
                                 }
                                 Spacer(modifier = Modifier.height(8.dp))
@@ -337,14 +341,14 @@ fun SilverScreenTopBar(
                                     modifier = Modifier.testTag("profile_membership_pill")
                                 )
                             }
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            HorizontalDivider(color = CharcoalBorder)
                             DropdownMenuItem(
-                                text = { Text(text = "Membership & Free Trial") },
+                                text = { Text(text = "Membership & Free Trial", color = PrimaryText) },
                                 leadingIcon = {
                                     Icon(
                                         imageVector = FontAwesomeIcons.Solid.ShieldAlt,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
+                                        tint = PrimaryGold,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 },
@@ -353,19 +357,19 @@ fun SilverScreenTopBar(
                                     onOpenMembershipDetails()
                                 }
                             )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            HorizontalDivider(color = CharcoalBorder)
                             DropdownMenuItem(
                                 text = {
                                     Text(
                                         text = stringResource(R.string.action_privacy_policy),
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        color = PrimaryText
                                     )
                                 },
                                 leadingIcon = {
                                     Icon(
                                         imageVector = FontAwesomeIcons.Solid.ShieldAlt,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
+                                        tint = PrimaryGold,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 },
@@ -375,19 +379,19 @@ fun SilverScreenTopBar(
                                 },
                                 modifier = Modifier.testTag("profile_privacy_policy_item")
                             )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            HorizontalDivider(color = CharcoalBorder)
                             DropdownMenuItem(
                                 text = {
                                     Text(
                                         text = stringResource(R.string.action_terms_of_service),
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        color = PrimaryText
                                     )
                                 },
                                 leadingIcon = {
                                     Icon(
                                         imageVector = FontAwesomeIcons.Solid.FileAlt,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
+                                        tint = PrimaryGold,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 },
@@ -397,12 +401,12 @@ fun SilverScreenTopBar(
                                 },
                                 modifier = Modifier.testTag("profile_terms_of_service_item")
                             )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            HorizontalDivider(color = CharcoalBorder)
                             DropdownMenuItem(
                                 text = {
                                     Text(
                                         text = stringResource(R.string.action_whatsapp_support),
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        color = PrimaryText
                                     )
                                 },
                                 leadingIcon = {
@@ -419,20 +423,21 @@ fun SilverScreenTopBar(
                                 },
                                 modifier = Modifier.testTag("profile_whatsapp_support_item")
                             )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            HorizontalDivider(color = CharcoalBorder)
                             if (isCuratorAdmin) {
                                 DropdownMenuItem(
                                     text = {
                                         Text(
                                             text = stringResource(R.string.action_studio_publish),
-                                            color = MaterialTheme.colorScheme.primary
+                                            color = PrimaryGold,
+                                            fontWeight = FontWeight.SemiBold
                                         )
                                     },
                                     leadingIcon = {
                                         Icon(
                                             imageVector = FontAwesomeIcons.Solid.Video,
                                             contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
+                                            tint = PrimaryGold,
                                             modifier = Modifier.size(16.dp)
                                         )
                                     },
@@ -441,20 +446,20 @@ fun SilverScreenTopBar(
                                         onOpenStudioClick()
                                     }
                                 )
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                HorizontalDivider(color = CharcoalBorder)
                             }
                             DropdownMenuItem(
                                 text = {
                                     Text(
                                         text = stringResource(R.string.action_sign_out),
-                                        color = MaterialTheme.colorScheme.error
+                                        color = ErrorRed
                                     )
                                 },
                                 leadingIcon = {
                                     Icon(
                                         imageVector = FontAwesomeIcons.Solid.SignOutAlt,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.error,
+                                        tint = ErrorRed,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 },
@@ -468,12 +473,12 @@ fun SilverScreenTopBar(
                                 Text(
                                     text = "SilverScreen Visitor",
                                     style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = PrimaryText
                                 )
                                 Text(
                                     text = "Guest Mode",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = SecondaryText
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
                                 MembershipStatusPill(
@@ -481,19 +486,20 @@ fun SilverScreenTopBar(
                                     modifier = Modifier.testTag("profile_membership_pill")
                                 )
                             }
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            HorizontalDivider(color = CharcoalBorder)
                             DropdownMenuItem(
                                 text = {
                                     Text(
                                         text = stringResource(R.string.action_sign_in),
-                                        color = MaterialTheme.colorScheme.primary
+                                        color = PrimaryGold,
+                                        fontWeight = FontWeight.SemiBold
                                     )
                                 },
                                 leadingIcon = {
                                     Icon(
                                         imageVector = FontAwesomeIcons.Solid.SignInAlt,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
+                                        tint = PrimaryGold,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 },
@@ -502,14 +508,14 @@ fun SilverScreenTopBar(
                                     onSignInClick()
                                 }
                             )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            HorizontalDivider(color = CharcoalBorder)
                             DropdownMenuItem(
-                                text = { Text(text = "Membership & Free Trial") },
+                                text = { Text(text = "Membership & Free Trial", color = PrimaryText) },
                                 leadingIcon = {
                                     Icon(
                                         imageVector = FontAwesomeIcons.Solid.ShieldAlt,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
+                                        tint = PrimaryGold,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 },
@@ -518,19 +524,19 @@ fun SilverScreenTopBar(
                                     onOpenMembershipDetails()
                                 }
                             )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            HorizontalDivider(color = CharcoalBorder)
                             DropdownMenuItem(
                                 text = {
                                     Text(
                                         text = stringResource(R.string.action_privacy_policy),
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        color = PrimaryText
                                     )
                                 },
                                 leadingIcon = {
                                     Icon(
                                         imageVector = FontAwesomeIcons.Solid.ShieldAlt,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
+                                        tint = PrimaryGold,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 },
@@ -540,19 +546,19 @@ fun SilverScreenTopBar(
                                 },
                                 modifier = Modifier.testTag("profile_privacy_policy_item")
                             )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            HorizontalDivider(color = CharcoalBorder)
                             DropdownMenuItem(
                                 text = {
                                     Text(
                                         text = stringResource(R.string.action_terms_of_service),
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        color = PrimaryText
                                     )
                                 },
                                 leadingIcon = {
                                     Icon(
                                         imageVector = FontAwesomeIcons.Solid.FileAlt,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
+                                        tint = PrimaryGold,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 },
@@ -562,12 +568,12 @@ fun SilverScreenTopBar(
                                 },
                                 modifier = Modifier.testTag("profile_terms_of_service_item")
                             )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            HorizontalDivider(color = CharcoalBorder)
                             DropdownMenuItem(
                                 text = {
                                     Text(
                                         text = stringResource(R.string.action_whatsapp_support),
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        color = PrimaryText
                                     )
                                 },
                                 leadingIcon = {
@@ -590,8 +596,8 @@ fun SilverScreenTopBar(
             }
         )
         HorizontalDivider(
-            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.7f),
-            thickness = 0.5.dp
+            color = CharcoalBorder,
+            thickness = 0.75.dp
         )
     }
 
@@ -604,14 +610,15 @@ fun SilverScreenTopBar(
 private fun UserInitialAvatar(userDisplayName: String?) {
     Surface(
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.primary,
+        color = PrimaryGold,
+        border = BorderStroke(1.dp, SubtleGold),
         modifier = Modifier.size(34.dp)
     ) {
         Box(contentAlignment = Alignment.Center) {
             Text(
                 text = (userDisplayName?.firstOrNull() ?: 'S').uppercase(),
                 style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onPrimary,
+                color = PrimaryBackground,
                 fontWeight = FontWeight.Bold
             )
         }
@@ -624,11 +631,11 @@ fun SilverScreenBottomBar(
     onNavigate: (TopDestination) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(modifier = modifier) {
-        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.7f), thickness = 0.5.dp)
+    Column(modifier = modifier.background(SecondaryBackground)) {
+        HorizontalDivider(color = CharcoalBorder, thickness = 0.75.dp)
         NavigationBar(
-            containerColor = MaterialTheme.colorScheme.surface,
-            contentColor = MaterialTheme.colorScheme.onSurface,
+            containerColor = SecondaryBackground,
+            contentColor = PrimaryText,
             windowInsets = WindowInsets.navigationBars
         ) {
             TopDestination.entries.forEach { dest ->
@@ -641,7 +648,7 @@ fun SilverScreenBottomBar(
                         Icon(
                             imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
                             contentDescription = stringResource(dest.labelRes),
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(19.dp)
                         )
                     },
                     label = {
@@ -655,11 +662,11 @@ fun SilverScreenBottomBar(
                         )
                     },
                     colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = MaterialTheme.colorScheme.primary,
-                        selectedTextColor = MaterialTheme.colorScheme.primary,
-                        indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        selectedIconColor = PrimaryGold,
+                        selectedTextColor = PrimaryGold,
+                        indicatorColor = GoldContainer,
+                        unselectedIconColor = MutedText,
+                        unselectedTextColor = SecondaryText
                     )
                 )
             }
@@ -675,8 +682,8 @@ fun SilverScreenNavRail(
 ) {
     NavigationRail(
         modifier = modifier.windowInsetsPadding(WindowInsets.navigationBars),
-        containerColor = MaterialTheme.colorScheme.surface,
-        contentColor = MaterialTheme.colorScheme.onSurface
+        containerColor = SecondaryBackground,
+        contentColor = PrimaryText
     ) {
         Spacer(modifier = Modifier.height(16.dp))
         TopDestination.entries.forEach { dest ->
@@ -695,15 +702,16 @@ fun SilverScreenNavRail(
                 label = {
                     Text(
                         text = stringResource(dest.labelRes),
-                        style = MaterialTheme.typography.labelSmall
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                     )
                 },
                 colors = NavigationRailItemDefaults.colors(
-                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                    indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    selectedIconColor = PrimaryGold,
+                    selectedTextColor = PrimaryGold,
+                    indicatorColor = GoldContainer,
+                    unselectedIconColor = MutedText,
+                    unselectedTextColor = SecondaryText
                 )
             )
             Spacer(modifier = Modifier.height(8.dp))

@@ -7,19 +7,32 @@ import android.app.job.JobScheduler
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import com.example.data.repository.FootballRepository
 import com.example.model.FootballMatch
 import com.example.model.MatchStatusPhase
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+
+data class DetectedGoalChange(
+    val match: FootballMatch,
+    val scoringTeamName: String,
+    val scoringSideLabel: String,
+    val scoreKey: String
+)
 
 object FootballMatchReminderScheduler {
 
     private const val SYNC_JOB_ID = 6103
-    private const val SYNC_INTERVAL_MS = 60L * 60L * 1000L
+    private const val SYNC_INTERVAL_MS = 15L * 60L * 1000L
+    private const val LIVE_GOAL_POLL_INTERVAL_MS = 60_000L
+    private const val LIVE_GOAL_POLL_REQ_CODE = 69_001
 
     fun schedulePeriodicSync(context: Context) {
         val appContext = context.applicationContext
         val scheduler = appContext.getSystemService(Context.JOB_SCHEDULER_SERVICE) as? JobScheduler ?: return
         val existing = scheduler.getPendingJob(SYNC_JOB_ID)
-        if (existing != null && existing.intervalMillis >= SYNC_INTERVAL_MS) return
+        if (existing != null && existing.intervalMillis <= SYNC_INTERVAL_MS) return
         if (existing != null) {
             runCatching { scheduler.cancel(SYNC_JOB_ID) }
         }
@@ -29,9 +42,6 @@ object FootballMatchReminderScheduler {
             .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
             .setPeriodic(SYNC_INTERVAL_MS)
             .setPersisted(true)
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-            builder.setRequiresBatteryNotLow(true)
-        }
 
         runCatching {
             scheduler.schedule(builder.build())
@@ -39,9 +49,43 @@ object FootballMatchReminderScheduler {
     }
 
     /**
+     * Fetches fresh live scoreboards across all monitored competitions (UCL, EPL, Top Matches,
+     * plus any custom followed league), evaluates goals and kickoff reminders, and schedules next live polls.
+     */
+    suspend fun pollActiveLeaguesForGoals(
+        context: Context,
+        repository: FootballRepository = FootballRepository(),
+        nowMillis: Long = System.currentTimeMillis()
+    ): List<FootballMatch> {
+        val appContext = context.applicationContext
+        val store = FootballMatchReminderStore(appContext)
+        val leagues = store.getActiveMonitoredLeagues(nowMillis).toList()
+
+        val combined = coroutineScope {
+            leagues.map { code ->
+                async {
+                    repository.getScoreboardByLeagueCode(code).getOrDefault(emptyList())
+                }
+            }.awaitAll().flatten()
+        }.distinctBy { "${it.leagueCode}_${it.id}" }
+
+        if (combined.isNotEmpty()) {
+            processSyncedMatches(
+                context = appContext,
+                matches = combined,
+                nowMillis = nowMillis,
+                allowImmediateDispatch = true
+            )
+        } else {
+            scheduleAlarmsFromSavedMatches(appContext, nowMillis)
+        }
+        return combined
+    }
+
+    /**
      * Persists upcoming UCL / EPL & followed matches locally, pre-caches real team crest PNGs
-     * to disk, schedules offline-capable AlarmManager triggers (-60m, -15m, kickoff), and
-     * fires immediate alerts for matches starting right away.
+     * to disk, schedules offline-capable AlarmManager triggers (-60m, -15m, kickoff, live goal poll),
+     * and fires immediate real-time alerts for goals and imminent kickoffs.
      */
     fun processSyncedMatches(
         context: Context,
@@ -53,19 +97,32 @@ object FootballMatchReminderScheduler {
         val store = FootballMatchReminderStore(appContext)
         val prevEntries = store.getSavedMatches(nowMillis).associateBy { it.matchKey }
         val entries = store.upsertMatches(matches, nowMillis)
-        if (entries.isEmpty()) return
+
+        if (allowImmediateDispatch) {
+            detectAndDispatchGoalUpdates(
+                context = appContext,
+                store = store,
+                prevEntries = prevEntries,
+                incomingMatches = matches,
+                nowMillis = nowMillis
+            )
+        }
+
+        if (entries.isEmpty()) {
+            cancelLiveGoalPollAlarm(appContext)
+            return
+        }
 
         MatchupBitmapRenderer.precacheCrestsForEntries(appContext, entries)
         scheduleAndDispatchEntries(
             context = appContext,
             store = store,
             entries = entries,
-            prevEntries = prevEntries,
-            incomingMatches = matches,
             nowMillis = nowMillis,
             allowNetworkForImmediate = true,
             allowImmediateDispatch = allowImmediateDispatch
         )
+        syncLiveGoalPollAlarm(appContext, store, nowMillis)
     }
 
     /**
@@ -79,18 +136,20 @@ object FootballMatchReminderScheduler {
         val appContext = context.applicationContext
         val store = FootballMatchReminderStore(appContext)
         val entries = store.getSavedMatches(nowMillis)
-        if (entries.isEmpty()) return
+        if (entries.isEmpty()) {
+            cancelLiveGoalPollAlarm(appContext)
+            return
+        }
 
         scheduleAndDispatchEntries(
             context = appContext,
             store = store,
             entries = entries,
-            prevEntries = emptyMap(),
-            incomingMatches = emptyList(),
             nowMillis = nowMillis,
             allowNetworkForImmediate = false,
             allowImmediateDispatch = true
         )
+        syncLiveGoalPollAlarm(appContext, store, nowMillis)
     }
 
     fun cancelMatchAlarms(context: Context, matchKey: String) {
@@ -110,12 +169,94 @@ object FootballMatchReminderScheduler {
         }
     }
 
+    private fun detectAndDispatchGoalUpdates(
+        context: Context,
+        store: FootballMatchReminderStore,
+        prevEntries: Map<String, MatchReminderEntry>,
+        incomingMatches: List<FootballMatch>,
+        nowMillis: Long
+    ) {
+        val currentEntriesByKey = store.getSavedMatches(nowMillis).associateBy { it.matchKey }
+        incomingMatches.distinctBy { FootballMatchReminderStore.stableMatchKey(it) }.forEach { match ->
+            val key = FootballMatchReminderStore.stableMatchKey(match)
+            val prevStored = prevEntries[key] ?: return@forEach
+            if (!store.isMatchReminderActive(match)) return@forEach
+
+            val detected = detectGoalScoreChange(prevStored, match) ?: return@forEach
+            val targetEntry = currentEntriesByKey[key] ?: prevStored
+            dispatchGoalUpdateNotification(
+                context = context,
+                store = store,
+                entry = targetEntry,
+                match = detected.match,
+                scoringTeamName = detected.scoringTeamName,
+                scoringSideLabel = detected.scoringSideLabel,
+                allowNetwork = true,
+                nowMillis = nowMillis
+            )
+            store.updateLastNotifiedScore(key, detected.scoreKey, nowMillis)
+        }
+    }
+
+    /**
+     * Compares previous stored score snapshot against latest scoreboard match.
+     * Fires only on genuine integer goal increases (prevents 0-0 kickoff false alarms and VAR downward drops).
+     */
+    internal fun detectGoalScoreChange(
+        prevStored: MatchReminderEntry?,
+        match: FootballMatch
+    ): DetectedGoalChange? {
+        if (prevStored == null) return null
+        if (match.phase == MatchStatusPhase.UPCOMING) return null
+
+        val newHome = match.homeScore.trim().toIntOrNull() ?: return null
+        val newAway = match.awayScore.trim().toIntOrNull() ?: return null
+        val currentScoreKey = "$newHome-$newAway"
+        if (currentScoreKey == prevStored.lastNotifiedScore) return null
+
+        val oldHomeRaw = prevStored.lastHomeScore.trim()
+        val oldAwayRaw = prevStored.lastAwayScore.trim()
+        val hadNoPreLiveScore = oldHomeRaw.isBlank() || oldHomeRaw == "-" || oldAwayRaw.isBlank() || oldAwayRaw == "-"
+
+        if (hadNoPreLiveScore) {
+            // Transitioning from pre-kickoff ("-") to 0-0 is kickoff, NOT a goal.
+            if (newHome == 0 && newAway == 0) return null
+            val scoringTeam = when {
+                newHome > newAway -> match.homeName
+                newAway > newHome -> match.awayName
+                else -> "${match.homeName} vs ${match.awayName}"
+            }
+            val sideLabel = when {
+                newHome > newAway -> match.homeShort
+                newAway > newHome -> match.awayShort
+                else -> "GOAL"
+            }
+            return DetectedGoalChange(match, scoringTeam, sideLabel, currentScoreKey)
+        }
+
+        val oldHome = oldHomeRaw.toIntOrNull() ?: return null
+        val oldAway = oldAwayRaw.toIntOrNull() ?: return null
+        val homeScored = newHome > oldHome
+        val awayScored = newAway > oldAway
+        if (!homeScored && !awayScored) return null
+
+        val scoringTeam = when {
+            homeScored && !awayScored -> match.homeName
+            awayScored && !homeScored -> match.awayName
+            else -> "${match.homeName} & ${match.awayName}"
+        }
+        val sideLabel = when {
+            homeScored && !awayScored -> match.homeShort
+            awayScored && !homeScored -> match.awayShort
+            else -> "GOAL"
+        }
+        return DetectedGoalChange(match, scoringTeam, sideLabel, currentScoreKey)
+    }
+
     private fun scheduleAndDispatchEntries(
         context: Context,
         store: FootballMatchReminderStore,
         entries: List<MatchReminderEntry>,
-        prevEntries: Map<String, MatchReminderEntry>,
-        incomingMatches: List<FootballMatch>,
         nowMillis: Long,
         allowNetworkForImmediate: Boolean,
         allowImmediateDispatch: Boolean
@@ -124,34 +265,7 @@ object FootballMatchReminderScheduler {
         var immediatePostedCount = 0
 
         entries.forEach { entry ->
-            val match = incomingMatches.firstOrNull { FootballMatchReminderStore.stableMatchKey(it) == entry.matchKey }
             val millisUntilKickoff = entry.kickoffEpochMillis - nowMillis
-
-            // 1. Detect live goal / score updates during ongoing matches (Google sports score style)
-            if (match != null && match.phase == MatchStatusPhase.LIVE && allowImmediateDispatch && immediatePostedCount < 2) {
-                val currentScoreKey = "${match.homeScore}-${match.awayScore}"
-                val prevStored = prevEntries[entry.matchKey]
-                val prevScoreKey = if (prevStored != null) "${prevStored.lastHomeScore}-${prevStored.lastAwayScore}" else ""
-                val lastNotified = prevStored?.lastNotifiedScore.orEmpty()
-
-                val isGoalOrScoreChange = match.homeScore.isNotBlank() && match.awayScore.isNotBlank() &&
-                    match.homeScore != "-" && match.awayScore != "-" &&
-                    currentScoreKey != prevScoreKey && currentScoreKey != lastNotified &&
-                    prevScoreKey.isNotBlank() && prevScoreKey != "- -"
-
-                if (isGoalOrScoreChange) {
-                    dispatchGoalUpdateNotification(
-                        context = context,
-                        store = store,
-                        entry = entry,
-                        match = match,
-                        allowNetwork = allowNetworkForImmediate,
-                        nowMillis = nowMillis
-                    )
-                    store.updateLastNotifiedScore(entry.matchKey, currentScoreKey, nowMillis)
-                    immediatePostedCount++
-                }
-            }
 
             // 1. Check if an urgent window (-60m, -15m, or live kickoff) is already open right now
             if (allowImmediateDispatch && immediatePostedCount < 2) {
@@ -195,6 +309,54 @@ object FootballMatchReminderScheduler {
                 }
             }
         }
+    }
+
+    fun syncLiveGoalPollAlarm(
+        context: Context,
+        store: FootballMatchReminderStore = FootballMatchReminderStore(context),
+        nowMillis: Long = System.currentTimeMillis()
+    ) {
+        val appContext = context.applicationContext
+        val alertsWanted = store.isAutoLeagueAlertsEnabled() || store.getFollowedMatchIds().isNotEmpty()
+        if (!alertsWanted || !SilverScreenNotifications.hasNotificationPermission(appContext)) {
+            cancelLiveGoalPollAlarm(appContext)
+            return
+        }
+
+        val saved = store.getSavedMatches(nowMillis)
+        val alarmManager = appContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val pi = buildLiveGoalPollPendingIntent(
+            appContext,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        ) ?: return
+
+        val triggerAt = when {
+            store.hasLiveOrImminentMatchWindow(nowMillis) -> nowMillis + LIVE_GOAL_POLL_INTERVAL_MS
+            else -> saved
+                .map { it.kickoffEpochMillis }
+                .filter { it > nowMillis }
+                .minOrNull()
+                ?.let { nextKickoff -> nextKickoff + 30_000L }
+        }
+
+        if (triggerAt != null) {
+            runCatching {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+            }
+        } else {
+            cancelLiveGoalPollAlarm(appContext)
+        }
+    }
+
+    fun cancelLiveGoalPollAlarm(context: Context) {
+        val appContext = context.applicationContext
+        val alarmManager = appContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val pi = buildLiveGoalPollPendingIntent(
+            appContext,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        ) ?: return
+        runCatching { alarmManager.cancel(pi) }
+        runCatching { pi.cancel() }
     }
 
     internal fun determineDueStage(
@@ -242,7 +404,6 @@ object FootballMatchReminderScheduler {
                 awayBitmap = awayBitmap
             )
             store.markStageSent(entry.matchKey, stage, nowMillis)
-            // If kickoff fired directly, mark earlier pre-kickoff windows sent so stale alarms don't fire later
             if (stage == MatchReminderStage.KICKOFF_LIVE) {
                 store.markStageSent(entry.matchKey, MatchReminderStage.ONE_HOUR, nowMillis)
                 store.markStageSent(entry.matchKey, MatchReminderStage.FIFTEEN_MINUTES, nowMillis)
@@ -257,9 +418,30 @@ object FootballMatchReminderScheduler {
         store: FootballMatchReminderStore,
         entry: MatchReminderEntry,
         match: FootballMatch,
+        scoringTeamName: String = "",
+        scoringSideLabel: String = "GOAL",
         allowNetwork: Boolean,
         nowMillis: Long = System.currentTimeMillis()
     ) {
+        val clockInfo = match.clockLabel.ifBlank { match.statusLabel }.ifBlank { "LIVE" }
+        val headline = "GOAL! ${match.homeShort} ${match.homeScore} - ${match.awayScore} ${match.awayShort}"
+        val detail = buildList {
+            if (scoringTeamName.isNotBlank()) add("$scoringTeamName scores!")
+            if (match.latestGoalText.isNotBlank()) add(match.latestGoalText)
+            add("${match.leagueName.ifBlank { entry.leagueName }} • $clockInfo")
+        }.joinToString(" • ")
+
+        FootballGoalAlertBus.emitGoal(
+            GoalAlertEvent(
+                id = "${entry.matchKey}_${match.homeScore}_${match.awayScore}_$nowMillis",
+                match = match,
+                scoringSideLabel = scoringSideLabel,
+                headline = headline,
+                detail = detail,
+                timestampMs = nowMillis
+            )
+        )
+
         runCatching {
             val homeBitmap = MatchupBitmapRenderer.loadCrestBitmapOfflineSafe(
                 context = context,
@@ -278,7 +460,9 @@ object FootballMatchReminderScheduler {
                 entry = entry,
                 match = match,
                 homeBitmap = homeBitmap,
-                awayBitmap = awayBitmap
+                awayBitmap = awayBitmap,
+                scoringTeamName = scoringTeamName,
+                scorerSummary = match.latestGoalText
             )
         }
     }
@@ -296,5 +480,17 @@ object FootballMatchReminderScheduler {
         }
         val reqCode = ((matchKey + "_" + stage.code).hashCode() and 0x0FFF_FFFF) + 20_000
         return runCatching { PendingIntent.getBroadcast(context, reqCode, intent, flags) }.getOrNull()
+    }
+
+    private fun buildLiveGoalPollPendingIntent(
+        context: Context,
+        flags: Int
+    ): PendingIntent? {
+        val intent = Intent(context, FootballMatchReminderReceiver::class.java).apply {
+            action = FootballMatchReminderReceiver.ACTION_POLL_LIVE_GOALS
+        }
+        return runCatching {
+            PendingIntent.getBroadcast(context, LIVE_GOAL_POLL_REQ_CODE, intent, flags)
+        }.getOrNull()
     }
 }

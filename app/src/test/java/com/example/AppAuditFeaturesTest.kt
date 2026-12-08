@@ -99,6 +99,11 @@ class AppAuditFeaturesTest {
         )
 
         val playedIds = mutableListOf<String>()
+        val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+        org.robolectric.Shadows.shadowOf(app).grantPermissions(
+            android.Manifest.permission.CAMERA,
+            android.Manifest.permission.RECORD_AUDIO
+        )
 
         composeRule.setContent {
             SilverScreenTheme {

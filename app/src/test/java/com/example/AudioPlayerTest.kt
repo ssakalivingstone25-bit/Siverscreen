@@ -3,21 +3,30 @@ package com.example
 import android.content.Context
 import android.net.Uri
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.download.DownloadPhase
 import com.example.data.download.MovieDownloadState
+import com.example.model.AudioEqPreset
+import com.example.model.AudioRepeatMode
 import com.example.model.LocalAudioItem
+import com.example.model.LocalVideoItem
+import com.example.model.PublishedMovie
 import com.example.model.UiState
 import com.example.model.formatAudioTimeMs
 import com.example.player.LocalAudioDeviceLoader
+import com.example.player.LocalVideoDeviceLoader
 import com.example.player.RadioAudioManager
 import com.example.player.RadioPlaybackState
 import com.example.ui.components.DedicatedAudioPlayerCard
 import com.example.ui.components.LocalAudioMiniPlayerBar
+import com.example.ui.screens.AudioPlayerScreen
 import com.example.ui.screens.FavoritesScreen
 import com.example.ui.theme.SilverScreenTheme
 import com.example.ui.viewmodel.FavoritesUiModel
@@ -47,6 +56,7 @@ class AudioPlayerTest {
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
         LocalAudioDeviceLoader.clearForTests(context)
+        LocalVideoDeviceLoader.clearForTests(context)
         RadioAudioManager.stop()
     }
 
@@ -54,6 +64,7 @@ class AudioPlayerTest {
     fun tearDown() {
         RadioAudioManager.stop()
         LocalAudioDeviceLoader.clearForTests(context)
+        LocalVideoDeviceLoader.clearForTests(context)
     }
 
     @Test
@@ -78,29 +89,105 @@ class AudioPlayerTest {
     }
 
     @Test
-    fun `picked audio persists in SharedPreferences and can be removed`() {
-        val uri = Uri.parse("content://com.android.externalstorage.documents/document/primary%3AMusic%2Ftest_song.mp3")
-        val added = LocalAudioDeviceLoader.addPickedAudioUri(context, uri)
-        assertNotNull(added)
-        assertEquals(1, LocalAudioDeviceLoader.localAudioList.value.size)
+    fun `picked multiple audio tracks persist in SharedPreferences and can be removed`() {
+        val uri1 = Uri.parse("content://com.android.externalstorage.documents/document/primary%3AMusic%2Ftest_song_1.mp3")
+        val uri2 = Uri.parse("content://com.android.externalstorage.documents/document/primary%3AMusic%2Ftest_song_2.flac")
+        val added = LocalAudioDeviceLoader.addPickedAudioUris(context, listOf(uri1, uri2))
+        assertEquals(2, added.size)
+        assertEquals(2, LocalAudioDeviceLoader.localAudioList.value.size)
 
-        // Reset in-memory list and reload from persisted SharedPreferences
         LocalAudioDeviceLoader.clearForTests(context = null)
         assertEquals(0, LocalAudioDeviceLoader.localAudioList.value.size)
 
         LocalAudioDeviceLoader.loadSavedPickedAudio(context)
         val reloaded = LocalAudioDeviceLoader.localAudioList.value
-        assertEquals(1, reloaded.size)
-        assertEquals(uri.toString(), reloaded.first().contentUri)
+        assertEquals(2, reloaded.size)
+        assertTrue(reloaded.any { it.contentUri == uri1.toString() })
+        assertTrue(reloaded.any { it.contentUri == uri2.toString() })
 
         LocalAudioDeviceLoader.removeAudio(context, reloaded.first().id)
-        assertEquals(0, LocalAudioDeviceLoader.localAudioList.value.size)
+        assertEquals(1, LocalAudioDeviceLoader.localAudioList.value.size)
         LocalAudioDeviceLoader.loadSavedPickedAudio(context)
-        assertEquals(0, LocalAudioDeviceLoader.localAudioList.value.size)
+        assertEquals(1, LocalAudioDeviceLoader.localAudioList.value.size)
     }
 
     @Test
-    fun `Favorites Downloads separates audio player from video movies and has zero screen recorder UI`() {
+    fun `picked video files persist in SharedPreferences and compute resolution labels`() {
+        val uri1 = Uri.parse("content://com.android.externalstorage.documents/document/primary%3AMovies%2Fkampala_trailer.mp4")
+        val uri2 = Uri.parse("content://com.android.externalstorage.documents/document/primary%3AMovies%2Fdocumentary.mkv")
+        val added = LocalVideoDeviceLoader.addPickedVideoUris(context, listOf(uri1, uri2))
+        assertEquals(2, added.size)
+        assertEquals(2, LocalVideoDeviceLoader.localVideoList.value.size)
+
+        LocalVideoDeviceLoader.clearForTests(context = null)
+        assertEquals(0, LocalVideoDeviceLoader.localVideoList.value.size)
+
+        LocalVideoDeviceLoader.loadSavedPickedVideos(context)
+        val reloaded = LocalVideoDeviceLoader.localVideoList.value
+        assertEquals(2, reloaded.size)
+        assertTrue(reloaded.any { it.contentUri == uri1.toString() })
+        assertTrue(reloaded.any { it.contentUri == uri2.toString() })
+
+        LocalVideoDeviceLoader.removeVideo(context, reloaded.first().id)
+        assertEquals(1, LocalVideoDeviceLoader.localVideoList.value.size)
+
+        val hdItem = LocalVideoItem(
+            id = "v_hd",
+            title = "Trailer",
+            contentUri = uri1.toString(),
+            durationMs = 95_000L,
+            sizeBytes = 14_500_000L,
+            width = 1920,
+            height = 1080,
+            createdAtMs = 1000L
+        )
+        assertEquals("1080p", hdItem.resolutionLabel)
+    }
+
+    @Test
+    fun `RadioAudioManager controls EQ speed shuffle repeat and plays online audio without video surface`() {
+        val movieAudio = PublishedMovie(
+            id = "online_track_1",
+            title = "Nile Acoustic",
+            streamUrl = "https://cdn.example.com/nile_acoustic.mp3",
+            vjName = "DJ Kampala",
+            releaseYear = "2026"
+        )
+        RadioAudioManager.playOnlineAudioTrack(context, movieAudio)
+
+        val active = RadioAudioManager.state.value.activeLocalAudio
+        assertNotNull(active)
+        assertEquals("Nile Acoustic", active?.title)
+        assertEquals("DJ Kampala", active?.artist)
+        assertEquals("2026", active?.album)
+
+        assertEquals(AudioRepeatMode.OFF, RadioAudioManager.state.value.repeatMode)
+        RadioAudioManager.cycleRepeatMode()
+        assertEquals(AudioRepeatMode.ALL, RadioAudioManager.state.value.repeatMode)
+        RadioAudioManager.cycleRepeatMode()
+        assertEquals(AudioRepeatMode.ONE, RadioAudioManager.state.value.repeatMode)
+        assertTrue(RadioAudioManager.state.value.isRepeatOne)
+        RadioAudioManager.cycleRepeatMode()
+        assertEquals(AudioRepeatMode.OFF, RadioAudioManager.state.value.repeatMode)
+
+        assertFalse(RadioAudioManager.state.value.isShuffleEnabled)
+        RadioAudioManager.toggleShuffle()
+        assertTrue(RadioAudioManager.state.value.isShuffleEnabled)
+
+        assertEquals(1.0f, RadioAudioManager.state.value.playbackSpeed, 0.01f)
+        RadioAudioManager.cyclePlaybackSpeed()
+        assertEquals(1.25f, RadioAudioManager.state.value.playbackSpeed, 0.01f)
+
+        assertEquals(AudioEqPreset.FLAT, RadioAudioManager.state.value.eqPreset)
+        RadioAudioManager.selectEqPreset(AudioEqPreset.AFROBEAT)
+        assertEquals(AudioEqPreset.AFROBEAT, RadioAudioManager.state.value.eqPreset)
+    }
+
+    @Test
+    fun `Favorites Downloads strictly separates Audio Player and Video Player with video picker`() {
+        val pickedVideoUri = Uri.parse("content://com.android.externalstorage.documents/document/primary%3AMovies%2Flocal_film.mp4")
+        LocalVideoDeviceLoader.addPickedVideoUri(context, pickedVideoUri)
+
         val videoDl = MovieDownloadState(
             movieId = "vid_1",
             title = "Kampala Action Blockbuster",
@@ -117,6 +204,8 @@ class AudioPlayerTest {
         )
 
         var videoPlayerOpenedCount = 0
+        var pickedVideoOpenedCount = 0
+        var fullAudioPlayerOpenedCount = 0
 
         composeRule.setContent {
             SilverScreenTheme {
@@ -133,6 +222,8 @@ class AudioPlayerTest {
                             videoPlayerOpenedCount++
                         }
                     },
+                    onPlayPickedVideo = { pickedVideoOpenedCount++ },
+                    onOpenFullAudioPlayer = { fullAudioPlayerOpenedCount++ },
                     onRemoveDownload = {},
                     onRemoveFavorite = {},
                     onExploreClick = {}
@@ -145,26 +236,88 @@ class AudioPlayerTest {
         composeRule.onNodeWithTag("tab_downloads").performClick()
         composeRule.waitForIdle()
 
-        // Screen recording UI must not exist
+        // Screen recording UI and old blended "All" tab must not exist
+        composeRule.onNodeWithTag("filter_downloads_all").assertDoesNotExist()
         composeRule.onNodeWithTag("filter_downloads_recordings").assertDoesNotExist()
         composeRule.onNodeWithTag("record_new_clip_button").assertDoesNotExist()
 
-        // Separated Audio Player & Video Movies filters and headers must exist
+        // Separated Audio Player & Video Player tabs
         composeRule.onNodeWithTag("filter_downloads_audio").assertIsDisplayed()
         composeRule.onNodeWithTag("filter_downloads_movies").assertIsDisplayed()
+
+        // Default Audio Player tab shows audio items only & opens dedicated Audio Player
         composeRule.onNodeWithText("Offline Audio Player").assertIsDisplayed()
         composeRule.onNodeWithTag("pick_device_audio_button").assertIsDisplayed()
-
-        // Filter Audio Player: shows audio download, hides video movie
-        composeRule.onNodeWithTag("filter_downloads_audio").performClick()
-        composeRule.waitForIdle()
         composeRule.onNodeWithText("Acoustic Uganda Session").assertIsDisplayed()
         composeRule.onNodeWithText("Kampala Action Blockbuster").assertDoesNotExist()
 
-        // Playing the audio download must NOT invoke the video player
         composeRule.onNodeWithTag("play_download_aud_1").performClick()
         composeRule.waitForIdle()
         assertEquals(0, videoPlayerOpenedCount)
+        assertEquals(0, pickedVideoOpenedCount)
+        assertEquals(1, fullAudioPlayerOpenedCount)
+
+        // Switch to Video Player tab -> shows Pick Video, picked local videos, and offline video downloads
+        composeRule.onNodeWithTag("filter_downloads_movies").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("pick_device_video_button").assertIsDisplayed()
+        composeRule.onNodeWithText("Device & Offline Video Player").assertIsDisplayed()
+        composeRule.onNodeWithText("Acoustic Uganda Session").assertDoesNotExist()
+        composeRule.onNodeWithTag("downloads_lazy_column")
+            .performScrollToNode(hasText("Kampala Action Blockbuster"))
+        composeRule.onNodeWithText("Kampala Action Blockbuster").assertIsDisplayed()
+    }
+
+    @Test
+    fun `AudioPlayerScreen renders full studio deck with EQ presets speed shuffle repeat and queue`() {
+        val sampleTrack = LocalAudioItem(
+            id = "picked_studio_1",
+            title = "Entebbe Midnight Groove",
+            artist = "Lake Collective",
+            album = "Pearl Sessions",
+            bitrateKbps = 320,
+            contentUri = "file:///storage/entebbe.mp3",
+            durationMs = 210_000L,
+            sizeBytes = 6_400_000L,
+            createdAtMs = 1000L,
+            sourceLabel = "Device Audio"
+        )
+        LocalAudioDeviceLoader.addPickedAudioUri(context, Uri.parse(sampleTrack.contentUri))
+        RadioAudioManager.playOrToggleLocalAudio(context, sampleTrack, listOf(sampleTrack))
+
+        composeRule.setContent {
+            SilverScreenTheme {
+                AudioPlayerScreen(onBack = {})
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("full_audio_player_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("audio_player_title").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Entebbe Midnight Groove").assertIsDisplayed()
+        composeRule.onNodeWithText("320 kbps").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("full_audio_seek_slider").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("full_audio_play_pause_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("full_audio_shuffle_button").performScrollTo().performClick()
+        composeRule.onNodeWithTag("full_audio_repeat_button").performScrollTo().performClick()
+        composeRule.onNodeWithTag("audio_player_speed_chip").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        assertTrue(RadioAudioManager.state.value.isShuffleEnabled)
+        assertEquals(AudioRepeatMode.ALL, RadioAudioManager.state.value.repeatMode)
+        assertEquals(1.25f, RadioAudioManager.state.value.playbackSpeed, 0.01f)
+
+        // Toggle Equalizer panel & pick Afrobeat preset
+        composeRule.onNodeWithTag("audio_player_eq_toggle_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("eq_preset_afrobeat").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertEquals(AudioEqPreset.AFROBEAT, RadioAudioManager.state.value.eqPreset)
+
+        // Toggle Queue drawer
+        composeRule.onNodeWithTag("audio_player_queue_toggle_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("audio_queue_add_button").assertIsDisplayed()
     }
 
     @Test
@@ -183,6 +336,7 @@ class AudioPlayerTest {
         var stopCount = 0
         var nextCount = 0
         var prevCount = 0
+        var openFullCount = 0
         var seekDelta = 0L
 
         composeRule.setContent {
@@ -195,6 +349,7 @@ class AudioPlayerTest {
                         durationMs = 180_000L
                     ),
                     hasQueueNavigation = true,
+                    onOpenFullPlayer = { openFullCount++ },
                     onTogglePlayPause = { toggleCount++ },
                     onSeekTo = {},
                     onSeekBy = { seekDelta += it },
@@ -214,6 +369,7 @@ class AudioPlayerTest {
         composeRule.onNodeWithText("03:00").assertIsDisplayed()
         composeRule.onNodeWithTag("audio_player_seek_slider").assertIsDisplayed()
 
+        composeRule.onNodeWithTag("audio_player_expand_button").performClick()
         composeRule.onNodeWithTag("active_bar_toggle_play").performClick()
         composeRule.onNodeWithTag("audio_player_forward_10s_button").performClick()
         composeRule.onNodeWithTag("audio_player_rewind_10s_button").performClick()
@@ -222,6 +378,7 @@ class AudioPlayerTest {
         composeRule.onNodeWithTag("audio_player_stop_button").performClick()
         composeRule.waitForIdle()
 
+        assertEquals(1, openFullCount)
         assertEquals(1, toggleCount)
         assertEquals(0L, seekDelta) // +10s and -10s
         assertEquals(1, nextCount)

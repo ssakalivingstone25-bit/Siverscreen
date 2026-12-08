@@ -43,8 +43,10 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ads.SilverScreenAdsConfig
 import com.example.ads.SilverScreenAdsManager
-import com.example.ui.theme.AmberHighlight
-import com.example.ui.theme.AmberPrimary
+import com.example.ui.theme.CharcoalBorder
+import com.example.ui.theme.GoldHighlight
+import com.example.ui.theme.PrimaryGold
+import com.example.ui.theme.SecondaryBackground
 import com.unity3d.ads.UnityAds
 import com.unity3d.services.banners.BannerErrorInfo
 import com.unity3d.services.banners.BannerView
@@ -168,14 +170,14 @@ fun UnityBannerAdBar(
     }
 
     Surface(
-        color = MaterialTheme.colorScheme.surface,
+        color = SecondaryBackground,
         modifier = modifier
             .fillMaxWidth()
             .testTag("unity_banner_ad_bar")
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant,
+                color = CharcoalBorder,
                 thickness = 1.dp
             )
             Box(
@@ -208,7 +210,7 @@ fun UnityBannerAdBar(
 
                 if (!isBannerLoaded) {
                     Surface(
-                        color = MaterialTheme.colorScheme.surface,
+                        color = SecondaryBackground,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -223,7 +225,7 @@ fun UnityBannerAdBar(
                             Icon(
                                 imageVector = FontAwesomeIcons.Solid.Crown,
                                 contentDescription = null,
-                                tint = AmberPrimary,
+                                tint = PrimaryGold,
                                 modifier = Modifier
                                     .padding(end = 8.dp)
                                     .size(13.dp)
@@ -232,7 +234,7 @@ fun UnityBannerAdBar(
                                 text = "Free Ad-Supported Tier • Tap to watch ad for 2h Ad-Free Pass",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = AmberHighlight,
+                                color = GoldHighlight,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )

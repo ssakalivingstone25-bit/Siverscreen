@@ -74,9 +74,17 @@ import com.example.ui.components.rememberIsInPipMode
 import com.example.ui.components.rememberSilverScreenPlayerController
 import com.example.ui.components.setLandscapeFullscreen
 import com.example.ui.components.trackPipVideoBounds
-import com.example.ui.theme.AmberPrimary
+import com.example.ui.theme.CardSurface
+import com.example.ui.theme.CharcoalBorder
 import com.example.ui.theme.CinemaBrandFontFamily
-import com.example.ui.theme.EmeraldMatch
+import com.example.ui.theme.ElevatedSurface
+import com.example.ui.theme.GoldContainer
+import com.example.ui.theme.LiveGreen
+import com.example.ui.theme.PrimaryBackground
+import com.example.ui.theme.PrimaryGold
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryText
+import com.example.ui.theme.SubtleGold
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.ArrowLeft
@@ -204,14 +212,14 @@ fun LiveNewsPlayerContainer(
         Box(
             modifier = modifier
                 .fillMaxSize()
-                .background(Color.Black)
+                .background(PrimaryBackground)
         ) {
             SilverScreenVideoSurface(
                 controller = controller,
                 loadingLabel = "Connecting stream...",
                 errorTitle = "Broadcast Interrupted",
                 retryLabel = "Reconnect",
-                accentColor = AmberPrimary,
+                accentColor = PrimaryGold,
                 onSurfaceTap = {},
                 modifier = Modifier.fillMaxSize(),
                 overlayContent = {}
@@ -237,7 +245,7 @@ fun LiveNewsPlayerContainer(
             loadingLabel = "Connecting to live news broadcast...",
             errorTitle = "Broadcast Interrupted",
             retryLabel = "Reconnect Stream",
-            accentColor = AmberPrimary,
+            accentColor = PrimaryGold,
             onSurfaceTap = {
                 controlsVisible = !controlsVisible
                 interactionTick++
@@ -248,8 +256,8 @@ fun LiveNewsPlayerContainer(
             if (!controlsVisible && !controller.isBuffering && controller.playbackError == null) {
                 Surface(
                     shape = RoundedCornerShape(6.dp),
-                    color = Color.Black.copy(alpha = 0.68f),
-                    border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.7f)),
+                    color = PrimaryBackground.copy(alpha = 0.78f),
+                    border = BorderStroke(1.dp, PrimaryGold.copy(alpha = 0.7f)),
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .then(
@@ -265,14 +273,14 @@ fun LiveNewsPlayerContainer(
                         Box(
                             modifier = Modifier
                                 .size(7.dp)
-                                .background(AmberPrimary, CircleShape)
+                                .background(PrimaryGold, CircleShape)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = "LIVE NEWS • $liveResolutionLabel",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = AmberPrimary
+                            color = PrimaryGold
                         )
                     }
                 }
@@ -288,8 +296,8 @@ fun LiveNewsPlayerContainer(
                     Box(modifier = Modifier.fillMaxSize()) {
                         Surface(
                             shape = CircleShape,
-                            color = Color.Black.copy(alpha = 0.72f),
-                            border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.7f)),
+                            color = PrimaryBackground.copy(alpha = 0.78f),
+                            border = BorderStroke(1.dp, PrimaryGold.copy(alpha = 0.7f)),
                             modifier = Modifier
                                 .align(Alignment.CenterEnd)
                                 .padding(end = 16.dp)
@@ -307,7 +315,7 @@ fun LiveNewsPlayerContainer(
                                 Icon(
                                     imageVector = FontAwesomeIcons.Solid.Lock,
                                     contentDescription = "Unlock controls",
-                                    tint = AmberPrimary,
+                                    tint = PrimaryGold,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
@@ -317,7 +325,7 @@ fun LiveNewsPlayerContainer(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(Color.Black.copy(alpha = 0.22f))
+                            .background(PrimaryBackground.copy(alpha = 0.24f))
                     ) {
                         // Top Bar
                         Row(
@@ -325,7 +333,7 @@ fun LiveNewsPlayerContainer(
                                 .fillMaxWidth()
                                 .background(
                                     Brush.verticalGradient(
-                                        colors = listOf(Color.Black.copy(alpha = 0.86f), Color.Transparent)
+                                        colors = listOf(PrimaryBackground.copy(alpha = 0.88f), Color.Transparent)
                                     )
                                 )
                                 .then(
@@ -350,21 +358,21 @@ fun LiveNewsPlayerContainer(
                                     Icon(
                                         imageVector = FontAwesomeIcons.Solid.ArrowLeft,
                                         contentDescription = "Back",
-                                        tint = Color.White,
+                                        tint = PrimaryText,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
 
                                 Surface(
                                     shape = RoundedCornerShape(6.dp),
-                                    color = AmberPrimary,
+                                    color = PrimaryGold,
                                     modifier = Modifier.padding(end = 8.dp)
                                 ) {
                                     Text(
                                         text = "LIVE",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.ExtraBold,
-                                        color = Color.Black,
+                                        color = PrimaryBackground,
                                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                     )
                                 }
@@ -373,7 +381,7 @@ fun LiveNewsPlayerContainer(
                                     Text(
                                         text = activeTitle.ifBlank { "Live News Broadcast" },
                                         style = MaterialTheme.typography.titleSmall,
-                                        color = Color.White,
+                                        color = PrimaryText,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -381,7 +389,7 @@ fun LiveNewsPlayerContainer(
                                     Text(
                                         text = activeCategory.ifBlank { "Newsroom Live Stream" },
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = AmberPrimary,
+                                        color = PrimaryGold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -401,7 +409,7 @@ fun LiveNewsPlayerContainer(
                                     Icon(
                                         imageVector = FontAwesomeIcons.Solid.Video,
                                         contentDescription = "Cast to TV",
-                                        tint = if (castState.connectedRouteName != null) EmeraldMatch else AmberPrimary,
+                                        tint = if (castState.connectedRouteName != null) LiveGreen else PrimaryGold,
                                         modifier = Modifier.size(15.dp)
                                     )
                                 }
@@ -415,7 +423,7 @@ fun LiveNewsPlayerContainer(
                                         Icon(
                                             imageVector = FontAwesomeIcons.Solid.Tv,
                                             contentDescription = "Floating mini window",
-                                            tint = AmberPrimary,
+                                            tint = PrimaryGold,
                                             modifier = Modifier.size(15.dp)
                                         )
                                     }
@@ -432,7 +440,7 @@ fun LiveNewsPlayerContainer(
                                     Icon(
                                         imageVector = FontAwesomeIcons.Solid.Unlock,
                                         contentDescription = "Lock controls",
-                                        tint = Color.White,
+                                        tint = PrimaryText,
                                         modifier = Modifier.size(15.dp)
                                     )
                                 }
@@ -449,7 +457,7 @@ fun LiveNewsPlayerContainer(
                                             FontAwesomeIcons.Solid.Expand
                                         },
                                         contentDescription = "Toggle fullscreen",
-                                        tint = Color.White,
+                                        tint = PrimaryText,
                                         modifier = Modifier.size(15.dp)
                                     )
                                 }
@@ -465,7 +473,7 @@ fun LiveNewsPlayerContainer(
                             ) {
                                 Surface(
                                     shape = CircleShape,
-                                    color = AmberPrimary,
+                                    color = PrimaryGold,
                                     shadowElevation = 6.dp
                                 ) {
                                     IconButton(
@@ -484,7 +492,7 @@ fun LiveNewsPlayerContainer(
                                                 FontAwesomeIcons.Solid.Play
                                             },
                                             contentDescription = if (controller.isPlaying) "Pause" else "Play",
-                                            tint = Color.Black,
+                                            tint = PrimaryBackground,
                                             modifier = Modifier.size(20.dp)
                                         )
                                     }
@@ -492,8 +500,8 @@ fun LiveNewsPlayerContainer(
 
                                 Surface(
                                     shape = CircleShape,
-                                    color = Color.Black.copy(alpha = 0.6f),
-                                    border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.55f))
+                                    color = PrimaryBackground.copy(alpha = 0.72f),
+                                    border = BorderStroke(1.dp, PrimaryGold.copy(alpha = 0.55f))
                                 ) {
                                     IconButton(
                                         onClick = {
@@ -507,7 +515,7 @@ fun LiveNewsPlayerContainer(
                                         Icon(
                                             imageVector = FontAwesomeIcons.Solid.SyncAlt,
                                             contentDescription = "Reconnect",
-                                            tint = Color.White,
+                                            tint = PrimaryText,
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }
@@ -521,7 +529,7 @@ fun LiveNewsPlayerContainer(
                                 .fillMaxWidth()
                                 .background(
                                     Brush.verticalGradient(
-                                        colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f))
+                                        colors = listOf(Color.Transparent, PrimaryBackground.copy(alpha = 0.9f))
                                     )
                                 )
                                 .padding(horizontal = 12.dp, vertical = 10.dp)
@@ -531,8 +539,8 @@ fun LiveNewsPlayerContainer(
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
-                                color = AmberPrimary.copy(alpha = 0.22f),
-                                border = BorderStroke(1.dp, AmberPrimary)
+                                color = GoldContainer,
+                                border = BorderStroke(1.dp, PrimaryGold)
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -541,14 +549,14 @@ fun LiveNewsPlayerContainer(
                                     Box(
                                         modifier = Modifier
                                             .size(7.dp)
-                                            .background(AmberPrimary, CircleShape)
+                                            .background(PrimaryGold, CircleShape)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
                                         text = "BROADCAST STREAM",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
-                                        color = AmberPrimary
+                                        color = PrimaryGold
                                     )
                                 }
                             }
@@ -564,7 +572,7 @@ fun LiveNewsPlayerContainer(
                                         interactionTick++
                                     },
                                     testTag = "news_audio_only_chip",
-                                    accentColor = if (controller.isAudioOnly) AmberPrimary else Color.White
+                                    accentColor = if (controller.isAudioOnly) PrimaryGold else PrimaryText
                                 )
                                 HudActionChip(
                                     label = qualityHudText,
@@ -573,7 +581,7 @@ fun LiveNewsPlayerContainer(
                                         interactionTick++
                                     },
                                     testTag = "news_quality_chip",
-                                    accentColor = AmberPrimary
+                                    accentColor = PrimaryGold
                                 )
                                 HudActionChip(
                                     label = controller.resizeOption.label,
@@ -599,7 +607,7 @@ fun LiveNewsPlayerContainer(
                                             FontAwesomeIcons.Solid.VolumeUp
                                         },
                                         contentDescription = "Toggle audio",
-                                        tint = if (controller.isMuted) MaterialTheme.colorScheme.error else Color.White,
+                                        tint = if (controller.isMuted) MaterialTheme.colorScheme.error else PrimaryText,
                                         modifier = Modifier.size(14.dp)
                                     )
                                 }
@@ -615,7 +623,7 @@ fun LiveNewsPlayerContainer(
         Box(
             modifier = modifier
                 .fillMaxSize()
-                .background(Color.Black)
+                .background(PrimaryBackground)
         ) {
             broadcastStage(Modifier.fillMaxSize())
         }
@@ -626,7 +634,7 @@ fun LiveNewsPlayerContainer(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(PrimaryBackground)
             .windowInsetsPadding(WindowInsets.statusBars)
             .windowInsetsPadding(WindowInsets.navigationBars)
     ) {
@@ -635,8 +643,8 @@ fun LiveNewsPlayerContainer(
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             shape = RoundedCornerShape(18.dp),
-            color = Color.Black,
-            border = BorderStroke(1.5.dp, AmberPrimary.copy(alpha = 0.72f)),
+            color = PrimaryBackground,
+            border = BorderStroke(1.2.dp, SubtleGold),
             shadowElevation = 10.dp
         ) {
             broadcastStage(
@@ -654,9 +662,9 @@ fun LiveNewsPlayerContainer(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Card(
-                shape = MaterialTheme.shapes.large,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.45f))
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = CardSurface),
+                border = BorderStroke(1.dp, CharcoalBorder)
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -669,8 +677,8 @@ fun LiveNewsPlayerContainer(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(6.dp),
-                            color = AmberPrimary.copy(alpha = 0.16f),
-                            border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.55f))
+                            color = GoldContainer,
+                            border = BorderStroke(1.dp, SubtleGold)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -679,7 +687,7 @@ fun LiveNewsPlayerContainer(
                                 Icon(
                                     imageVector = FontAwesomeIcons.Solid.GlobeAfrica,
                                     contentDescription = null,
-                                    tint = AmberPrimary,
+                                    tint = PrimaryGold,
                                     modifier = Modifier.size(11.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
@@ -689,20 +697,21 @@ fun LiveNewsPlayerContainer(
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 10.sp,
                                     letterSpacing = 1.1.sp,
-                                    color = AmberPrimary
+                                    color = PrimaryGold
                                 )
                             }
                         }
 
                         Surface(
                             shape = RoundedCornerShape(6.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer
+                            color = ElevatedSurface,
+                            border = BorderStroke(1.dp, CharcoalBorder)
                         ) {
                             Text(
                                 text = liveResolutionLabel,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = PrimaryGold,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                         }
@@ -711,13 +720,13 @@ fun LiveNewsPlayerContainer(
                     Text(
                         text = activeTitle.ifBlank { "Live News Broadcast" },
                         style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = PrimaryText,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = activeCategory.ifBlank { "Live News Stream" },
                         style = MaterialTheme.typography.bodyMedium,
-                        color = AmberPrimary,
+                        color = PrimaryGold,
                         fontWeight = FontWeight.Medium
                     )
 
@@ -727,6 +736,12 @@ fun LiveNewsPlayerContainer(
                     ) {
                         OutlinedButton(
                             onClick = { controller.retry() },
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, CharcoalBorder),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = ElevatedSurface,
+                                contentColor = PrimaryText
+                            ),
                             contentPadding = PaddingValues(horizontal = 10.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -743,9 +758,10 @@ fun LiveNewsPlayerContainer(
                         Button(
                             onClick = toggleFullscreen,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = AmberPrimary,
-                                contentColor = Color.Black
+                                containerColor = PrimaryGold,
+                                contentColor = PrimaryBackground
                             ),
+                            shape = RoundedCornerShape(12.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -767,6 +783,12 @@ fun LiveNewsPlayerContainer(
                     ) {
                         OutlinedButton(
                             onClick = { controller.cycleQualityPreset() },
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, CharcoalBorder),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = ElevatedSurface,
+                                contentColor = PrimaryText
+                            ),
                             contentPadding = PaddingValues(horizontal = 8.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -776,7 +798,7 @@ fun LiveNewsPlayerContainer(
                             Icon(
                                 imageVector = FontAwesomeIcons.Solid.SlidersH,
                                 contentDescription = null,
-                                tint = AmberPrimary,
+                                tint = PrimaryGold,
                                 modifier = Modifier.size(13.dp)
                             )
                             Spacer(modifier = Modifier.width(5.dp))
@@ -786,6 +808,12 @@ fun LiveNewsPlayerContainer(
                         if (pipSupported) {
                             OutlinedButton(
                                 onClick = enterMiniWindow,
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, CharcoalBorder),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = ElevatedSurface,
+                                    contentColor = PrimaryText
+                                ),
                                 contentPadding = PaddingValues(horizontal = 8.dp),
                                 modifier = Modifier
                                     .weight(1f)
@@ -795,7 +823,7 @@ fun LiveNewsPlayerContainer(
                                 Icon(
                                     imageVector = FontAwesomeIcons.Solid.Tv,
                                     contentDescription = null,
-                                    tint = AmberPrimary,
+                                    tint = PrimaryGold,
                                     modifier = Modifier.size(13.dp)
                                 )
                                 Spacer(modifier = Modifier.width(5.dp))
@@ -805,11 +833,16 @@ fun LiveNewsPlayerContainer(
 
                         OutlinedButton(
                             onClick = { controller.toggleBackgroundPlay() },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = ElevatedSurface,
+                                contentColor = if (controller.backgroundPlayEnabled) PrimaryGold else SecondaryText
+                            ),
                             contentPadding = PaddingValues(horizontal = 8.dp),
                             border = BorderStroke(
                                 1.dp,
-                                if (controller.backgroundPlayEnabled) AmberPrimary.copy(alpha = 0.7f)
-                                else MaterialTheme.colorScheme.outlineVariant
+                                if (controller.backgroundPlayEnabled) SubtleGold
+                                else CharcoalBorder
                             ),
                             modifier = Modifier
                                 .weight(1f)
@@ -819,13 +852,13 @@ fun LiveNewsPlayerContainer(
                             Icon(
                                 imageVector = FontAwesomeIcons.Solid.VolumeUp,
                                 contentDescription = null,
-                                tint = if (controller.backgroundPlayEnabled) AmberPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = if (controller.backgroundPlayEnabled) PrimaryGold else SecondaryText,
                                 modifier = Modifier.size(13.dp)
                             )
                             Spacer(modifier = Modifier.width(5.dp))
                             Text(
                                 text = if (controller.backgroundPlayEnabled) "Bg: ON" else "Bg: OFF",
-                                color = if (controller.backgroundPlayEnabled) AmberPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (controller.backgroundPlayEnabled) PrimaryGold else SecondaryText,
                                 maxLines = 1
                             )
                         }
@@ -838,10 +871,15 @@ fun LiveNewsPlayerContainer(
                     ) {
                         OutlinedButton(
                             onClick = { controller.toggleAudioOnly() },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = ElevatedSurface,
+                                contentColor = if (controller.isAudioOnly) PrimaryGold else PrimaryText
+                            ),
                             contentPadding = PaddingValues(horizontal = 10.dp),
                             border = BorderStroke(
                                 1.dp,
-                                if (controller.isAudioOnly) AmberPrimary else MaterialTheme.colorScheme.outlineVariant
+                                if (controller.isAudioOnly) PrimaryGold else CharcoalBorder
                             ),
                             modifier = Modifier
                                 .weight(1f)
@@ -851,21 +889,21 @@ fun LiveNewsPlayerContainer(
                             Icon(
                                 imageVector = FontAwesomeIcons.Solid.Headphones,
                                 contentDescription = null,
-                                tint = if (controller.isAudioOnly) AmberPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = if (controller.isAudioOnly) PrimaryGold else SecondaryText,
                                 modifier = Modifier.size(13.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = if (controller.isAudioOnly) "Audio-Only: ON" else "Audio-Only Mode",
-                                color = if (controller.isAudioOnly) AmberPrimary else MaterialTheme.colorScheme.onSurface,
+                                color = if (controller.isAudioOnly) PrimaryGold else PrimaryText,
                                 maxLines = 1
                             )
                         }
 
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                            color = ElevatedSurface,
+                            border = BorderStroke(1.dp, CharcoalBorder)
                         ) {
                             Text(
                                 text = DataUsageEstimator.formatHourlyEstimate(
@@ -875,9 +913,9 @@ fun LiveNewsPlayerContainer(
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (controller.isAudioOnly || controller.autoDataSaverApplied) {
-                                    EmeraldMatch
+                                    LiveGreen
                                 } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                    SecondaryText
                                 },
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 14.dp)
                             )
@@ -895,13 +933,13 @@ fun LiveNewsPlayerContainer(
                         Icon(
                             imageVector = FontAwesomeIcons.Solid.BroadcastTower,
                             contentDescription = null,
-                            tint = AmberPrimary,
+                            tint = PrimaryGold,
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
                             text = "Switch Live News Broadcasts",
                             style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = PrimaryText
                         )
                     }
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -918,17 +956,13 @@ fun LiveNewsPlayerContainer(
                                         activeStreamUrl = broadcast.streamUrl
                                     }
                                     .testTag("switch_broadcast_${broadcast.id}"),
-                                shape = MaterialTheme.shapes.medium,
+                                shape = RoundedCornerShape(14.dp),
                                 colors = CardDefaults.cardColors(
-                                    containerColor = if (selected) {
-                                        AmberPrimary.copy(alpha = 0.14f)
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceVariant
-                                    }
+                                    containerColor = if (selected) GoldContainer else CardSurface
                                 ),
                                 border = BorderStroke(
                                     width = if (selected) 1.4.dp else 1.dp,
-                                    color = if (selected) AmberPrimary else MaterialTheme.colorScheme.outlineVariant
+                                    color = if (selected) PrimaryGold else CharcoalBorder
                                 )
                             ) {
                                 Column(
@@ -938,20 +972,20 @@ fun LiveNewsPlayerContainer(
                                     Text(
                                         text = if (selected) "WATCHING NOW" else broadcast.broadcasterName.ifBlank { "LIVE" },
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (selected) AmberPrimary else MaterialTheme.colorScheme.primary,
+                                        color = PrimaryGold,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
                                         text = broadcast.title,
                                         style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.onSurface,
+                                        color = PrimaryText,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
                                         text = broadcast.category,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = SecondaryText,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )

@@ -85,6 +85,29 @@ class FootballRepository(
         }
     }
 
+    /**
+     * Lightweight real-time scoreboard fetch used for background & foreground goal radar polling.
+     */
+    suspend fun getScoreboardByLeagueCode(leagueCode: String): Result<List<FootballMatch>> {
+        val cleanCode = leagueCode.trim().ifBlank { FootballLeagueOption.TOP_MATCHES.apiCode }
+        val fallbackLabel = FootballLeagueOption.entries
+            .firstOrNull { it.apiCode.equals(cleanCode, ignoreCase = true) }
+            ?.label
+            ?: cleanCode.uppercase()
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val scoreboardUrl =
+                    "https://site.api.espn.com/apis/site/v2/sports/soccer/$cleanCode/scoreboard"
+                val scoreboardJson = executeGet(scoreboardUrl)
+                FootballScoreParser.parseScoreboard(
+                    rawJson = scoreboardJson,
+                    leagueCode = cleanCode,
+                    fallbackLeagueName = fallbackLabel
+                )
+            }
+        }
+    }
+
     suspend fun getMatchSummary(
         match: FootballMatch,
         cachedStandings: List<FootballStandingRow> = emptyList(),

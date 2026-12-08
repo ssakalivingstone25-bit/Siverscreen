@@ -22,37 +22,60 @@ import kotlinx.coroutines.withTimeoutOrNull
 class FootballMatchReminderReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent?) {
-        if (intent?.action != ACTION_TRIGGER_MATCH_REMINDER) return
-        val matchKey = intent.getStringExtra(EXTRA_MATCH_KEY).orEmpty()
-        if (matchKey.isBlank()) return
-        val stage = MatchReminderStage.fromCode(intent.getStringExtra(EXTRA_STAGE_CODE))
-
+        val action = intent?.action ?: return
         val pendingResult = goAsync()
         val appContext = context.applicationContext
-        CoroutineScope(Dispatchers.IO).launch {
-            try {
-                val store = FootballMatchReminderStore(appContext)
-                val entry = store.getMatch(matchKey)
-                if (entry != null && !entry.hasSent(stage)) {
-                    FootballMatchReminderScheduler.dispatchReminderNotification(
-                        context = appContext,
-                        store = store,
-                        entry = entry,
-                        stage = stage,
-                        allowNetwork = false // Guaranteed offline-safe local disk/fallback rendering
-                    )
+
+        when (action) {
+            ACTION_TRIGGER_MATCH_REMINDER -> {
+                val matchKey = intent.getStringExtra(EXTRA_MATCH_KEY).orEmpty()
+                if (matchKey.isBlank()) {
+                    runCatching { pendingResult.finish() }
+                    return
                 }
-            } catch (t: Throwable) {
-                Log.w(TAG, "Failed to post offline match reminder", t)
-            } finally {
-                runCatching { pendingResult.finish() }
+                val stage = MatchReminderStage.fromCode(intent.getStringExtra(EXTRA_STAGE_CODE))
+                CoroutineScope(Dispatchers.IO).launch {
+                    try {
+                        val store = FootballMatchReminderStore(appContext)
+                        val entry = store.getMatch(matchKey)
+                        if (entry != null && !entry.hasSent(stage)) {
+                            FootballMatchReminderScheduler.dispatchReminderNotification(
+                                context = appContext,
+                                store = store,
+                                entry = entry,
+                                stage = stage,
+                                allowNetwork = false
+                            )
+                        }
+                        if (stage == MatchReminderStage.KICKOFF_LIVE || store.hasLiveOrImminentMatchWindow()) {
+                            FootballMatchReminderScheduler.pollActiveLeaguesForGoals(appContext)
+                        }
+                    } catch (t: Throwable) {
+                        Log.w(TAG, "Failed to post offline match reminder", t)
+                    } finally {
+                        runCatching { pendingResult.finish() }
+                    }
+                }
             }
+            ACTION_POLL_LIVE_GOALS -> {
+                CoroutineScope(Dispatchers.IO).launch {
+                    try {
+                        FootballMatchReminderScheduler.pollActiveLeaguesForGoals(appContext)
+                    } catch (t: Throwable) {
+                        Log.w(TAG, "Background live goal poll deferred", t)
+                    } finally {
+                        runCatching { pendingResult.finish() }
+                    }
+                }
+            }
+            else -> runCatching { pendingResult.finish() }
         }
     }
 
     companion object {
         private const val TAG = "FootballMatchAlarm"
         const val ACTION_TRIGGER_MATCH_REMINDER = "com.example.silverscreen.ACTION_MATCH_REMINDER"
+        const val ACTION_POLL_LIVE_GOALS = "com.example.silverscreen.ACTION_POLL_LIVE_GOALS"
         const val EXTRA_MATCH_KEY = "extra_match_key"
         const val EXTRA_STAGE_CODE = "extra_stage_code"
     }
@@ -76,6 +99,7 @@ class FootballBootReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 FootballMatchReminderScheduler.scheduleAlarmsFromSavedMatches(appContext)
+                FootballMatchReminderScheduler.pollActiveLeaguesForGoals(appContext)
                 val dlManager = com.example.data.download.MovieDownloadManager(appContext)
                 if (dlManager.hasScheduledNightDownloads()) {
                     com.example.data.download.NightDownloadScheduler.schedule(appContext)
@@ -94,8 +118,8 @@ class FootballBootReceiver : BroadcastReceiver() {
 }
 
 /**
- * Periodically syncs Champions League & Premier League fixtures in the background when online,
- * caches club crest icons locally, and arms offline AlarmManager triggers for upcoming kickoffs.
+ * Periodically syncs Champions League, Premier League & followed fixtures in the background when online,
+ * caches club crest icons locally, detects live goals, and arms offline AlarmManager triggers.
  */
 class FootballMatchSyncJobService : JobService() {
 
@@ -113,32 +137,14 @@ class FootballMatchSyncJobService : JobService() {
         serviceScope.launch {
             var needsReschedule = false
             try {
-                val combined = withTimeoutOrNull(20_000L) {
-                    val repository = FootballRepository()
-                    val uclMatches = repository
-                        .getLeagueData(FootballLeagueOption.CHAMPIONS_LEAGUE, forceRefresh = false)
-                        .getOrNull()
-                        ?.matches
-                        .orEmpty()
-                    val eplMatches = repository
-                        .getLeagueData(FootballLeagueOption.PREMIER_LEAGUE, forceRefresh = false)
-                        .getOrNull()
-                        ?.matches
-                        .orEmpty()
-                    uclMatches + eplMatches
-                }.orEmpty()
-
-                if (combined.isNotEmpty()) {
-                    FootballMatchReminderScheduler.processSyncedMatches(
+                withTimeoutOrNull(22_000L) {
+                    FootballMatchReminderScheduler.pollActiveLeaguesForGoals(
                         context = appContext,
-                        matches = combined,
-                        allowImmediateDispatch = true
+                        repository = FootballRepository()
                     )
-                } else {
-                    FootballMatchReminderScheduler.scheduleAlarmsFromSavedMatches(appContext)
                 }
             } catch (t: Throwable) {
-                Log.w(TAG, "Background UCL/EPL fixture sync deferred", t)
+                Log.w(TAG, "Background live fixture sync deferred", t)
                 needsReschedule = true
             } finally {
                 runCatching { jobFinished(params, needsReschedule) }

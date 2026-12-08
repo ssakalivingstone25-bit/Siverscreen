@@ -56,10 +56,23 @@ import com.example.model.MembershipPassIntent
 import com.example.model.MobileMoneyNetwork
 import com.example.model.TrialEntitlementState
 import com.example.model.UgandaPassPlan
-import com.example.ui.theme.AmberHighlight
-import com.example.ui.theme.AmberPrimary
-import com.example.ui.theme.CopperTertiary
-import com.example.ui.theme.EmeraldMatch
+import com.example.ui.theme.CardSurface
+import com.example.ui.theme.CharcoalBorder
+import com.example.ui.theme.ElevatedSurface
+import com.example.ui.theme.ErrorContainer
+import com.example.ui.theme.ErrorOnContainer
+import com.example.ui.theme.ErrorRed
+import com.example.ui.theme.GoldContainer
+import com.example.ui.theme.GoldHighlight
+import com.example.ui.theme.LiveGreen
+import com.example.ui.theme.LiveGreenContainer
+import com.example.ui.theme.PrimaryBackground
+import com.example.ui.theme.PrimaryGold
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryBackground
+import com.example.ui.theme.SecondaryGold
+import com.example.ui.theme.SecondaryText
+import com.example.ui.theme.SubtleGold
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.BroadcastTower
@@ -86,7 +99,7 @@ fun TrialStatusBannerCard(
     val isExpired = entitlementState is TrialEntitlementState.TrialExpired
     if (!isExpiring && !isExpired) return
 
-    val accentColor = if (isExpired) CopperTertiary else AmberPrimary
+    val accentColor = if (isExpired) SecondaryGold else PrimaryGold
     val headline = when (entitlementState) {
         is TrialEntitlementState.ActiveTrial -> {
             val dayUnit = if (entitlementState.daysRemaining == 1) "day" else "days"
@@ -103,8 +116,8 @@ fun TrialStatusBannerCard(
 
     Surface(
         onClick = onOpenDetails,
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = RoundedCornerShape(16.dp),
+        color = CardSurface,
         border = BorderStroke(1.dp, accentColor.copy(alpha = 0.55f)),
         modifier = modifier
             .fillMaxWidth()
@@ -116,7 +129,7 @@ fun TrialStatusBannerCard(
                 .background(
                     Brush.horizontalGradient(
                         colors = listOf(
-                            accentColor.copy(alpha = 0.14f),
+                            accentColor.copy(alpha = 0.12f),
                             Color.Transparent
                         )
                     )
@@ -127,7 +140,8 @@ fun TrialStatusBannerCard(
         ) {
             Surface(
                 shape = CircleShape,
-                color = accentColor.copy(alpha = 0.18f),
+                color = GoldContainer,
+                border = BorderStroke(1.dp, SubtleGold),
                 modifier = Modifier.size(36.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -148,14 +162,14 @@ fun TrialStatusBannerCard(
                     text = headline,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = PrimaryText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = subline,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = SecondaryText,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -171,7 +185,7 @@ fun TrialStatusBannerCard(
                     Icon(
                         imageVector = FontAwesomeIcons.Solid.Times,
                         contentDescription = "Dismiss trial reminder",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = SecondaryText,
                         modifier = Modifier.size(14.dp)
                     )
                 }
@@ -188,43 +202,43 @@ fun MembershipStatusPill(
     val (label, bgColor, textColor) = when (entitlementState) {
         is TrialEntitlementState.CuratorUnlimited -> Triple(
             "Curator Pass • Unlimited",
-            EmeraldMatch.copy(alpha = 0.16f),
-            EmeraldMatch
+            LiveGreenContainer,
+            LiveGreen
         )
         is TrialEntitlementState.ActiveSubscription -> Triple(
             "Pro Active • ${entitlementState.daysRemaining}d left",
-            EmeraldMatch.copy(alpha = 0.16f),
-            EmeraldMatch
+            LiveGreenContainer,
+            LiveGreen
         )
         is TrialEntitlementState.ActiveTrial -> Triple(
             "7-Day Free Trial • ${entitlementState.daysRemaining}d left",
-            AmberPrimary.copy(alpha = 0.16f),
-            AmberHighlight
+            GoldContainer,
+            GoldHighlight
         )
         is TrialEntitlementState.TrialExpired -> Triple(
             "Trial Ended • Free Tier Active",
-            CopperTertiary.copy(alpha = 0.18f),
-            CopperTertiary
+            GoldContainer,
+            SecondaryGold
         )
         is TrialEntitlementState.Loading -> Triple(
             "Verifying Membership...",
-            MaterialTheme.colorScheme.surfaceVariant,
-            MaterialTheme.colorScheme.onSurfaceVariant
+            CardSurface,
+            SecondaryText
         )
         is TrialEntitlementState.Error -> Triple(
             "Membership Check Needed",
-            MaterialTheme.colorScheme.errorContainer,
-            MaterialTheme.colorScheme.onErrorContainer
+            ErrorContainer,
+            ErrorOnContainer
         )
         is TrialEntitlementState.FreeAdSupported -> Triple(
             "Free • Ad-Supported",
-            MaterialTheme.colorScheme.surfaceVariant,
-            MaterialTheme.colorScheme.onSurfaceVariant
+            CardSurface,
+            SecondaryText
         )
         is TrialEntitlementState.Guest -> Triple(
             "Free Tier • Sign in for 7d Trial",
-            MaterialTheme.colorScheme.surfaceVariant,
-            MaterialTheme.colorScheme.onSurfaceVariant
+            CardSurface,
+            SecondaryText
         )
     }
 
@@ -344,8 +358,8 @@ fun TrialPaywallSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
-        contentColor = MaterialTheme.colorScheme.onSurface
+        containerColor = SecondaryBackground,
+        contentColor = PrimaryText
     ) {
         Column(
             modifier = Modifier
@@ -361,15 +375,15 @@ fun TrialPaywallSheet(
             ) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = AmberPrimary.copy(alpha = 0.16f),
-                    border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.55f)),
+                    color = GoldContainer,
+                    border = BorderStroke(1.dp, SubtleGold),
                     modifier = Modifier.size(46.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = FontAwesomeIcons.Solid.Crown,
                             contentDescription = null,
-                            tint = AmberHighlight,
+                            tint = GoldHighlight,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -379,13 +393,13 @@ fun TrialPaywallSheet(
                     Text(
                         text = sheetTitle,
                         style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = PrimaryText
                     )
                     if (featureLabel.isNotBlank()) {
                         Text(
                             text = "Requested: $featureLabel",
                             style = MaterialTheme.typography.labelMedium,
-                            color = AmberPrimary,
+                            color = PrimaryGold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -396,13 +410,14 @@ fun TrialPaywallSheet(
             if (dateSummary != null) {
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    color = CardSurface,
+                    border = BorderStroke(1.dp, CharcoalBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
                         text = dateSummary,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = SecondaryText,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                     )
                 }
@@ -410,9 +425,9 @@ fun TrialPaywallSheet(
 
             // Premium Tier Summary Card
             Surface(
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.45f)),
+                shape = RoundedCornerShape(18.dp),
+                color = CardSurface,
+                border = BorderStroke(1.dp, SubtleGold),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -424,30 +439,30 @@ fun TrialPaywallSheet(
                         style = MaterialTheme.typography.labelSmall,
                         letterSpacing = 1.2.sp,
                         fontWeight = FontWeight.Bold,
-                        color = AmberHighlight
+                        color = GoldHighlight
                     )
                     Text(
                         text = statusBodyText,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = SecondaryText
                     )
                     HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant,
+                        color = CharcoalBorder,
                         modifier = Modifier.padding(vertical = 4.dp)
                     )
                     PaywallBulletRow(
                         icon = FontAwesomeIcons.Solid.Film,
-                        tint = AmberPrimary,
+                        tint = PrimaryGold,
                         text = "Full VJ Translated Movies & Series Library"
                     )
                     PaywallBulletRow(
                         icon = FontAwesomeIcons.Solid.Futbol,
-                        tint = AmberPrimary,
+                        tint = PrimaryGold,
                         text = "Live Football Match Channels & Match Highlights"
                     )
                     PaywallBulletRow(
                         icon = FontAwesomeIcons.Solid.Lock,
-                        tint = AmberPrimary,
+                        tint = PrimaryGold,
                         text = "Offline Movie Downloads & Saved Library Playback"
                     )
                 }
@@ -460,9 +475,10 @@ fun TrialPaywallSheet(
                 Button(
                     onClick = onAcceptFreeTrial,
                     enabled = !isAcceptingTrial,
+                    shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = AmberPrimary,
-                        contentColor = Color.Black
+                        containerColor = PrimaryGold,
+                        contentColor = PrimaryBackground
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -472,7 +488,7 @@ fun TrialPaywallSheet(
                     if (isAcceptingTrial) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(18.dp),
-                            color = Color.Black,
+                            color = PrimaryBackground,
                             strokeWidth = 2.dp
                         )
                     } else {
@@ -508,9 +524,9 @@ fun TrialPaywallSheet(
                 val isDailyCapReached = adsUiState.isDailyRewardedCapReached()
                 val resetLabel = adsUiState.dailyCapResetRemainingLabel()
                 Surface(
-                    shape = MaterialTheme.shapes.large,
-                    color = AmberPrimary.copy(alpha = 0.09f),
-                    border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.45f)),
+                    shape = RoundedCornerShape(18.dp),
+                    color = CardSurface,
+                    border = BorderStroke(1.dp, SubtleGold),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -529,7 +545,7 @@ fun TrialPaywallSheet(
                             style = MaterialTheme.typography.labelSmall,
                             letterSpacing = 1.1.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (isDailyCapReached && rewardedRemaining == null) CopperTertiary else AmberHighlight
+                            color = if (isDailyCapReached && rewardedRemaining == null) SecondaryGold else GoldHighlight
                         )
                         Text(
                             text = when {
@@ -543,17 +559,18 @@ fun TrialPaywallSheet(
                                     "Watch one short rewarded video to unlock 2 hours of movies, live football, offline downloads, and ad-free browsing (up to 5 times / 10h per 24h)."
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = SecondaryText
                         )
                         val isBusy = adsUiState.isShowingFullScreenAd || adsUiState.isWaitingToShowRewarded
                         Button(
                             onClick = onWatchRewardedAd,
                             enabled = !isBusy && !isDailyCapReached,
+                            shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = AmberPrimary,
-                                contentColor = Color.Black,
-                                disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                containerColor = PrimaryGold,
+                                contentColor = PrimaryBackground,
+                                disabledContainerColor = ElevatedSurface,
+                                disabledContentColor = SecondaryText
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -563,7 +580,7 @@ fun TrialPaywallSheet(
                             if (adsUiState.isWaitingToShowRewarded) {
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(16.dp),
-                                    color = Color.Black,
+                                    color = PrimaryBackground,
                                     strokeWidth = 2.dp
                                 )
                             } else {
@@ -592,7 +609,7 @@ fun TrialPaywallSheet(
                             Text(
                                 text = rewardedAdFeedback,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error,
+                                color = ErrorRed,
                                 modifier = Modifier.testTag("paywall_rewarded_ad_feedback")
                             )
                         }
@@ -602,9 +619,9 @@ fun TrialPaywallSheet(
 
             // Always-Free Features Card
             Surface(
-                shape = MaterialTheme.shapes.large,
-                color = EmeraldMatch.copy(alpha = 0.08f),
-                border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.4f)),
+                shape = RoundedCornerShape(18.dp),
+                color = LiveGreenContainer.copy(alpha = 0.45f),
+                border = BorderStroke(1.dp, LiveGreen.copy(alpha = 0.45f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -616,21 +633,21 @@ fun TrialPaywallSheet(
                         style = MaterialTheme.typography.labelSmall,
                         letterSpacing = 1.2.sp,
                         fontWeight = FontWeight.Bold,
-                        color = EmeraldMatch
+                        color = LiveGreen
                     )
                     PaywallBulletRow(
                         icon = FontAwesomeIcons.Solid.CheckCircle,
-                        tint = EmeraldMatch,
+                        tint = LiveGreen,
                         text = "Ugandan & International FM Radio Stations"
                     )
                     PaywallBulletRow(
                         icon = FontAwesomeIcons.Solid.CheckCircle,
-                        tint = EmeraldMatch,
+                        tint = LiveGreen,
                         text = "Live Breaking News Headlines & Free News TV"
                     )
                     PaywallBulletRow(
                         icon = FontAwesomeIcons.Solid.CheckCircle,
-                        tint = EmeraldMatch,
+                        tint = LiveGreen,
                         text = "Live Football Scores, League Tables & Alerts"
                     )
 
@@ -643,6 +660,8 @@ fun TrialPaywallSheet(
                                 onDismiss()
                                 onOpenFreeRadio()
                             },
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, CharcoalBorder),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -666,6 +685,8 @@ fun TrialPaywallSheet(
                                 onDismiss()
                                 onOpenFreeNews()
                             },
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, CharcoalBorder),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -689,6 +710,8 @@ fun TrialPaywallSheet(
                                 onDismiss()
                                 onOpenFreeFootballScores()
                             },
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, CharcoalBorder),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -713,9 +736,10 @@ fun TrialPaywallSheet(
 
             Button(
                 onClick = onDismiss,
+                shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
+                    containerColor = PrimaryGold,
+                    contentColor = PrimaryBackground
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -743,12 +767,12 @@ fun TrialPaywallSheet(
                     Text(
                         text = "Terms of Service",
                         maxLines = 1,
-                        color = MaterialTheme.colorScheme.primary
+                        color = PrimaryGold
                     )
                 }
                 Text(
                     text = "•",
-                    color = MaterialTheme.colorScheme.outlineVariant
+                    color = CharcoalBorder
                 )
                 TextButton(
                     onClick = { PrivacyPolicyHelper.openPrivacyPolicy(context) },
@@ -759,12 +783,12 @@ fun TrialPaywallSheet(
                     Text(
                         text = "Privacy Policy",
                         maxLines = 1,
-                        color = MaterialTheme.colorScheme.primary
+                        color = PrimaryGold
                     )
                 }
                 Text(
                     text = "•",
-                    color = MaterialTheme.colorScheme.outlineVariant
+                    color = CharcoalBorder
                 )
                 TextButton(
                     onClick = onDismiss,
@@ -774,7 +798,7 @@ fun TrialPaywallSheet(
                     Text(
                         text = "Close",
                         maxLines = 1,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = SecondaryText
                     )
                 }
             }
@@ -836,8 +860,8 @@ fun TrialOptInSheet(
     ModalBottomSheet(
         onDismissRequest = { if (!isAcceptingTrial) onDeclineTrial() },
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
-        contentColor = MaterialTheme.colorScheme.onSurface
+        containerColor = SecondaryBackground,
+        contentColor = PrimaryText
     ) {
         Column(
             modifier = Modifier
@@ -853,15 +877,15 @@ fun TrialOptInSheet(
             ) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = AmberPrimary.copy(alpha = 0.16f),
-                    border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.55f)),
+                    color = GoldContainer,
+                    border = BorderStroke(1.dp, SubtleGold),
                     modifier = Modifier.size(46.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = FontAwesomeIcons.Solid.Crown,
                             contentDescription = null,
-                            tint = AmberHighlight,
+                            tint = GoldHighlight,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -870,12 +894,12 @@ fun TrialOptInSheet(
                     Text(
                         text = title,
                         style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = PrimaryText
                     )
                     Text(
                         text = "One-time membership choice",
                         style = MaterialTheme.typography.labelMedium,
-                        color = AmberPrimary
+                        color = PrimaryGold
                     )
                 }
             }
@@ -883,13 +907,13 @@ fun TrialOptInSheet(
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = SecondaryText
             )
 
             Surface(
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.45f)),
+                shape = RoundedCornerShape(18.dp),
+                color = CardSurface,
+                border = BorderStroke(1.dp, SubtleGold),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -901,24 +925,24 @@ fun TrialOptInSheet(
                         style = MaterialTheme.typography.labelSmall,
                         letterSpacing = 1.1.sp,
                         fontWeight = FontWeight.Bold,
-                        color = AmberHighlight
+                        color = GoldHighlight
                     )
                     PaywallBulletRow(
                         icon = FontAwesomeIcons.Solid.CheckCircle,
-                        tint = EmeraldMatch,
+                        tint = LiveGreen,
                         text = "Ad-free browsing, VJ movies, offline downloads & live football"
                     )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    HorizontalDivider(color = CharcoalBorder)
                     Text(
                         text = "DECLINE TRIAL • FREE AD-SUPPORTED",
                         style = MaterialTheme.typography.labelSmall,
                         letterSpacing = 1.1.sp,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = SecondaryText
                     )
                     PaywallBulletRow(
                         icon = FontAwesomeIcons.Solid.BroadcastTower,
-                        tint = AmberPrimary,
+                        tint = PrimaryGold,
                         text = "Radio, Live News & Football Scores free with Unity Ads (plus optional 2h rewarded ad passes)"
                     )
                 }
@@ -926,14 +950,15 @@ fun TrialOptInSheet(
 
             if (!errorMessage.isNullOrBlank()) {
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.errorContainer,
+                    shape = RoundedCornerShape(12.dp),
+                    color = ErrorContainer,
+                    border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.65f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
                         text = errorMessage,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        color = ErrorOnContainer,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                     )
                 }
@@ -942,9 +967,10 @@ fun TrialOptInSheet(
             Button(
                 onClick = onAcceptTrial,
                 enabled = !isAcceptingTrial,
+                shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = AmberPrimary,
-                    contentColor = Color.Black
+                    containerColor = PrimaryGold,
+                    contentColor = PrimaryBackground
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -954,7 +980,7 @@ fun TrialOptInSheet(
                 if (isAcceptingTrial) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(18.dp),
-                        color = Color.Black,
+                        color = PrimaryBackground,
                         strokeWidth = 2.dp
                     )
                 } else {
@@ -968,6 +994,8 @@ fun TrialOptInSheet(
             OutlinedButton(
                 onClick = onDeclineTrial,
                 enabled = !isAcceptingTrial,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, CharcoalBorder),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
@@ -982,7 +1010,7 @@ fun TrialOptInSheet(
             Text(
                 text = "You won't be asked again on future sign-ins.",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = SecondaryText,
                 modifier = Modifier.align(Alignment.CenterHorizontally)
             )
 
@@ -1000,12 +1028,12 @@ fun TrialOptInSheet(
                     Text(
                         text = "Terms of Service",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary
+                        color = PrimaryGold
                     )
                 }
                 Text(
                     text = "•",
-                    color = MaterialTheme.colorScheme.outlineVariant
+                    color = CharcoalBorder
                 )
                 TextButton(
                     onClick = { PrivacyPolicyHelper.openPrivacyPolicy(context) },
@@ -1016,7 +1044,7 @@ fun TrialOptInSheet(
                     Text(
                         text = "Privacy Policy",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary
+                        color = PrimaryGold
                     )
                 }
             }

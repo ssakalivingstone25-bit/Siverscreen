@@ -3,6 +3,25 @@ package com.example.model
 import androidx.compose.runtime.Immutable
 import java.util.Locale
 
+enum class AudioRepeatMode(val label: String) {
+    OFF("Repeat Off"),
+    ALL("Repeat All"),
+    ONE("Repeat One")
+}
+
+enum class AudioEqPreset(
+    val id: String,
+    val label: String,
+    val bassBoostStrength: Short,
+    val bandOffsetsDb: List<Int>
+) {
+    FLAT("flat", "Flat", 0, listOf(0, 0, 0, 0, 0)),
+    BASS_BOOST("bass", "Bass Boost", 750, listOf(6, 4, 0, 1, 2)),
+    AFROBEAT("afrobeat", "Afrobeat", 600, listOf(5, 3, 2, 4, 4)),
+    VOCAL("vocal", "Vocal Clarity", 150, listOf(-2, 1, 5, 4, 2)),
+    CINEMA("cinema", "Cinema Deep", 650, listOf(4, 2, 1, 3, 5))
+}
+
 @Immutable
 data class LocalAudioItem(
     val id: String,
@@ -12,7 +31,9 @@ data class LocalAudioItem(
     val durationMs: Long,
     val sizeBytes: Long,
     val createdAtMs: Long,
-    val sourceLabel: String = "Device Audio"
+    val sourceLabel: String = "Device Audio",
+    val album: String = "",
+    val bitrateKbps: Int = 0
 ) {
     val formattedDuration: String
         get() = formatAudioTimeMs(durationMs)

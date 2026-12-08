@@ -22,9 +22,12 @@ import com.example.model.MatchDetailUiState
 import com.example.model.MatchStatusPhase
 import com.example.model.WatchPartyMessage
 import com.example.model.WatchPartyReaction
+import com.example.notifications.FootballLiveGoalService
 import com.example.notifications.FootballMatchReminderScheduler
 import com.example.notifications.FootballMatchReminderStore
 import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -105,6 +108,7 @@ class FootballViewModel(
     private var highlightsJob: Job? = null
     private var matchDetailJob: Job? = null
     private var watchPartyJob: Job? = null
+    private var liveTickerJob: Job? = null
     private var isWatchPartySignedIn: Boolean = false
     private var hasInitialized = false
     private var hasLoadedHighlights = false
@@ -210,6 +214,17 @@ class FootballViewModel(
         hasInitialized = true
         loadLeague(forceRefresh = false)
         syncPriorityCompetitionsInBackground()
+        startRealTimeGoalTicker()
+    }
+
+    fun ensureLiveMonitorRunning() {
+        startRealTimeGoalTicker()
+        val ctx = appCtx ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            FootballMatchReminderScheduler.pollActiveLeaguesForGoals(ctx, footballRepository)
+            refreshReminderSnapshot()
+            FootballLiveGoalService.startIfNeeded(ctx)
+        }
     }
 
     fun ensureHighlightsLoaded() {
@@ -228,14 +243,14 @@ class FootballViewModel(
         loadLeague(forceRefresh = false)
     }
 
-    fun selectLeagueByCode(leagueCode: String) {
+    fun selectLeagueByCode(leagueCode: String, targetMatchId: String = "") {
         val target = FootballLeagueOption.entries.firstOrNull {
             it.apiCode.equals(leagueCode, ignoreCase = true)
-        } ?: return
+        } ?: FootballLeagueOption.TOP_MATCHES
         hasInitialized = true
         _selectedLeague.value = target
         _selectedSubTab.value = FootballSubTab.MATCHES_AND_LIVE
-        loadLeague(forceRefresh = true)
+        loadLeague(forceRefresh = true, openMatchIdOnLoad = targetMatchId)
     }
 
     fun selectSubTab(subTab: FootballSubTab) {
@@ -440,6 +455,7 @@ class FootballViewModel(
                     allowImmediateDispatch = false
                 )
                 syncPriorityLeagueList(ctx)
+                FootballLiveGoalService.startIfNeeded(ctx)
             } else {
                 // Cancel alarms for auto-tracked priority matches that aren't explicitly pinned
                 val followed = store.getFollowedMatchIds()
@@ -448,13 +464,16 @@ class FootballViewModel(
                         FootballMatchReminderScheduler.cancelMatchAlarms(ctx, entry.matchKey)
                     }
                 }
+                if (followed.isEmpty()) {
+                    FootballLiveGoalService.stop(ctx)
+                }
             }
             refreshReminderSnapshot()
         }
 
         _events.tryEmit(
             if (next) {
-                "Champions League & Premier League alerts enabled (works offline)."
+                "Real-time goal alerts enabled (active even when closed)."
             } else {
                 "Automatic UCL & Premier League alerts paused."
             }
@@ -474,8 +493,12 @@ class FootballViewModel(
                     matches = listOf(match),
                     allowImmediateDispatch = true
                 )
+                FootballLiveGoalService.startIfNeeded(ctx)
             } else {
                 FootballMatchReminderScheduler.cancelMatchAlarms(ctx, key)
+                if (!store.hasLiveOrImminentMatchWindow()) {
+                    FootballLiveGoalService.stop(ctx)
+                }
             }
             refreshReminderSnapshot()
         }
@@ -483,14 +506,49 @@ class FootballViewModel(
         val matchup = "${match.homeShort} vs ${match.awayShort}"
         _events.tryEmit(
             if (activeNow) {
-                "Alert set for $matchup (-60m, -15m & Kickoff — works offline)."
+                "Goal & kickoff alert armed for $matchup (works even when app is closed)."
             } else {
                 "Removed match alert for $matchup."
             }
         )
     }
 
-    private fun loadLeague(forceRefresh: Boolean) {
+    private fun startRealTimeGoalTicker() {
+        if (liveTickerJob?.isActive == true) return
+        val ctx = appCtx ?: return
+        liveTickerJob = viewModelScope.launch(Dispatchers.IO) {
+            while (isActive) {
+                val store = reminderStore ?: break
+                val hasActiveLive = _matches.value.any { it.phase == MatchStatusPhase.LIVE } ||
+                    store.hasLiveOrImminentMatchWindow()
+                val alertsWanted = store.isAutoLeagueAlertsEnabled() || store.getFollowedMatchIds().isNotEmpty()
+
+                if (hasActiveLive || alertsWanted) {
+                    val synced = FootballMatchReminderScheduler.pollActiveLeaguesForGoals(
+                        context = ctx,
+                        repository = footballRepository
+                    )
+                    if (synced.isNotEmpty()) {
+                        val currentLeague = _selectedLeague.value
+                        val matchingLeague = synced.filter {
+                            it.leagueCode.equals(currentLeague.apiCode, ignoreCase = true)
+                        }
+                        if (matchingLeague.isNotEmpty()) {
+                            _matches.value = matchingLeague
+                            _lastUpdatedMillis.value = System.currentTimeMillis()
+                        }
+                    }
+                    refreshReminderSnapshot()
+                    if (hasActiveLive && alertsWanted) {
+                        FootballLiveGoalService.startIfNeeded(ctx)
+                    }
+                }
+                delay(if (hasActiveLive) 18_000L else 60_000L)
+            }
+        }
+    }
+
+    private fun loadLeague(forceRefresh: Boolean, openMatchIdOnLoad: String = "") {
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             val league = _selectedLeague.value
@@ -516,6 +574,12 @@ class FootballViewModel(
                                 allowImmediateDispatch = true
                             )
                             refreshReminderSnapshot()
+                            FootballLiveGoalService.startIfNeeded(ctx)
+                        }
+                    }
+                    if (openMatchIdOnLoad.isNotBlank()) {
+                        snapshot.matches.firstOrNull { it.id == openMatchIdOnLoad }?.let { found ->
+                            openMatchDetail(found)
                         }
                     }
                     if (forceRefresh) {
@@ -541,28 +605,16 @@ class FootballViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             syncPriorityLeagueList(ctx)
             refreshReminderSnapshot()
+            FootballLiveGoalService.startIfNeeded(ctx)
         }
     }
 
     private suspend fun syncPriorityLeagueList(ctx: Context) {
-        val ucl = footballRepository
-            .getLeagueData(FootballLeagueOption.CHAMPIONS_LEAGUE, forceRefresh = false)
-            .getOrNull()
-            ?.matches
-            .orEmpty()
-        val epl = footballRepository
-            .getLeagueData(FootballLeagueOption.PREMIER_LEAGUE, forceRefresh = false)
-            .getOrNull()
-            ?.matches
-            .orEmpty()
-        val combined = ucl + epl
-        if (combined.isNotEmpty()) {
-            FootballMatchReminderScheduler.processSyncedMatches(
-                context = ctx,
-                matches = combined,
-                allowImmediateDispatch = true
-            )
-        } else {
+        val combined = FootballMatchReminderScheduler.pollActiveLeaguesForGoals(
+            context = ctx,
+            repository = footballRepository
+        )
+        if (combined.isEmpty()) {
             FootballMatchReminderScheduler.scheduleAlarmsFromSavedMatches(ctx)
         }
     }

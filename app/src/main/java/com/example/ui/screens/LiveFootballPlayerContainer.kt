@@ -77,9 +77,16 @@ import com.example.ui.components.rememberIsInPipMode
 import com.example.ui.components.rememberSilverScreenPlayerController
 import com.example.ui.components.setLandscapeFullscreen
 import com.example.ui.components.trackPipVideoBounds
-import com.example.ui.theme.AmberPrimary
+import com.example.ui.theme.CardSurface
+import com.example.ui.theme.CharcoalBorder
 import com.example.ui.theme.CinemaBrandFontFamily
-import com.example.ui.theme.EmeraldMatch
+import com.example.ui.theme.ElevatedSurface
+import com.example.ui.theme.LiveGreen
+import com.example.ui.theme.LiveGreenContainer
+import com.example.ui.theme.PrimaryBackground
+import com.example.ui.theme.PrimaryGold
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryText
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.ArrowLeft
@@ -216,14 +223,14 @@ fun LiveFootballPlayerContainer(
         Box(
             modifier = modifier
                 .fillMaxSize()
-                .background(Color.Black)
+                .background(PrimaryBackground)
         ) {
             SilverScreenVideoSurface(
                 controller = controller,
                 loadingLabel = "Connecting...",
                 errorTitle = "Broadcast Interrupted",
                 retryLabel = "Reconnect",
-                accentColor = EmeraldMatch,
+                accentColor = LiveGreen,
                 onSurfaceTap = {},
                 modifier = Modifier.fillMaxSize(),
                 overlayContent = {}
@@ -251,7 +258,7 @@ fun LiveFootballPlayerContainer(
             loadingLabel = "Connecting to live broadcast...",
             errorTitle = "Broadcast Interrupted",
             retryLabel = "Reconnect Live",
-            accentColor = EmeraldMatch,
+            accentColor = LiveGreen,
             onSurfaceTap = {
                 controlsVisible = !controlsVisible
                 interactionTick++
@@ -263,8 +270,8 @@ fun LiveFootballPlayerContainer(
             if (!controlsVisible && !controller.isBuffering && controller.playbackError == null) {
                 Surface(
                     shape = RoundedCornerShape(6.dp),
-                    color = Color.Black.copy(alpha = 0.68f),
-                    border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.7f)),
+                    color = PrimaryBackground.copy(alpha = 0.78f),
+                    border = BorderStroke(1.dp, LiveGreen.copy(alpha = 0.7f)),
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .then(
@@ -280,14 +287,14 @@ fun LiveFootballPlayerContainer(
                         Box(
                             modifier = Modifier
                                 .size(7.dp)
-                                .background(EmeraldMatch, CircleShape)
+                                .background(LiveGreen, CircleShape)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = "LIVE • $liveResolutionLabel",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = EmeraldMatch
+                            color = LiveGreen
                         )
                     }
                 }
@@ -303,8 +310,8 @@ fun LiveFootballPlayerContainer(
                     Box(modifier = Modifier.fillMaxSize()) {
                         Surface(
                             shape = CircleShape,
-                            color = Color.Black.copy(alpha = 0.72f),
-                            border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.7f)),
+                            color = PrimaryBackground.copy(alpha = 0.78f),
+                            border = BorderStroke(1.dp, LiveGreen.copy(alpha = 0.7f)),
                             modifier = Modifier
                                 .align(Alignment.CenterEnd)
                                 .padding(end = 16.dp)
@@ -322,7 +329,7 @@ fun LiveFootballPlayerContainer(
                                 Icon(
                                     imageVector = FontAwesomeIcons.Solid.Lock,
                                     contentDescription = "Unlock broadcast controls",
-                                    tint = EmeraldMatch,
+                                    tint = LiveGreen,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
@@ -332,7 +339,7 @@ fun LiveFootballPlayerContainer(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(Color.Black.copy(alpha = 0.22f))
+                            .background(PrimaryBackground.copy(alpha = 0.24f))
                     ) {
                         // Broadcast Top Overlay
                         Row(
@@ -340,7 +347,7 @@ fun LiveFootballPlayerContainer(
                                 .fillMaxWidth()
                                 .background(
                                     Brush.verticalGradient(
-                                        colors = listOf(Color.Black.copy(alpha = 0.86f), Color.Transparent)
+                                        colors = listOf(PrimaryBackground.copy(alpha = 0.88f), Color.Transparent)
                                     )
                                 )
                                 .then(
@@ -365,21 +372,21 @@ fun LiveFootballPlayerContainer(
                                     Icon(
                                         imageVector = FontAwesomeIcons.Solid.ArrowLeft,
                                         contentDescription = "Back",
-                                        tint = Color.White,
+                                        tint = PrimaryText,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
 
                                 Surface(
                                     shape = RoundedCornerShape(6.dp),
-                                    color = EmeraldMatch,
+                                    color = LiveGreen,
                                     modifier = Modifier.padding(end = 8.dp)
                                 ) {
                                     Text(
                                         text = "LIVE",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.ExtraBold,
-                                        color = Color.Black,
+                                        color = PrimaryBackground,
                                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                     )
                                 }
@@ -388,7 +395,7 @@ fun LiveFootballPlayerContainer(
                                     Text(
                                         text = activeTitle.ifBlank { "Live Football" },
                                         style = MaterialTheme.typography.titleSmall,
-                                        color = Color.White,
+                                        color = PrimaryText,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -396,7 +403,7 @@ fun LiveFootballPlayerContainer(
                                     Text(
                                         text = activeCompetition.ifBlank { "Matchday Broadcast" },
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = EmeraldMatch,
+                                        color = LiveGreen,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -416,7 +423,7 @@ fun LiveFootballPlayerContainer(
                                     Icon(
                                         imageVector = FontAwesomeIcons.Solid.Video,
                                         contentDescription = "Cast to TV",
-                                        tint = EmeraldMatch,
+                                        tint = LiveGreen,
                                         modifier = Modifier.size(15.dp)
                                     )
                                 }
@@ -430,7 +437,7 @@ fun LiveFootballPlayerContainer(
                                         Icon(
                                             imageVector = FontAwesomeIcons.Solid.Tv,
                                             contentDescription = "Floating mini window",
-                                            tint = EmeraldMatch,
+                                            tint = LiveGreen,
                                             modifier = Modifier.size(15.dp)
                                         )
                                     }
@@ -447,7 +454,7 @@ fun LiveFootballPlayerContainer(
                                     Icon(
                                         imageVector = FontAwesomeIcons.Solid.Unlock,
                                         contentDescription = "Lock controls",
-                                        tint = Color.White,
+                                        tint = PrimaryText,
                                         modifier = Modifier.size(15.dp)
                                     )
                                 }
@@ -464,7 +471,7 @@ fun LiveFootballPlayerContainer(
                                             FontAwesomeIcons.Solid.Expand
                                         },
                                         contentDescription = "Toggle fullscreen",
-                                        tint = Color.White,
+                                        tint = PrimaryText,
                                         modifier = Modifier.size(15.dp)
                                     )
                                 }
@@ -480,7 +487,7 @@ fun LiveFootballPlayerContainer(
                             ) {
                                 Surface(
                                     shape = CircleShape,
-                                    color = EmeraldMatch,
+                                    color = LiveGreen,
                                     shadowElevation = 6.dp
                                 ) {
                                     IconButton(
@@ -499,7 +506,7 @@ fun LiveFootballPlayerContainer(
                                                 FontAwesomeIcons.Solid.Play
                                             },
                                             contentDescription = if (controller.isPlaying) "Pause broadcast" else "Resume broadcast",
-                                            tint = Color.Black,
+                                            tint = PrimaryBackground,
                                             modifier = Modifier.size(20.dp)
                                         )
                                     }
@@ -507,8 +514,8 @@ fun LiveFootballPlayerContainer(
 
                                 Surface(
                                     shape = CircleShape,
-                                    color = Color.Black.copy(alpha = 0.6f),
-                                    border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.55f))
+                                    color = PrimaryBackground.copy(alpha = 0.72f),
+                                    border = BorderStroke(1.dp, LiveGreen.copy(alpha = 0.55f))
                                 ) {
                                     IconButton(
                                         onClick = {
@@ -522,7 +529,7 @@ fun LiveFootballPlayerContainer(
                                         Icon(
                                             imageVector = FontAwesomeIcons.Solid.SyncAlt,
                                             contentDescription = "Reconnect stream",
-                                            tint = Color.White,
+                                            tint = PrimaryText,
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }
@@ -536,7 +543,7 @@ fun LiveFootballPlayerContainer(
                                 .fillMaxWidth()
                                 .background(
                                     Brush.verticalGradient(
-                                        colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f))
+                                        colors = listOf(Color.Transparent, PrimaryBackground.copy(alpha = 0.9f))
                                     )
                                 )
                                 .padding(horizontal = 12.dp, vertical = 10.dp)
@@ -550,12 +557,8 @@ fun LiveFootballPlayerContainer(
                                     interactionTick++
                                 },
                                 shape = RoundedCornerShape(8.dp),
-                                color = if (controller.isAtLiveEdge) {
-                                    EmeraldMatch.copy(alpha = 0.22f)
-                                } else {
-                                    EmeraldMatch
-                                },
-                                border = BorderStroke(1.dp, EmeraldMatch),
+                                color = if (controller.isAtLiveEdge) LiveGreenContainer else LiveGreen,
+                                border = BorderStroke(1.dp, LiveGreen),
                                 modifier = Modifier.testTag("live_edge_pill")
                             ) {
                                 Row(
@@ -566,7 +569,7 @@ fun LiveFootballPlayerContainer(
                                         modifier = Modifier
                                             .size(7.dp)
                                             .background(
-                                                if (controller.isAtLiveEdge) EmeraldMatch else Color.Black,
+                                                if (controller.isAtLiveEdge) LiveGreen else PrimaryBackground,
                                                 CircleShape
                                             )
                                     )
@@ -575,7 +578,7 @@ fun LiveFootballPlayerContainer(
                                         text = if (controller.isAtLiveEdge) "AT LIVE EDGE" else "GO LIVE",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (controller.isAtLiveEdge) EmeraldMatch else Color.Black
+                                        color = if (controller.isAtLiveEdge) LiveGreen else PrimaryBackground
                                     )
                                 }
                             }
@@ -591,7 +594,7 @@ fun LiveFootballPlayerContainer(
                                         interactionTick++
                                     },
                                     testTag = "live_audio_only_chip",
-                                    accentColor = if (controller.isAudioOnly) EmeraldMatch else Color.White
+                                    accentColor = if (controller.isAudioOnly) LiveGreen else PrimaryText
                                 )
                                 HudActionChip(
                                     label = qualityHudText,
@@ -600,7 +603,7 @@ fun LiveFootballPlayerContainer(
                                         interactionTick++
                                     },
                                     testTag = "live_quality_chip",
-                                    accentColor = AmberPrimary
+                                    accentColor = PrimaryGold
                                 )
                                 HudActionChip(
                                     label = controller.resizeOption.label,
@@ -626,7 +629,7 @@ fun LiveFootballPlayerContainer(
                                             FontAwesomeIcons.Solid.VolumeUp
                                         },
                                         contentDescription = "Toggle match audio",
-                                        tint = if (controller.isMuted) MaterialTheme.colorScheme.error else Color.White,
+                                        tint = if (controller.isMuted) MaterialTheme.colorScheme.error else PrimaryText,
                                         modifier = Modifier.size(14.dp)
                                     )
                                 }
@@ -642,7 +645,7 @@ fun LiveFootballPlayerContainer(
         Box(
             modifier = modifier
                 .fillMaxSize()
-                .background(Color.Black)
+                .background(PrimaryBackground)
         ) {
             broadcastStage(Modifier.fillMaxSize())
         }
@@ -653,7 +656,7 @@ fun LiveFootballPlayerContainer(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(PrimaryBackground)
             .windowInsetsPadding(WindowInsets.statusBars)
             .windowInsetsPadding(WindowInsets.navigationBars)
     ) {
@@ -662,8 +665,8 @@ fun LiveFootballPlayerContainer(
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             shape = RoundedCornerShape(18.dp),
-            color = Color.Black,
-            border = BorderStroke(1.5.dp, EmeraldMatch.copy(alpha = 0.72f)),
+            color = PrimaryBackground,
+            border = BorderStroke(1.2.dp, LiveGreen.copy(alpha = 0.72f)),
             shadowElevation = 10.dp
         ) {
             broadcastStage(
@@ -682,9 +685,9 @@ fun LiveFootballPlayerContainer(
         ) {
             // Broadcast Header Card
             Card(
-                shape = MaterialTheme.shapes.large,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.45f))
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = CardSurface),
+                border = BorderStroke(1.dp, CharcoalBorder)
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -697,8 +700,8 @@ fun LiveFootballPlayerContainer(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(6.dp),
-                            color = EmeraldMatch.copy(alpha = 0.16f),
-                            border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.55f))
+                            color = LiveGreenContainer,
+                            border = BorderStroke(1.dp, LiveGreen.copy(alpha = 0.55f))
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -707,7 +710,7 @@ fun LiveFootballPlayerContainer(
                                 Icon(
                                     imageVector = FontAwesomeIcons.Solid.BroadcastTower,
                                     contentDescription = null,
-                                    tint = EmeraldMatch,
+                                    tint = LiveGreen,
                                     modifier = Modifier.size(11.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
@@ -717,20 +720,21 @@ fun LiveFootballPlayerContainer(
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 10.sp,
                                     letterSpacing = 1.1.sp,
-                                    color = EmeraldMatch
+                                    color = LiveGreen
                                 )
                             }
                         }
 
                         Surface(
                             shape = RoundedCornerShape(6.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer
+                            color = ElevatedSurface,
+                            border = BorderStroke(1.dp, CharcoalBorder)
                         ) {
                             Text(
                                 text = liveResolutionLabel,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = PrimaryGold,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                         }
@@ -739,13 +743,13 @@ fun LiveFootballPlayerContainer(
                     Text(
                         text = activeTitle.ifBlank { "Live Football Broadcast" },
                         style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = PrimaryText,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = activeCompetition.ifBlank { "Matchday Live" },
                         style = MaterialTheme.typography.bodyMedium,
-                        color = EmeraldMatch,
+                        color = LiveGreen,
                         fontWeight = FontWeight.Medium
                     )
 
@@ -755,6 +759,12 @@ fun LiveFootballPlayerContainer(
                     ) {
                         OutlinedButton(
                             onClick = { controller.retry() },
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, CharcoalBorder),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = ElevatedSurface,
+                                contentColor = PrimaryText
+                            ),
                             contentPadding = PaddingValues(horizontal = 10.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -771,9 +781,10 @@ fun LiveFootballPlayerContainer(
                         Button(
                             onClick = toggleFullscreen,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = EmeraldMatch,
-                                contentColor = Color.Black
+                                containerColor = LiveGreen,
+                                contentColor = PrimaryBackground
                             ),
+                            shape = RoundedCornerShape(12.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -795,6 +806,12 @@ fun LiveFootballPlayerContainer(
                     ) {
                         OutlinedButton(
                             onClick = { controller.cycleQualityPreset() },
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, CharcoalBorder),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = ElevatedSurface,
+                                contentColor = PrimaryText
+                            ),
                             contentPadding = PaddingValues(horizontal = 8.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -804,7 +821,7 @@ fun LiveFootballPlayerContainer(
                             Icon(
                                 imageVector = FontAwesomeIcons.Solid.SlidersH,
                                 contentDescription = null,
-                                tint = AmberPrimary,
+                                tint = PrimaryGold,
                                 modifier = Modifier.size(13.dp)
                             )
                             Spacer(modifier = Modifier.width(5.dp))
@@ -814,6 +831,12 @@ fun LiveFootballPlayerContainer(
                         if (pipSupported) {
                             OutlinedButton(
                                 onClick = enterMiniWindow,
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, CharcoalBorder),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = ElevatedSurface,
+                                    contentColor = PrimaryText
+                                ),
                                 contentPadding = PaddingValues(horizontal = 8.dp),
                                 modifier = Modifier
                                     .weight(1f)
@@ -823,7 +846,7 @@ fun LiveFootballPlayerContainer(
                                 Icon(
                                     imageVector = FontAwesomeIcons.Solid.Tv,
                                     contentDescription = null,
-                                    tint = EmeraldMatch,
+                                    tint = LiveGreen,
                                     modifier = Modifier.size(13.dp)
                                 )
                                 Spacer(modifier = Modifier.width(5.dp))
@@ -833,11 +856,16 @@ fun LiveFootballPlayerContainer(
 
                         OutlinedButton(
                             onClick = { controller.toggleBackgroundPlay() },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = ElevatedSurface,
+                                contentColor = if (controller.backgroundPlayEnabled) LiveGreen else SecondaryText
+                            ),
                             contentPadding = PaddingValues(horizontal = 8.dp),
                             border = BorderStroke(
                                 1.dp,
-                                if (controller.backgroundPlayEnabled) EmeraldMatch.copy(alpha = 0.7f)
-                                else MaterialTheme.colorScheme.outlineVariant
+                                if (controller.backgroundPlayEnabled) LiveGreen.copy(alpha = 0.7f)
+                                else CharcoalBorder
                             ),
                             modifier = Modifier
                                 .weight(1f)
@@ -847,13 +875,13 @@ fun LiveFootballPlayerContainer(
                             Icon(
                                 imageVector = FontAwesomeIcons.Solid.VolumeUp,
                                 contentDescription = null,
-                                tint = if (controller.backgroundPlayEnabled) EmeraldMatch else MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = if (controller.backgroundPlayEnabled) LiveGreen else SecondaryText,
                                 modifier = Modifier.size(13.dp)
                             )
                             Spacer(modifier = Modifier.width(5.dp))
                             Text(
                                 text = if (controller.backgroundPlayEnabled) "Bg: ON" else "Bg: OFF",
-                                color = if (controller.backgroundPlayEnabled) EmeraldMatch else MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (controller.backgroundPlayEnabled) LiveGreen else SecondaryText,
                                 maxLines = 1
                             )
                         }
@@ -866,10 +894,15 @@ fun LiveFootballPlayerContainer(
                     ) {
                         OutlinedButton(
                             onClick = { controller.toggleAudioOnly() },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = ElevatedSurface,
+                                contentColor = if (controller.isAudioOnly) LiveGreen else PrimaryText
+                            ),
                             contentPadding = PaddingValues(horizontal = 10.dp),
                             border = BorderStroke(
                                 1.dp,
-                                if (controller.isAudioOnly) EmeraldMatch else MaterialTheme.colorScheme.outlineVariant
+                                if (controller.isAudioOnly) LiveGreen else CharcoalBorder
                             ),
                             modifier = Modifier
                                 .weight(1f)
@@ -879,21 +912,21 @@ fun LiveFootballPlayerContainer(
                             Icon(
                                 imageVector = FontAwesomeIcons.Solid.Headphones,
                                 contentDescription = null,
-                                tint = if (controller.isAudioOnly) EmeraldMatch else MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = if (controller.isAudioOnly) LiveGreen else SecondaryText,
                                 modifier = Modifier.size(13.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = if (controller.isAudioOnly) "Audio-Only: ON" else "Audio-Only Mode",
-                                color = if (controller.isAudioOnly) EmeraldMatch else MaterialTheme.colorScheme.onSurface,
+                                color = if (controller.isAudioOnly) LiveGreen else PrimaryText,
                                 maxLines = 1
                             )
                         }
 
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                            color = ElevatedSurface,
+                            border = BorderStroke(1.dp, CharcoalBorder)
                         ) {
                             Text(
                                 text = DataUsageEstimator.formatHourlyEstimate(
@@ -903,9 +936,9 @@ fun LiveFootballPlayerContainer(
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (controller.isAudioOnly || controller.autoDataSaverApplied) {
-                                    EmeraldMatch
+                                    LiveGreen
                                 } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                    SecondaryText
                                 },
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 14.dp)
                             )
@@ -913,8 +946,6 @@ fun LiveFootballPlayerContainer(
                     }
                 }
             }
-
-
 
             // Switch Broadcast Channel Strip
             if (liveChannels.size > 1) {
@@ -926,13 +957,13 @@ fun LiveFootballPlayerContainer(
                         Icon(
                             imageVector = FontAwesomeIcons.Solid.Tv,
                             contentDescription = null,
-                            tint = EmeraldMatch,
+                            tint = LiveGreen,
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
                             text = "Switch Live Match Channel",
                             style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = PrimaryText
                         )
                     }
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -949,17 +980,13 @@ fun LiveFootballPlayerContainer(
                                         activeStreamUrl = channel.streamUrl
                                     }
                                     .testTag("switch_channel_${channel.id}"),
-                                shape = MaterialTheme.shapes.medium,
+                                shape = RoundedCornerShape(14.dp),
                                 colors = CardDefaults.cardColors(
-                                    containerColor = if (selected) {
-                                        EmeraldMatch.copy(alpha = 0.14f)
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceVariant
-                                    }
+                                    containerColor = if (selected) LiveGreenContainer else CardSurface
                                 ),
                                 border = BorderStroke(
                                     width = if (selected) 1.4.dp else 1.dp,
-                                    color = if (selected) EmeraldMatch else MaterialTheme.colorScheme.outlineVariant
+                                    color = if (selected) LiveGreen else CharcoalBorder
                                 )
                             ) {
                                 Column(
@@ -969,20 +996,20 @@ fun LiveFootballPlayerContainer(
                                     Text(
                                         text = if (selected) "WATCHING NOW" else channel.kickoffInfo.ifBlank { "LIVE" },
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (selected) EmeraldMatch else MaterialTheme.colorScheme.primary,
+                                        color = if (selected) LiveGreen else PrimaryGold,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
                                         text = channel.matchTitle,
                                         style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.onSurface,
+                                        color = PrimaryText,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
                                         text = channel.competition,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = SecondaryText,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -1014,23 +1041,23 @@ fun LiveFootballPlayerContainer(
                         Icon(
                             imageVector = FontAwesomeIcons.Solid.Futbol,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = PrimaryGold,
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
                             text = "Live Matchday Scores",
                             style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = PrimaryText
                         )
                     }
                     highlightMatches.forEach { match ->
                         val isLive = match.phase == MatchStatusPhase.LIVE
                         Card(
-                            shape = MaterialTheme.shapes.medium,
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = CardDefaults.cardColors(containerColor = CardSurface),
                             border = BorderStroke(
                                 1.dp,
-                                if (isLive) EmeraldMatch.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant
+                                if (isLive) LiveGreen.copy(alpha = 0.65f) else CharcoalBorder
                             )
                         ) {
                             Row(
@@ -1044,13 +1071,13 @@ fun LiveFootballPlayerContainer(
                                     Text(
                                         text = "${match.homeShort} vs ${match.awayShort}",
                                         style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.onSurface,
+                                        color = PrimaryText,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
                                         text = match.leagueName,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = SecondaryText,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -1063,17 +1090,16 @@ fun LiveFootballPlayerContainer(
                                         text = "${match.homeScore} - ${match.awayScore}",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (isLive) EmeraldMatch else MaterialTheme.colorScheme.onSurface
+                                        color = if (isLive) LiveGreen else PrimaryText
                                     )
                                     Surface(
                                         shape = RoundedCornerShape(6.dp),
-                                        color = if (isLive) EmeraldMatch.copy(alpha = 0.18f)
-                                        else MaterialTheme.colorScheme.surfaceContainer
+                                        color = if (isLive) LiveGreenContainer else ElevatedSurface
                                     ) {
                                         Text(
                                             text = if (isLive && match.clockLabel.isNotBlank()) match.clockLabel else match.statusLabel,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = if (isLive) EmeraldMatch else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            color = if (isLive) LiveGreen else SecondaryText,
                                             fontWeight = FontWeight.Bold,
                                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                                         )

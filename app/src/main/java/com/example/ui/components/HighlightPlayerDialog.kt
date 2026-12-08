@@ -80,7 +80,14 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.data.repository.FootballHighlightsParser
 import com.example.model.FootballHighlight
 import com.example.player.RadioAudioManager
-import com.example.ui.theme.EmeraldMatch
+import com.example.ui.theme.CardSurface
+import com.example.ui.theme.CharcoalBorder
+import com.example.ui.theme.LiveGreen
+import com.example.ui.theme.LiveGreenContainer
+import com.example.ui.theme.PrimaryBackground
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryBackground
+import com.example.ui.theme.SecondaryText
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.CheckCircle
@@ -280,7 +287,7 @@ fun HighlightWebViewViewport(
 
     Box(
         modifier = modifier
-            .background(Color.Black)
+            .background(PrimaryBackground)
             .testTag("highlight_custom_player_container"),
         contentAlignment = Alignment.Center
     ) {
@@ -288,7 +295,7 @@ fun HighlightWebViewViewport(
             Text(
                 text = "Match highlight stream unavailable",
                 style = MaterialTheme.typography.bodyMedium,
-                color = Color.White,
+                color = PrimaryText,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(16.dp)
             )
@@ -573,7 +580,7 @@ fun HighlightWebViewViewport(
                             .align(Alignment.TopCenter)
                             .background(
                                 Brush.verticalGradient(
-                                    colors = listOf(Color.Black.copy(alpha = 0.85f), Color.Transparent)
+                                    colors = listOf(PrimaryBackground.copy(alpha = 0.88f), Color.Transparent)
                                 )
                             )
                             .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -585,7 +592,7 @@ fun HighlightWebViewViewport(
                                 text = highlight.competition.ifBlank { "MATCH HIGHLIGHT" }.uppercase(),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = EmeraldMatch,
+                                color = LiveGreen,
                                 fontSize = 11.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -594,22 +601,22 @@ fun HighlightWebViewViewport(
                                 text = highlight.title,
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White,
+                                color = PrimaryText,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
                         Surface(
                             shape = RoundedCornerShape(6.dp),
-                            color = EmeraldMatch.copy(alpha = 0.2f),
-                            border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.6f))
+                            color = LiveGreenContainer,
+                            border = BorderStroke(1.dp, LiveGreen.copy(alpha = 0.7f))
                         ) {
                             Text(
                                 text = "SILVERSCREEN HD",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.ExtraBold,
                                 fontSize = 9.sp,
-                                color = EmeraldMatch,
+                                color = LiveGreen,
                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                             )
                         }
@@ -624,8 +631,8 @@ fun HighlightWebViewViewport(
                         Surface(
                             onClick = { seekBy(-10f) },
                             shape = CircleShape,
-                            color = Color.Black.copy(alpha = 0.65f),
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.3f)),
+                            color = PrimaryBackground.copy(alpha = 0.72f),
+                            border = BorderStroke(1.dp, PrimaryText.copy(alpha = 0.3f)),
                             modifier = Modifier.size(46.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -633,13 +640,13 @@ fun HighlightWebViewViewport(
                                     Icon(
                                         imageVector = FontAwesomeIcons.Solid.Undo,
                                         contentDescription = "Rewind 10 seconds",
-                                        tint = Color.White,
+                                        tint = PrimaryText,
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Text(
                                         text = "10s",
                                         fontSize = 9.sp,
-                                        color = Color.White,
+                                        color = PrimaryText,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -649,7 +656,7 @@ fun HighlightWebViewViewport(
                         Surface(
                             onClick = togglePlay,
                             shape = CircleShape,
-                            color = EmeraldMatch,
+                            color = LiveGreen,
                             modifier = Modifier
                                 .size(62.dp)
                                 .testTag("highlight_custom_play_pause")
@@ -662,7 +669,7 @@ fun HighlightWebViewViewport(
                                         else -> FontAwesomeIcons.Solid.Play
                                     },
                                     contentDescription = if (isPlaying) "Pause" else "Play",
-                                    tint = Color.Black,
+                                    tint = PrimaryBackground,
                                     modifier = Modifier.size(24.dp)
                                 )
                             }
@@ -671,8 +678,8 @@ fun HighlightWebViewViewport(
                         Surface(
                             onClick = { seekBy(10f) },
                             shape = CircleShape,
-                            color = Color.Black.copy(alpha = 0.65f),
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.3f)),
+                            color = PrimaryBackground.copy(alpha = 0.72f),
+                            border = BorderStroke(1.dp, PrimaryText.copy(alpha = 0.3f)),
                             modifier = Modifier.size(46.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -680,13 +687,13 @@ fun HighlightWebViewViewport(
                                     Icon(
                                         imageVector = FontAwesomeIcons.Solid.Redo,
                                         contentDescription = "Forward 10 seconds",
-                                        tint = Color.White,
+                                        tint = PrimaryText,
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Text(
                                         text = "10s",
                                         fontSize = 9.sp,
-                                        color = Color.White,
+                                        color = PrimaryText,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -701,7 +708,7 @@ fun HighlightWebViewViewport(
                             .align(Alignment.BottomCenter)
                             .background(
                                 Brush.verticalGradient(
-                                    colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.9f))
+                                    colors = listOf(Color.Transparent, PrimaryBackground.copy(alpha = 0.92f))
                                 )
                             )
                             .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -725,9 +732,9 @@ fun HighlightWebViewViewport(
                             },
                             valueRange = 0f..maxDuration,
                             colors = SliderDefaults.colors(
-                                thumbColor = EmeraldMatch,
-                                activeTrackColor = EmeraldMatch,
-                                inactiveTrackColor = Color.White.copy(alpha = 0.25f)
+                                thumbColor = LiveGreen,
+                                activeTrackColor = LiveGreen,
+                                inactiveTrackColor = PrimaryText.copy(alpha = 0.25f)
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -753,7 +760,7 @@ fun HighlightWebViewViewport(
                                     Icon(
                                         imageVector = if (isPlaying) FontAwesomeIcons.Solid.Pause else FontAwesomeIcons.Solid.Play,
                                         contentDescription = if (isPlaying) "Pause" else "Play",
-                                        tint = Color.White,
+                                        tint = PrimaryText,
                                         modifier = Modifier.size(15.dp)
                                     )
                                 }
@@ -761,7 +768,7 @@ fun HighlightWebViewViewport(
                                 Text(
                                     text = "${formatHighlightDuration(displayPos)} / ${formatHighlightDuration(durationSeconds)}",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White,
+                                    color = PrimaryText,
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
@@ -777,7 +784,7 @@ fun HighlightWebViewViewport(
                                     Icon(
                                         imageVector = if (isMuted) FontAwesomeIcons.Solid.VolumeMute else FontAwesomeIcons.Solid.VolumeUp,
                                         contentDescription = if (isMuted) "Unmute" else "Mute",
-                                        tint = if (isMuted) EmeraldMatch else Color.White,
+                                        tint = if (isMuted) LiveGreen else PrimaryText,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
@@ -790,7 +797,7 @@ fun HighlightWebViewViewport(
                                         Icon(
                                             imageVector = if (isFullscreen) FontAwesomeIcons.Solid.Compress else FontAwesomeIcons.Solid.Expand,
                                             contentDescription = if (isFullscreen) "Exit Fullscreen" else "Fullscreen",
-                                            tint = EmeraldMatch,
+                                            tint = LiveGreen,
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }
@@ -805,8 +812,8 @@ fun HighlightWebViewViewport(
             if (isLoadingVideo && !hasLoadError) {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = Color(0xCC0B1120),
-                    border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.6f)),
+                    color = SecondaryBackground.copy(alpha = 0.9f),
+                    border = BorderStroke(1.dp, LiveGreen.copy(alpha = 0.6f)),
                     modifier = Modifier.testTag("highlight_loading_pill")
                 ) {
                     Row(
@@ -815,7 +822,7 @@ fun HighlightWebViewViewport(
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         CircularProgressIndicator(
-                            color = EmeraldMatch,
+                            color = LiveGreen,
                             strokeWidth = 3.dp,
                             modifier = Modifier
                                 .size(26.dp)
@@ -824,7 +831,7 @@ fun HighlightWebViewViewport(
                         Text(
                             text = loadingStatusText,
                             style = MaterialTheme.typography.labelLarge,
-                            color = Color.White,
+                            color = PrimaryText,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
@@ -835,7 +842,7 @@ fun HighlightWebViewViewport(
             if (hasLoadError) {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = Color(0xE60B1120),
+                    color = SecondaryBackground.copy(alpha = 0.94f),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.7f)),
                     modifier = Modifier.padding(16.dp)
                 ) {
@@ -853,15 +860,16 @@ fun HighlightWebViewViewport(
                         Text(
                             text = errorMessage.ifBlank { "Unable to stream this highlight right now." },
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color.White,
+                            color = PrimaryText,
                             textAlign = TextAlign.Center
                         )
                         Button(
                             onClick = onRetry,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = EmeraldMatch,
-                                contentColor = Color.Black
+                                containerColor = LiveGreen,
+                                contentColor = PrimaryBackground
                             ),
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.height(42.dp)
                         ) {
                             Icon(
@@ -904,16 +912,16 @@ fun HighlightPlayerDialog(
             decorFitsSystemWindows = !isFullscreen
         )
     ) {
-        Box(
+        Surface(
+            shape = if (isFullscreen) RoundedCornerShape(0.dp) else RoundedCornerShape(18.dp),
+            color = CardSurface,
+            border = if (isFullscreen) null else BorderStroke(1.dp, CharcoalBorder),
             modifier = if (isFullscreen) {
-                Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.surface)
+                Modifier.fillMaxSize()
             } else {
                 Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 16.dp)
-                    .background(MaterialTheme.colorScheme.surface)
             }
         ) {
             Column(
@@ -934,14 +942,14 @@ fun HighlightPlayerDialog(
                     ) {
                         Surface(
                             shape = CircleShape,
-                            color = EmeraldMatch.copy(alpha = 0.15f),
+                            color = LiveGreenContainer,
                             modifier = Modifier.size(34.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = FontAwesomeIcons.Solid.Video,
                                     contentDescription = null,
-                                    tint = EmeraldMatch,
+                                    tint = LiveGreen,
                                     modifier = Modifier.size(15.dp)
                                 )
                             }
@@ -950,7 +958,7 @@ fun HighlightPlayerDialog(
                             Text(
                                 text = highlight.competition,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = EmeraldMatch,
+                                color = LiveGreen,
                                 fontWeight = FontWeight.ExtraBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -958,7 +966,7 @@ fun HighlightPlayerDialog(
                             Text(
                                 text = highlight.title,
                                 style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = PrimaryText,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = if (isFullscreen) 1 else 2,
                                 overflow = TextOverflow.Ellipsis
@@ -975,7 +983,7 @@ fun HighlightPlayerDialog(
                         Icon(
                             imageVector = FontAwesomeIcons.Solid.Times,
                             contentDescription = "Close highlight",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = SecondaryText,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -1008,13 +1016,13 @@ fun HighlightPlayerDialog(
                     Icon(
                         imageVector = FontAwesomeIcons.Solid.CheckCircle,
                         contentDescription = null,
-                        tint = EmeraldMatch,
+                        tint = LiveGreen,
                         modifier = Modifier.size(13.dp)
                     )
                     Text(
                         text = "${highlight.sourceName} • Verified Official Broadcast",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = SecondaryText,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1029,6 +1037,8 @@ fun HighlightPlayerDialog(
                 ) {
                     OutlinedButton(
                         onClick = { reloadToken++ },
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, CharcoalBorder),
                         modifier = Modifier
                             .weight(0.9f)
                             .height(48.dp)
@@ -1046,9 +1056,10 @@ fun HighlightPlayerDialog(
                     Button(
                         onClick = { isFullscreen = !isFullscreen },
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = EmeraldMatch,
-                            contentColor = Color.Black
+                            containerColor = LiveGreen,
+                            contentColor = PrimaryBackground
                         ),
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .weight(1.5f)
                             .height(48.dp)
@@ -1072,6 +1083,8 @@ fun HighlightPlayerDialog(
 
                     OutlinedButton(
                         onClick = onDismiss,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, CharcoalBorder),
                         modifier = Modifier
                             .weight(0.9f)
                             .height(48.dp)

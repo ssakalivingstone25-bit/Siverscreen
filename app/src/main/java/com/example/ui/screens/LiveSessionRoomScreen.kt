@@ -88,8 +88,20 @@ import com.example.ui.components.TikTokEmojiFountainOverlay
 import com.example.ui.components.ViewfinderHudOverlay
 import com.example.ui.components.WatchPartyChatCard
 import com.example.ui.components.liveFormatAccent
-import com.example.ui.theme.AmberPrimary
-import com.example.ui.theme.EmeraldMatch
+import com.example.ui.theme.CardSurface
+import com.example.ui.theme.CharcoalBorder
+import com.example.ui.theme.ElevatedSurface
+import com.example.ui.theme.ErrorContainer
+import com.example.ui.theme.ErrorOnContainer
+import com.example.ui.theme.ErrorRed
+import com.example.ui.theme.GoldContainer
+import com.example.ui.theme.LiveGreen
+import com.example.ui.theme.LiveGreenContainer
+import com.example.ui.theme.PrimaryBackground
+import com.example.ui.theme.PrimaryGold
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryBackground
+import com.example.ui.theme.SecondaryText
 import com.example.ui.viewmodel.ActiveLiveStageUiState
 import com.example.util.MediaShareHelper
 import compose.icons.FontAwesomeIcons
@@ -274,9 +286,9 @@ fun LiveSessionRoomScreen(
                     Surface(
                         shape = RoundedCornerShape(6.dp),
                         color = if (session.status == LiveSessionStatus.LIVE) {
-                            EmeraldMatch.copy(alpha = 0.18f)
+                            LiveGreenContainer
                         } else {
-                            AmberPrimary.copy(alpha = 0.16f)
+                            GoldContainer
                         }
                     ) {
                         Text(
@@ -284,7 +296,7 @@ fun LiveSessionRoomScreen(
                             style = MaterialTheme.typography.labelSmall,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            color = if (session.status == LiveSessionStatus.LIVE) EmeraldMatch else AmberPrimary,
+                            color = if (session.status == LiveSessionStatus.LIVE) LiveGreen else PrimaryGold,
                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                         )
                     }
@@ -292,7 +304,7 @@ fun LiveSessionRoomScreen(
                         Icon(
                             imageVector = FontAwesomeIcons.Solid.Lock,
                             contentDescription = "Private Stage",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = SecondaryText,
                             modifier = Modifier.size(11.dp)
                         )
                     }
@@ -307,7 +319,7 @@ fun LiveSessionRoomScreen(
                     text = session.title,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = PrimaryText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -317,10 +329,10 @@ fun LiveSessionRoomScreen(
                 Button(
                     onClick = onGoLiveFromScheduled,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = EmeraldMatch,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
+                        containerColor = LiveGreen,
+                        contentColor = PrimaryBackground
                     ),
-                    shape = MaterialTheme.shapes.small,
+                    shape = RoundedCornerShape(10.dp),
                     contentPadding = PaddingValues(horizontal = 10.dp),
                     modifier = Modifier
                         .height(40.dp)
@@ -333,8 +345,8 @@ fun LiveSessionRoomScreen(
             Surface(
                 onClick = { onLeaveOrEnd(stageState.isHost) },
                 shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.errorContainer,
-                border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f)),
+                color = ErrorContainer,
+                border = BorderStroke(0.75.dp, ErrorRed.copy(alpha = 0.65f)),
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
                     .testTag("room_leave_end_button")
@@ -347,14 +359,14 @@ fun LiveSessionRoomScreen(
                     Icon(
                         imageVector = FontAwesomeIcons.Solid.Times,
                         contentDescription = stringResource(R.string.cd_leave_stage),
-                        tint = MaterialTheme.colorScheme.onErrorContainer,
+                        tint = ErrorOnContainer,
                         modifier = Modifier.size(12.dp)
                     )
                     Text(
                         text = if (stageState.isHost) "End" else "Leave",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onErrorContainer
+                        color = ErrorOnContainer
                     )
                 }
             }
@@ -367,8 +379,8 @@ fun LiveSessionRoomScreen(
                 .padding(horizontal = 16.dp)
                 .height(if (stageState.isCameraOn && hasCameraPerm && showRoomBoothFx) 188.dp else 212.dp)
                 .testTag("room_spotlight_viewport"),
-            shape = MaterialTheme.shapes.large,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = SecondaryBackground),
             border = BorderStroke(1.dp, accent.copy(alpha = 0.55f))
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
@@ -498,20 +510,20 @@ fun LiveSessionRoomScreen(
                     .padding(horizontal = 16.dp),
                 shape = RoundedCornerShape(10.dp),
                 color = if (isHardwareErr) {
-                    MaterialTheme.colorScheme.errorContainer
+                    ErrorContainer
                 } else {
-                    EmeraldMatch.copy(alpha = 0.14f)
+                    LiveGreenContainer
                 },
                 border = BorderStroke(
                     0.75.dp,
-                    if (isHardwareErr) MaterialTheme.colorScheme.error else EmeraldMatch
+                    if (isHardwareErr) ErrorRed else LiveGreen
                 )
             ) {
                 Text(
                     text = statusBanner,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (isHardwareErr) MaterialTheme.colorScheme.onErrorContainer else EmeraldMatch,
+                    color = if (isHardwareErr) ErrorOnContainer else LiveGreen,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
@@ -527,7 +539,7 @@ fun LiveSessionRoomScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
                 shape = RoundedCornerShape(14.dp),
-                color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.88f),
+                color = SecondaryBackground.copy(alpha = 0.94f),
                 border = BorderStroke(0.75.dp, accent.copy(alpha = 0.55f))
             ) {
                 Box(modifier = Modifier.padding(vertical = 10.dp)) {
@@ -581,10 +593,10 @@ fun LiveSessionRoomScreen(
                 Surface(
                     onClick = { selectedConsoleTabIndex = idx },
                     shape = RoundedCornerShape(10.dp),
-                    color = if (selected) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant,
+                    color = if (selected) accent.copy(alpha = 0.16f) else CardSurface,
                     border = BorderStroke(
-                        width = if (selected) 1.dp else 0.5.dp,
-                        color = if (selected) accent else MaterialTheme.colorScheme.outlineVariant
+                        width = if (selected) 1.dp else 0.75.dp,
+                        color = if (selected) accent else CharcoalBorder
                     ),
                     modifier = Modifier
                         .weight(1f)
@@ -598,7 +610,7 @@ fun LiveSessionRoomScreen(
                             text = "${tab.label}$queueBadge",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (selected) accent else SecondaryText,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -672,8 +684,8 @@ fun LiveSessionRoomScreen(
                 Surface(
                     onClick = { onTriggerEmojiBurst(emoji) },
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+                    color = CardSurface,
+                    border = BorderStroke(0.75.dp, CharcoalBorder),
                     modifier = Modifier
                         .weight(1f)
                         .height(34.dp)
@@ -767,7 +779,7 @@ private fun LiveStageRemoteStreamViewport(
         )
         Surface(
             shape = RoundedCornerShape(8.dp),
-            color = MaterialTheme.colorScheme.background.copy(alpha = 0.78f),
+            color = PrimaryBackground.copy(alpha = 0.8f),
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .padding(10.dp)
@@ -776,7 +788,7 @@ private fun LiveStageRemoteStreamViewport(
                 text = "HD FEED • $qualityBadge",
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
-                color = EmeraldMatch,
+                color = LiveGreen,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
             )
         }
@@ -784,7 +796,7 @@ private fun LiveStageRemoteStreamViewport(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.92f))
+                    .background(SecondaryBackground.copy(alpha = 0.94f))
                     .padding(16.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -795,7 +807,7 @@ private fun LiveStageRemoteStreamViewport(
                     Text(
                         text = errText,
                         style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.error,
+                        color = ErrorRed,
                         fontWeight = FontWeight.Bold
                     )
                     OutlinedButton(
@@ -804,7 +816,9 @@ private fun LiveStageRemoteStreamViewport(
                             player.setMediaItem(MediaItem.fromUri(streamUrl))
                             player.prepare()
                             player.playWhenReady = true
-                        }
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, CharcoalBorder)
                     ) {
                         Text("Retry Stream")
                     }
@@ -828,8 +842,8 @@ private fun AgendaChapterTicker(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant)
+        color = CardSurface,
+        border = BorderStroke(0.75.dp, CharcoalBorder)
     ) {
         Row(
             modifier = Modifier
@@ -842,13 +856,13 @@ private fun AgendaChapterTicker(
                 text = "CH ${idx + 1}/$total",
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.ExtraBold,
-                color = MaterialTheme.colorScheme.primary
+                color = PrimaryGold
             )
             Text(
                 text = currentTitle,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = PrimaryText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
@@ -903,7 +917,7 @@ private fun StageAndQueuePanel(
             Text(
                 text = "Participants joining this ${session.format.label} will appear here in real time.",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = SecondaryText
             )
         }
         return
@@ -919,10 +933,10 @@ private fun StageAndQueuePanel(
         items(ordered, key = { it.userId }) { p ->
             Surface(
                 shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant,
+                color = CardSurface,
                 border = BorderStroke(
-                    width = if (p.handRaised) 1.25.dp else 0.5.dp,
-                    color = if (p.handRaised) AmberPrimary else MaterialTheme.colorScheme.outlineVariant
+                    width = if (p.handRaised) 1.25.dp else 0.75.dp,
+                    color = if (p.handRaised) PrimaryGold else CharcoalBorder
                 )
             ) {
                 Row(
@@ -941,20 +955,21 @@ private fun StageAndQueuePanel(
                                 text = p.displayName.ifBlank { "Member" },
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
+                                color = PrimaryText,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = p.role.label,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (p.role == StageRole.LISTENER) MaterialTheme.colorScheme.onSurfaceVariant else EmeraldMatch
+                                color = if (p.role == StageRole.LISTENER) SecondaryText else LiveGreen
                             )
                         }
                         if (p.handRaised) {
                             Text(
                                 text = "✋ Hand raised to speak",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = AmberPrimary,
+                                color = PrimaryGold,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
@@ -964,12 +979,17 @@ private fun StageAndQueuePanel(
                         if (p.role == StageRole.LISTENER) {
                             Button(
                                 onClick = { onPromoteToCoHost(p) },
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = PrimaryGold,
+                                    contentColor = PrimaryBackground
+                                ),
                                 contentPadding = PaddingValues(horizontal = 10.dp),
                                 modifier = Modifier
                                     .height(40.dp)
                                     .testTag("promote_cohost_${p.userId}")
                             ) {
-                                Text("Invite to Stage", style = MaterialTheme.typography.labelSmall)
+                                Text("Invite to Stage", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                             }
                         } else {
                             IconButton(
@@ -979,12 +999,14 @@ private fun StageAndQueuePanel(
                                 Icon(
                                     imageVector = if (p.muted) FontAwesomeIcons.Solid.VolumeMute else FontAwesomeIcons.Solid.Microphone,
                                     contentDescription = "Mute or unmute speaker",
-                                    tint = if (p.muted) MaterialTheme.colorScheme.onSurfaceVariant else EmeraldMatch,
+                                    tint = if (p.muted) SecondaryText else LiveGreen,
                                     modifier = Modifier.size(14.dp)
                                 )
                             }
                             OutlinedButton(
                                 onClick = { onMoveToAudience(p) },
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, CharcoalBorder),
                                 contentPadding = PaddingValues(horizontal = 10.dp),
                                 modifier = Modifier.height(40.dp)
                             ) {
@@ -1018,17 +1040,17 @@ private fun AgendaAndTakesPanel(
                     text = "LIVE CHAPTERS",
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.primary
+                    color = PrimaryGold
                 )
             }
             itemsIndexed(session.agendaItems, key = { idx, item -> "ch_${idx}_$item" }) { idx, chapter ->
                 val isCurrent = idx == session.activeAgendaIndex
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = if (isCurrent) EmeraldMatch.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant,
+                    color = if (isCurrent) LiveGreenContainer else CardSurface,
                     border = BorderStroke(
                         0.75.dp,
-                        if (isCurrent) EmeraldMatch else MaterialTheme.colorScheme.outlineVariant
+                        if (isCurrent) LiveGreen else CharcoalBorder
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1045,19 +1067,20 @@ private fun AgendaAndTakesPanel(
                             text = "${idx + 1}.",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
-                            color = if (isCurrent) EmeraldMatch else MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (isCurrent) LiveGreen else SecondaryText
                         )
                         Text(
                             text = chapter,
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                            color = PrimaryText,
                             modifier = Modifier.weight(1f)
                         )
                         if (isCurrent) {
                             Icon(
                                 imageVector = FontAwesomeIcons.Solid.CheckCircle,
                                 contentDescription = "Active chapter",
-                                tint = EmeraldMatch,
+                                tint = LiveGreen,
                                 modifier = Modifier.size(14.dp)
                             )
                         }
@@ -1073,15 +1096,15 @@ private fun AgendaAndTakesPanel(
                     text = "STUDIO HD RECORDINGS",
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.primary
+                    color = PrimaryGold
                 )
             }
             items(localTakes, key = { it.id }) { take ->
                 Surface(
                     onClick = { onPlayLocalTake(take) },
                     shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant)
+                    color = CardSurface,
+                    border = BorderStroke(0.75.dp, CharcoalBorder)
                 ) {
                     Row(
                         modifier = Modifier
@@ -1093,7 +1116,7 @@ private fun AgendaAndTakesPanel(
                         Icon(
                             imageVector = FontAwesomeIcons.Solid.Play,
                             contentDescription = null,
-                            tint = EmeraldMatch,
+                            tint = LiveGreen,
                             modifier = Modifier.size(13.dp)
                         )
                         Column(modifier = Modifier.weight(1f)) {
@@ -1101,13 +1124,14 @@ private fun AgendaAndTakesPanel(
                                 text = take.title,
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
+                                color = PrimaryText,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = "${take.qualityLabel} • ${take.formattedDuration} • ${take.formattedSize}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = SecondaryText
                             )
                         }
                         IconButton(
@@ -1126,7 +1150,7 @@ private fun AgendaAndTakesPanel(
                             Icon(
                                 imageVector = FontAwesomeIcons.Solid.ShareAlt,
                                 contentDescription = stringResource(R.string.cd_share_take),
-                                tint = AmberPrimary,
+                                tint = PrimaryGold,
                                 modifier = Modifier.size(14.dp)
                             )
                         }
@@ -1154,8 +1178,8 @@ private fun BroadcastControlDock(
             .fillMaxWidth()
             .padding(horizontal = 14.dp, vertical = 8.dp),
         shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant)
+        color = SecondaryBackground,
+        border = BorderStroke(0.75.dp, CharcoalBorder)
     ) {
         Row(
             modifier = Modifier
@@ -1169,7 +1193,7 @@ private fun BroadcastControlDock(
                     icon = if (stageState.isMuted) FontAwesomeIcons.Solid.VolumeMute else FontAwesomeIcons.Solid.Microphone,
                     label = if (stageState.isMuted) "Unmute" else "Mic Live",
                     highlighted = !stageState.isMuted,
-                    highlightColor = EmeraldMatch,
+                    highlightColor = LiveGreen,
                     contentDesc = stringResource(R.string.cd_mic_toggle),
                     testTag = "dock_mic_button",
                     onClick = {
@@ -1186,7 +1210,7 @@ private fun BroadcastControlDock(
                     icon = FontAwesomeIcons.Solid.Video,
                     label = if (stageState.isCameraOn) "Cam On" else "Camera",
                     highlighted = stageState.isCameraOn,
-                    highlightColor = MaterialTheme.colorScheme.primary,
+                    highlightColor = PrimaryGold,
                     contentDesc = stringResource(R.string.cd_camera_toggle),
                     testTag = "dock_camera_button",
                     onClick = onToggleCamera,
@@ -1199,7 +1223,7 @@ private fun BroadcastControlDock(
                         label = if (showBoothFx) "Hide FX" else "FX Filters",
                         highlighted = showBoothFx || stageState.hardwareState.activeFilter != CameraBoothFilter.NATURAL ||
                             stageState.hardwareState.activeEmojiLens != CameraEmojiLens.NONE,
-                        highlightColor = AmberPrimary,
+                        highlightColor = PrimaryGold,
                         contentDesc = "Toggle live stage video filters and emoji AR",
                         testTag = "dock_booth_fx_button",
                         onClick = onToggleBoothFx,
@@ -1218,9 +1242,9 @@ private fun BroadcastControlDock(
                     highlighted = stageState.hardwareState.isVideoRecording ||
                         stageState.hardwareState.isBakingVideoFilter,
                     highlightColor = if (stageState.hardwareState.isBakingVideoFilter) {
-                        AmberPrimary
+                        PrimaryGold
                     } else {
-                        MaterialTheme.colorScheme.error
+                        ErrorRed
                     },
                     contentDesc = stringResource(R.string.cd_record_toggle),
                     testTag = "dock_record_button",
@@ -1232,7 +1256,7 @@ private fun BroadcastControlDock(
                     icon = FontAwesomeIcons.Solid.Microphone,
                     label = if (stageState.handRaised) "Hand Up ✋" else "Raise Hand",
                     highlighted = stageState.handRaised,
-                    highlightColor = AmberPrimary,
+                    highlightColor = PrimaryGold,
                     contentDesc = stringResource(R.string.cd_raise_hand),
                     testTag = "dock_raise_hand_button",
                     onClick = onToggleRaiseHand,
@@ -1257,10 +1281,10 @@ private fun DockActionPill(
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(12.dp),
-        color = if (highlighted) highlightColor.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceVariant,
+        color = if (highlighted) highlightColor.copy(alpha = 0.18f) else CardSurface,
         border = BorderStroke(
-            width = if (highlighted) 1.dp else 0.5.dp,
-            color = if (highlighted) highlightColor else MaterialTheme.colorScheme.outlineVariant
+            width = if (highlighted) 1.dp else 0.75.dp,
+            color = if (highlighted) highlightColor else CharcoalBorder
         ),
         modifier = modifier
             .minimumInteractiveComponentSize()
@@ -1274,7 +1298,7 @@ private fun DockActionPill(
             Icon(
                 imageVector = icon,
                 contentDescription = contentDesc,
-                tint = if (highlighted) highlightColor else MaterialTheme.colorScheme.onSurface,
+                tint = if (highlighted) highlightColor else PrimaryText,
                 modifier = Modifier.size(15.dp)
             )
             Text(
@@ -1282,7 +1306,7 @@ private fun DockActionPill(
                 style = MaterialTheme.typography.labelSmall,
                 fontSize = 11.sp,
                 fontWeight = if (highlighted) FontWeight.Bold else FontWeight.Medium,
-                color = if (highlighted) highlightColor else MaterialTheme.colorScheme.onSurface,
+                color = if (highlighted) highlightColor else PrimaryText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

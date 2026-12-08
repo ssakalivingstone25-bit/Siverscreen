@@ -86,8 +86,22 @@ import com.example.model.LiveMatchChannel
 import com.example.model.PublishedMovie
 import com.example.model.SeriesGrouping
 import com.example.ui.components.PosterFallback
-import com.example.ui.theme.AmberPrimary
-import com.example.ui.theme.EmeraldMatch
+import com.example.ui.theme.CardSurface
+import com.example.ui.theme.CharcoalBorder
+import com.example.ui.theme.ElevatedSurface
+import com.example.ui.theme.ErrorContainer
+import com.example.ui.theme.ErrorOnContainer
+import com.example.ui.theme.ErrorRed
+import com.example.ui.theme.GoldContainer
+import com.example.ui.theme.GoldHighlight
+import com.example.ui.theme.LiveGreen
+import com.example.ui.theme.LiveGreenContainer
+import com.example.ui.theme.PrimaryBackground
+import com.example.ui.theme.PrimaryGold
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryBackground
+import com.example.ui.theme.SecondaryText
+import com.example.ui.theme.SubtleGold
 import com.example.ui.viewmodel.CuratorStudioUiModel
 import com.example.ui.viewmodel.PublishingState
 import compose.icons.FontAwesomeIcons
@@ -225,14 +239,15 @@ fun CuratorStudioScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = PrimaryBackground,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 windowInsets = WindowInsets.statusBars,
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface
+                    containerColor = SecondaryBackground,
+                    titleContentColor = PrimaryText,
+                    navigationIconContentColor = PrimaryText
                 ),
                 navigationIcon = {
                     IconButton(
@@ -256,18 +271,19 @@ fun CuratorStudioScreen(
                         Icon(
                             imageVector = FontAwesomeIcons.Solid.Video,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = PrimaryGold,
                             modifier = Modifier.size(18.dp)
                         )
                         Column {
                             Text(
                                 text = "Curator Studio",
-                                style = MaterialTheme.typography.titleLarge
+                                style = MaterialTheme.typography.titleLarge,
+                                color = PrimaryText
                             )
                             Text(
                                 text = "${uiState.studioMovies.count { it.isPublished }} live • ${uiState.studioMovies.size} total",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = SecondaryText
                             )
                         }
                     }
@@ -288,8 +304,9 @@ fun CuratorStudioScreen(
                     onResetR2UploadState()
                     showEditor = true
                 },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
+                shape = RoundedCornerShape(16.dp),
+                containerColor = PrimaryGold,
+                contentColor = PrimaryBackground,
                 modifier = Modifier
                     .windowInsetsPadding(WindowInsets.navigationBars)
                     .testTag("studio_add_movie_fab")
@@ -312,11 +329,9 @@ fun CuratorStudioScreen(
         ) {
             item(key = "studio_banner") {
                 Card(
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-                    ),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = CardSurface),
+                    border = BorderStroke(1.dp, SubtleGold)
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
@@ -329,19 +344,19 @@ fun CuratorStudioScreen(
                             Icon(
                                 imageVector = FontAwesomeIcons.Solid.BroadcastTower,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = PrimaryGold,
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
                                 text = "Publish Watchable Movies",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = PrimaryText
                             )
                         }
                         Text(
                             text = "Upload movies directly from your device. Auto-detects runtime and generates gorgeous posters & backdrops instantly.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = SecondaryText
                         )
                         Button(
                             onClick = {
@@ -356,9 +371,10 @@ fun CuratorStudioScreen(
                                 onResetR2UploadState()
                                 showEditor = true
                             },
+                            shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary
+                                containerColor = PrimaryGold,
+                                contentColor = PrimaryBackground
                             ),
                             modifier = Modifier
                                 .height(48.dp)
@@ -370,7 +386,7 @@ fun CuratorStudioScreen(
                                 modifier = Modifier.size(14.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Add & Publish Movie")
+                            Text("Add & Publish Movie", fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -379,9 +395,9 @@ fun CuratorStudioScreen(
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notificationsGranted) {
                 item(key = "studio_notification_permission") {
                     Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+                        shape = RoundedCornerShape(16.dp),
+                        color = CardSurface,
+                        border = BorderStroke(1.dp, SubtleGold),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -392,31 +408,37 @@ fun CuratorStudioScreen(
                             Icon(
                                 imageVector = FontAwesomeIcons.Solid.BroadcastTower,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = PrimaryGold,
                                 modifier = Modifier.size(16.dp)
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "Enable Background Upload Alerts",
                                     style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    color = PrimaryText
                                 )
                                 Text(
                                     text = "See live progress and get notified when your movie finishes uploading.",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = SecondaryText
                                 )
                             }
                             Button(
                                 onClick = {
                                     notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                 },
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = PrimaryGold,
+                                    contentColor = PrimaryBackground
+                                ),
                                 contentPadding = PaddingValues(horizontal = 12.dp),
                                 modifier = Modifier
                                     .height(48.dp)
                                     .testTag("studio_enable_notifications_button")
                             ) {
-                                Text("Enable")
+                                Text("Enable", fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
@@ -504,9 +526,9 @@ fun CuratorStudioScreen(
             if (uiState.studioMovies.isEmpty()) {
                 item(key = "studio_empty") {
                     Surface(
-                        shape = MaterialTheme.shapes.large,
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        shape = RoundedCornerShape(18.dp),
+                        color = CardSurface,
+                        border = BorderStroke(1.dp, CharcoalBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -517,18 +539,18 @@ fun CuratorStudioScreen(
                             Icon(
                                 imageVector = FontAwesomeIcons.Solid.Film,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = PrimaryGold,
                                 modifier = Modifier.size(30.dp)
                             )
                             Text(
                                 text = "No Movies Published Yet",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = PrimaryText
                             )
                             Text(
                                 text = "Connect R2 and upload your first movie stream for viewers.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = SecondaryText
                             )
                         }
                     }
@@ -698,6 +720,9 @@ fun CuratorStudioScreen(
     deleteCandidate?.let { movie ->
         AlertDialog(
             onDismissRequest = { deleteCandidate = null },
+            containerColor = CardSurface,
+            titleContentColor = PrimaryText,
+            textContentColor = SecondaryText,
             title = { Text("Delete \"${movie.title}\"?") },
             text = { Text("This permanently removes the movie from SilverScreen.") },
             confirmButton = {
@@ -706,9 +731,10 @@ fun CuratorStudioScreen(
                         onDeleteMovie(movie)
                         deleteCandidate = null
                     },
+                    shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
+                        containerColor = ErrorContainer,
+                        contentColor = ErrorOnContainer
                     )
                 ) {
                     Text("Delete")
@@ -716,7 +742,7 @@ fun CuratorStudioScreen(
             },
             dismissButton = {
                 TextButton(onClick = { deleteCandidate = null }) {
-                    Text("Cancel")
+                    Text("Cancel", color = SecondaryText)
                 }
             }
         )
@@ -749,6 +775,9 @@ fun CuratorStudioScreen(
     deleteLiveChannelCandidate?.let { channel ->
         AlertDialog(
             onDismissRequest = { deleteLiveChannelCandidate = null },
+            containerColor = CardSurface,
+            titleContentColor = PrimaryText,
+            textContentColor = SecondaryText,
             title = { Text("Remove \"${channel.matchTitle}\"?") },
             text = { Text("This deletes the live match channel from Football Hub.") },
             confirmButton = {
@@ -757,9 +786,10 @@ fun CuratorStudioScreen(
                         onDeleteLiveChannel(channel)
                         deleteLiveChannelCandidate = null
                     },
+                    shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
+                        containerColor = ErrorContainer,
+                        contentColor = ErrorOnContainer
                     )
                 ) {
                     Text("Remove")
@@ -767,7 +797,7 @@ fun CuratorStudioScreen(
             },
             dismissButton = {
                 TextButton(onClick = { deleteLiveChannelCandidate = null }) {
-                    Text("Cancel")
+                    Text("Cancel", color = SecondaryText)
                 }
             }
         )
@@ -784,12 +814,12 @@ private fun StudioMovieItemCard(
     onDelete: () -> Unit
 ) {
     Card(
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = CardSurface),
         border = BorderStroke(
             1.dp,
-            if (movie.isPublished) EmeraldMatch.copy(alpha = 0.5f)
-            else MaterialTheme.colorScheme.outlineVariant
+            if (movie.isPublished) LiveGreen.copy(alpha = 0.55f)
+            else CharcoalBorder
         ),
         modifier = Modifier
             .fillMaxWidth()
@@ -802,7 +832,7 @@ private fun StudioMovieItemCard(
                         .width(72.dp)
                         .height(104.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainer)
+                        .background(SecondaryBackground)
                 ) {
                     if (movie.posterUrl.isNotBlank()) {
                         SubcomposeAsyncImage(
@@ -825,13 +855,12 @@ private fun StudioMovieItemCard(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(6.dp),
-                            color = if (movie.isPublished) EmeraldMatch.copy(alpha = 0.16f)
-                            else MaterialTheme.colorScheme.surfaceContainerHighest
+                            color = if (movie.isPublished) LiveGreenContainer else ElevatedSurface
                         ) {
                             Text(
                                 text = if (movie.isPublished) "Live for Viewers" else "Draft",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (movie.isPublished) EmeraldMatch else MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (movie.isPublished) LiveGreen else SecondaryText,
                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                             )
                         }
@@ -839,20 +868,20 @@ private fun StudioMovieItemCard(
                         Text(
                             text = movie.formattedRuntime,
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = PrimaryGold,
                             fontWeight = FontWeight.Medium
                         )
                     }
 
                     if (movie.isSeries) {
                         Surface(
-                            shape = RoundedCornerShape(4.dp),
-                            color = MaterialTheme.colorScheme.tertiaryContainer
+                            shape = RoundedCornerShape(6.dp),
+                            color = GoldContainer
                         ) {
                             Text(
                                 text = movie.formattedSeasonEpisode,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                color = GoldHighlight,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
@@ -865,7 +894,7 @@ private fun StudioMovieItemCard(
                             movie.title
                         },
                         style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = PrimaryText,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -874,7 +903,7 @@ private fun StudioMovieItemCard(
                         Text(
                             text = "VJ: ${movie.vjName}",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = PrimaryGold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -883,7 +912,7 @@ private fun StudioMovieItemCard(
                     Text(
                         text = movie.streamUrl,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = SecondaryText,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -897,6 +926,12 @@ private fun StudioMovieItemCard(
             ) {
                 OutlinedButton(
                     onClick = onTestPlay,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, CharcoalBorder),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = ElevatedSurface,
+                        contentColor = PrimaryText
+                    ),
                     contentPadding = PaddingValues(horizontal = 10.dp),
                     modifier = Modifier
                         .weight(1f)
@@ -913,6 +948,12 @@ private fun StudioMovieItemCard(
 
                 OutlinedButton(
                     onClick = onTogglePublished,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, CharcoalBorder),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = ElevatedSurface,
+                        contentColor = PrimaryText
+                    ),
                     contentPadding = PaddingValues(horizontal = 10.dp),
                     modifier = Modifier
                         .weight(1f)
@@ -934,7 +975,7 @@ private fun StudioMovieItemCard(
                     Icon(
                         imageVector = FontAwesomeIcons.Solid.Edit,
                         contentDescription = "Edit",
-                        tint = MaterialTheme.colorScheme.onSurface,
+                        tint = PrimaryText,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -946,7 +987,7 @@ private fun StudioMovieItemCard(
                     Icon(
                         imageVector = FontAwesomeIcons.Solid.Trash,
                         contentDescription = "Delete",
-                        tint = MaterialTheme.colorScheme.error,
+                        tint = ErrorRed,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -955,7 +996,8 @@ private fun StudioMovieItemCard(
             if (movie.isSeries) {
                 OutlinedButton(
                     onClick = onAddNextEpisode,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, SubtleGold),
                     contentPadding = PaddingValues(horizontal = 12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -965,13 +1007,13 @@ private fun StudioMovieItemCard(
                     Icon(
                         imageVector = FontAwesomeIcons.Solid.Plus,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = PrimaryGold,
                         modifier = Modifier.size(13.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Add Episode to \"${movie.title}\" (S${movie.seasonNumber})",
-                        color = MaterialTheme.colorScheme.primary,
+                        color = PrimaryGold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -988,9 +1030,9 @@ private fun CompletedUploadReadyCard(
     onDismiss: () -> Unit
 ) {
     Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = EmeraldMatch.copy(alpha = 0.14f),
-        border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.65f)),
+        shape = RoundedCornerShape(16.dp),
+        color = LiveGreenContainer,
+        border = BorderStroke(1.dp, LiveGreen.copy(alpha = 0.65f)),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("studio_completed_draft_card")
@@ -1012,13 +1054,13 @@ private fun CompletedUploadReadyCard(
                     Icon(
                         imageVector = FontAwesomeIcons.Solid.CheckCircle,
                         contentDescription = null,
-                        tint = EmeraldMatch,
+                        tint = LiveGreen,
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
                         text = "Background Upload Ready to Publish",
                         style = MaterialTheme.typography.titleSmall,
-                        color = EmeraldMatch,
+                        color = LiveGreen,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -1029,7 +1071,7 @@ private fun CompletedUploadReadyCard(
                     Icon(
                         imageVector = FontAwesomeIcons.Solid.Times,
                         contentDescription = "Dismiss finished draft",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = SecondaryText,
                         modifier = Modifier.size(14.dp)
                     )
                 }
@@ -1039,25 +1081,26 @@ private fun CompletedUploadReadyCard(
                 text = draft.suggestedTitle.ifBlank { draft.fileName },
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
+                color = PrimaryText
             )
             Text(
                 text = "Your movie video, auto-generated poster/backdrop, and runtime are saved. Tap below to add VJ/genres and publish.",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = SecondaryText
             )
             Button(
                 onClick = onFinalizePublish,
+                shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = EmeraldMatch,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
+                    containerColor = LiveGreen,
+                    contentColor = PrimaryBackground
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
                     .testTag("studio_finalize_draft_button")
             ) {
-                Text("Review & Finalize Publishing")
+                Text("Review & Finalize Publishing", fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -1197,15 +1240,15 @@ private fun MovieEditorDialog(
         Surface(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background),
-            color = MaterialTheme.colorScheme.background
+                .background(PrimaryBackground),
+            color = PrimaryBackground
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .windowInsetsPadding(WindowInsets.statusBars)
-                        .background(MaterialTheme.colorScheme.surface)
+                        .background(SecondaryBackground)
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -1218,6 +1261,7 @@ private fun MovieEditorDialog(
                             Icon(
                                 imageVector = FontAwesomeIcons.Solid.Times,
                                 contentDescription = "Close",
+                                tint = PrimaryText,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -1229,6 +1273,7 @@ private fun MovieEditorDialog(
                                 else -> "Publish New Movie"
                             },
                             style = MaterialTheme.typography.titleLarge,
+                            color = PrimaryText,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1271,9 +1316,10 @@ private fun MovieEditorDialog(
                             )
                         },
                         enabled = !uiState.isSaving && uiState.publishingState !is PublishingState.Publishing && !isUploading,
+                        shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
+                            containerColor = PrimaryGold,
+                            contentColor = PrimaryBackground
                         ),
                         modifier = Modifier
                             .height(48.dp)
@@ -1285,14 +1331,14 @@ private fun MovieEditorDialog(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 CircularProgressIndicator(
-                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    color = PrimaryBackground,
                                     strokeWidth = 2.dp,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text("Publishing...")
                             }
                         } else {
-                            Text(if (isPublished) "Publish" else "Save Draft")
+                            Text(if (isPublished) "Publish" else "Save Draft", fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -1314,9 +1360,9 @@ private fun MovieEditorDialog(
 
                     if (validationError != null && uiState.publishingState is PublishingState.Idle) {
                         Surface(
-                            shape = MaterialTheme.shapes.small,
-                            color = MaterialTheme.colorScheme.errorContainer,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f)),
+                            shape = RoundedCornerShape(12.dp),
+                            color = ErrorContainer,
+                            border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.6f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -1327,13 +1373,13 @@ private fun MovieEditorDialog(
                                 Icon(
                                     imageVector = FontAwesomeIcons.Solid.ExclamationTriangle,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.error,
+                                    tint = ErrorRed,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
                                     text = validationError.orEmpty(),
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                    color = ErrorOnContainer
                                 )
                             }
                         }
@@ -1361,9 +1407,9 @@ private fun MovieEditorDialog(
                     )
 
                     Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        shape = RoundedCornerShape(16.dp),
+                        color = CardSurface,
+                        border = BorderStroke(1.dp, CharcoalBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1375,12 +1421,13 @@ private fun MovieEditorDialog(
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = "Is this a Series Episode?",
-                                            style = MaterialTheme.typography.titleSmall
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = PrimaryText
                                         )
                                         Text(
                                             text = "Enable to organize under Seasons (S) and Episodes (E).",
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = SecondaryText
                                         )
                                     }
                                     androidx.compose.material3.Switch(
@@ -1447,6 +1494,12 @@ private fun MovieEditorDialog(
                         OutlinedButton(
                             onClick = { onVerifyStreamUrl(streamUrl) },
                             enabled = streamUrl.isNotBlank() && uiState.streamCheckState !is StreamCheckState.Checking,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, CharcoalBorder),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = ElevatedSurface,
+                                contentColor = PrimaryText
+                            ),
                             contentPadding = PaddingValues(horizontal = 12.dp),
                             modifier = Modifier
                                 .height(56.dp)
@@ -1455,6 +1508,7 @@ private fun MovieEditorDialog(
                             if (uiState.streamCheckState is StreamCheckState.Checking) {
                                 CircularProgressIndicator(
                                     strokeWidth = 2.dp,
+                                    color = PrimaryGold,
                                     modifier = Modifier.size(16.dp)
                                 )
                             } else {
@@ -1465,18 +1519,18 @@ private fun MovieEditorDialog(
 
                     if (urlAnalysis.message.isNotBlank()) {
                         Surface(
-                            shape = MaterialTheme.shapes.small,
+                            shape = RoundedCornerShape(12.dp),
                             color = when {
-                                urlAnalysis.isBlockingError -> MaterialTheme.colorScheme.errorContainer
-                                urlAnalysis.isWarning -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                                else -> EmeraldMatch.copy(alpha = 0.14f)
+                                urlAnalysis.isBlockingError -> ErrorContainer
+                                urlAnalysis.isWarning -> GoldContainer
+                                else -> LiveGreenContainer
                             },
                             border = BorderStroke(
                                 1.dp,
                                 when {
-                                    urlAnalysis.isBlockingError -> MaterialTheme.colorScheme.error.copy(alpha = 0.6f)
-                                    urlAnalysis.isWarning -> MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
-                                    else -> EmeraldMatch.copy(alpha = 0.5f)
+                                    urlAnalysis.isBlockingError -> ErrorRed.copy(alpha = 0.6f)
+                                    urlAnalysis.isWarning -> SubtleGold
+                                    else -> LiveGreen.copy(alpha = 0.55f)
                                 }
                             ),
                             modifier = Modifier.fillMaxWidth()
@@ -1494,20 +1548,16 @@ private fun MovieEditorDialog(
                                     },
                                     contentDescription = null,
                                     tint = when {
-                                        urlAnalysis.isBlockingError -> MaterialTheme.colorScheme.error
-                                        urlAnalysis.isWarning -> MaterialTheme.colorScheme.primary
-                                        else -> EmeraldMatch
+                                        urlAnalysis.isBlockingError -> ErrorRed
+                                        urlAnalysis.isWarning -> PrimaryGold
+                                        else -> LiveGreen
                                     },
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Text(
                                     text = urlAnalysis.message,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = if (urlAnalysis.isBlockingError) {
-                                        MaterialTheme.colorScheme.onErrorContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface
-                                    },
+                                    color = if (urlAnalysis.isBlockingError) ErrorOnContainer else PrimaryText,
                                     modifier = Modifier.weight(1f)
                                 )
                             }
@@ -1517,9 +1567,9 @@ private fun MovieEditorDialog(
                     when (val check = uiState.streamCheckState) {
                         is StreamCheckState.Verified -> {
                             Surface(
-                                shape = MaterialTheme.shapes.small,
-                                color = EmeraldMatch.copy(alpha = 0.15f),
-                                border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.55f)),
+                                shape = RoundedCornerShape(12.dp),
+                                color = LiveGreenContainer,
+                                border = BorderStroke(1.dp, LiveGreen.copy(alpha = 0.55f)),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
@@ -1530,22 +1580,22 @@ private fun MovieEditorDialog(
                                     Icon(
                                         imageVector = FontAwesomeIcons.Solid.CheckCircle,
                                         contentDescription = null,
-                                        tint = EmeraldMatch,
+                                        tint = LiveGreen,
                                         modifier = Modifier.size(14.dp)
                                     )
                                     Text(
                                         text = "Verified: ${check.summary}",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        color = PrimaryText
                                     )
                                 }
                             }
                         }
                         is StreamCheckState.Failed -> {
                             Surface(
-                                shape = MaterialTheme.shapes.small,
-                                color = MaterialTheme.colorScheme.errorContainer,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f)),
+                                shape = RoundedCornerShape(12.dp),
+                                color = ErrorContainer,
+                                border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.6f)),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
@@ -1556,13 +1606,13 @@ private fun MovieEditorDialog(
                                     Icon(
                                         imageVector = FontAwesomeIcons.Solid.ExclamationTriangle,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.error,
+                                        tint = ErrorRed,
                                         modifier = Modifier.size(14.dp)
                                     )
                                     Text(
                                         text = check.reason,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onErrorContainer
+                                        color = ErrorOnContainer
                                     )
                                 }
                             }
@@ -1591,10 +1641,12 @@ private fun MovieEditorDialog(
                                 }
                             },
                             enabled = !isUploading,
+                            shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                containerColor = ElevatedSurface,
+                                contentColor = PrimaryText
                             ),
+                            border = BorderStroke(1.dp, SubtleGold),
                             contentPadding = PaddingValues(horizontal = 10.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -1604,6 +1656,7 @@ private fun MovieEditorDialog(
                             Icon(
                                 imageVector = FontAwesomeIcons.Solid.CloudUploadAlt,
                                 contentDescription = null,
+                                tint = PrimaryGold,
                                 modifier = Modifier.size(14.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
@@ -1625,6 +1678,8 @@ private fun MovieEditorDialog(
                                     showBucketPickerInEditor = true
                                 },
                                 enabled = !isUploading,
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, CharcoalBorder),
                                 contentPadding = PaddingValues(horizontal = 10.dp),
                                 modifier = Modifier
                                     .height(48.dp)
@@ -1633,17 +1688,18 @@ private fun MovieEditorDialog(
                                 Icon(
                                     imageVector = FontAwesomeIcons.Solid.Film,
                                     contentDescription = null,
+                                    tint = PrimaryGold,
                                     modifier = Modifier.size(13.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("From R2", maxLines = 1)
+                                Text("From R2", maxLines = 1, color = PrimaryText)
                             }
                         } else {
                             TextButton(
                                 onClick = onOpenCloudflareR2,
                                 modifier = Modifier.height(48.dp)
                             ) {
-                                Text("Open R2")
+                                Text("Open R2", color = PrimaryGold)
                             }
                         }
                     }
@@ -1674,12 +1730,14 @@ private fun MovieEditorDialog(
                                     )
                                 },
                                 enabled = !isUploading,
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, CharcoalBorder),
                                 contentPadding = PaddingValues(horizontal = 12.dp),
                                 modifier = Modifier
                                     .height(56.dp)
                                     .testTag("studio_upload_poster_r2_button")
                             ) {
-                                Text("Upload")
+                                Text("Upload", color = PrimaryText)
                             }
                         }
                     }
@@ -1705,12 +1763,14 @@ private fun MovieEditorDialog(
                                     )
                                 },
                                 enabled = !isUploading,
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, CharcoalBorder),
                                 contentPadding = PaddingValues(horizontal = 12.dp),
                                 modifier = Modifier
                                     .height(56.dp)
                                     .testTag("studio_upload_backdrop_r2_button")
                             ) {
-                                Text("Upload")
+                                Text("Upload", color = PrimaryText)
                             }
                         }
                     }
@@ -1741,7 +1801,7 @@ private fun MovieEditorDialog(
                         Text(
                             text = "Genres (select up to 10)",
                             style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = PrimaryText
                         )
                         WrappingFlowRow(
                             modifier = Modifier.fillMaxWidth(),
@@ -1763,8 +1823,16 @@ private fun MovieEditorDialog(
                                     },
                                     label = { Text(genre.name) },
                                     colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                        containerColor = CardSurface,
+                                        labelColor = SecondaryText,
+                                        selectedContainerColor = PrimaryGold,
+                                        selectedLabelColor = PrimaryBackground
+                                    ),
+                                    border = FilterChipDefaults.filterChipBorder(
+                                        enabled = true,
+                                        selected = selected,
+                                        borderColor = CharcoalBorder,
+                                        selectedBorderColor = PrimaryGold
                                     )
                                 )
                             }
@@ -1798,9 +1866,9 @@ private fun MovieEditorDialog(
                     )
 
                     Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        shape = RoundedCornerShape(16.dp),
+                        color = CardSurface,
+                        border = BorderStroke(1.dp, CharcoalBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -1813,7 +1881,8 @@ private fun MovieEditorDialog(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = if (isPublished) "Visible to All Viewers (Live)" else "Hidden Draft",
-                                    style = MaterialTheme.typography.titleSmall
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = PrimaryText
                                 )
                                 Text(
                                     text = if (isPublished) {
@@ -1822,7 +1891,7 @@ private fun MovieEditorDialog(
                                         "Only visible inside your Curator Studio"
                                     },
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = SecondaryText
                                 )
                             }
                             Switch(
@@ -1866,9 +1935,9 @@ fun PublishProgressCard(
         is PublishingState.Publishing -> {
             val pct = (publishingState.progress * 100f).toInt().coerceIn(0, 100)
             Surface(
-                shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)),
+                shape = RoundedCornerShape(16.dp),
+                color = CardSurface,
+                border = BorderStroke(1.dp, SubtleGold),
                 modifier = modifier.fillMaxWidth()
             ) {
                 Column(
@@ -1887,13 +1956,13 @@ fun PublishProgressCard(
                         ) {
                             CircularProgressIndicator(
                                 strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = PrimaryGold,
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
                                 text = "Publishing: ${publishingState.title} ($pct%)",
                                 style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = PrimaryText,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -1902,12 +1971,12 @@ fun PublishProgressCard(
                     Text(
                         text = publishingState.step,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = SecondaryText
                     )
                     LinearProgressIndicator(
                         progress = { publishingState.progress },
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        color = PrimaryGold,
+                        trackColor = ElevatedSurface,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(6.dp)
@@ -1918,9 +1987,9 @@ fun PublishProgressCard(
         }
         is PublishingState.Success -> {
             Surface(
-                shape = MaterialTheme.shapes.medium,
-                color = EmeraldMatch.copy(alpha = 0.16f),
-                border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.6f)),
+                shape = RoundedCornerShape(16.dp),
+                color = LiveGreenContainer,
+                border = BorderStroke(1.dp, LiveGreen.copy(alpha = 0.6f)),
                 modifier = modifier.fillMaxWidth()
             ) {
                 Row(
@@ -1933,20 +2002,20 @@ fun PublishProgressCard(
                     Icon(
                         imageVector = FontAwesomeIcons.Solid.CheckCircle,
                         contentDescription = null,
-                        tint = EmeraldMatch,
+                        tint = LiveGreen,
                         modifier = Modifier.size(20.dp)
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = if (publishingState.isPublished) "Movie Published Successfully!" else "Draft Saved!",
                             style = MaterialTheme.typography.titleSmall,
-                            color = EmeraldMatch,
+                            color = LiveGreen,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = publishingState.message,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = PrimaryText
                         )
                     }
                     IconButton(
@@ -1956,7 +2025,7 @@ fun PublishProgressCard(
                         Icon(
                             imageVector = FontAwesomeIcons.Solid.Times,
                             contentDescription = "Dismiss",
-                            tint = EmeraldMatch,
+                            tint = LiveGreen,
                             modifier = Modifier.size(14.dp)
                         )
                     }
@@ -1965,9 +2034,9 @@ fun PublishProgressCard(
         }
         is PublishingState.Error -> {
             Surface(
-                shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.errorContainer,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f)),
+                shape = RoundedCornerShape(16.dp),
+                color = ErrorContainer,
+                border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.6f)),
                 modifier = modifier.fillMaxWidth()
             ) {
                 Row(
@@ -1980,20 +2049,20 @@ fun PublishProgressCard(
                     Icon(
                         imageVector = FontAwesomeIcons.Solid.ExclamationTriangle,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.error,
+                        tint = ErrorRed,
                         modifier = Modifier.size(20.dp)
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Publishing Failed",
                             style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.error,
+                            color = ErrorRed,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = publishingState.message,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer
+                            color = ErrorOnContainer
                         )
                     }
                     IconButton(
@@ -2003,7 +2072,7 @@ fun PublishProgressCard(
                         Icon(
                             imageVector = FontAwesomeIcons.Solid.Times,
                             contentDescription = "Dismiss",
-                            tint = MaterialTheme.colorScheme.error,
+                            tint = ErrorRed,
                             modifier = Modifier.size(14.dp)
                         )
                     }

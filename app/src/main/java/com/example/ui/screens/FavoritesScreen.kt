@@ -92,10 +92,30 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.model.LocalVideoItem
 import com.example.player.LocalAudioDeviceLoader
+import com.example.player.LocalVideoDeviceLoader
 import com.example.player.RadioAudioManager
 import com.example.ui.components.DedicatedAudioPlayerCard
 import com.example.ui.components.LocalAudioTrackRowCard
+import com.example.ui.components.LocalVideoTrackRowCard
+import com.example.ui.components.SilverScreenBadge
+import com.example.ui.components.SilverScreenBadgeStyle
+import com.example.ui.components.SilverScreenEmptyStateCard
+import com.example.ui.components.SilverScreenPageHeader
+import com.example.ui.components.SilverScreenPrimaryButton
+import com.example.ui.components.SilverScreenSecondaryButton
+import com.example.ui.theme.CardSurface
+import com.example.ui.theme.CharcoalBorder
+import com.example.ui.theme.ElevatedSurface
+import com.example.ui.theme.GoldContainer
+import com.example.ui.theme.LiveGreen
+import com.example.ui.theme.LiveGreenContainer
+import com.example.ui.theme.PrimaryBackground
+import com.example.ui.theme.PrimaryGold
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryText
+import com.example.ui.theme.SubtleGold
 import compose.icons.fontawesomeicons.solid.Headphones
 import compose.icons.fontawesomeicons.solid.Music
 import androidx.compose.ui.platform.LocalContext
@@ -111,6 +131,7 @@ fun FavoritesScreen(
     downloadScheduleMode: DownloadScheduleMode = DownloadScheduleMode.ANY_NETWORK,
     openAudioPlayerToken: Int = 0,
     onConsumeOpenAudioPlayer: () -> Unit = {},
+    onOpenFullAudioPlayer: () -> Unit = {},
     onToggleAutoDataSaver: (Boolean) -> Unit = {},
     onSelectDownloadScheduleMode: (DownloadScheduleMode) -> Unit = {},
     onDownloadNowOverride: (String) -> Unit = {},
@@ -119,6 +140,7 @@ fun FavoritesScreen(
     onWatchMovie: (PublishedMovie) -> Unit,
     onDownloadMovie: (PublishedMovie) -> Unit,
     onPlayDownloadedMovie: (MovieDownloadState) -> Unit,
+    onPlayPickedVideo: (LocalVideoItem) -> Unit = {},
     onRemoveDownload: (String) -> Unit,
     onRemoveFavorite: (PublishedMovie) -> Unit,
     onExploreClick: () -> Unit,
@@ -126,7 +148,7 @@ fun FavoritesScreen(
 ) {
     val context = LocalContext.current
     var selectedTab by remember { mutableIntStateOf(if (openAudioPlayerToken > 0) 1 else 0) }
-    var downloadCategory by remember { mutableStateOf(if (openAudioPlayerToken > 0) "audio" else "all") }
+    var downloadCategory by remember { mutableStateOf("audio") }
 
     LaunchedEffect(openAudioPlayerToken) {
         if (openAudioPlayerToken > 0) {
@@ -148,6 +170,7 @@ fun FavoritesScreen(
         }
     }
     val localAudioList by LocalAudioDeviceLoader.localAudioList.collectAsStateWithLifecycle()
+    val localVideoList by LocalVideoDeviceLoader.localVideoList.collectAsStateWithLifecycle()
     val radioState by RadioAudioManager.state.collectAsStateWithLifecycle()
     val combinedAudioQueue = remember(audioDownloads, localAudioList) {
         val dlAudioItems = audioDownloads
@@ -168,23 +191,53 @@ fun FavoritesScreen(
     }
 
     val audioPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
-        if (uri != null) {
-            val item = LocalAudioDeviceLoader.addPickedAudioUri(context, uri)
-            if (item != null) {
+        contract = ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris: List<Uri> ->
+        if (uris.isNotEmpty()) {
+            val added = LocalAudioDeviceLoader.addPickedAudioUris(context, uris)
+            val first = added.firstOrNull()
+            if (first != null) {
                 selectedTab = 1
                 downloadCategory = "audio"
-                RadioAudioManager.playOrToggleLocalAudio(context, item)
+                RadioAudioManager.playOrToggleLocalAudio(
+                    context = context,
+                    audio = first,
+                    queue = LocalAudioDeviceLoader.localAudioList.value
+                )
+                onOpenFullAudioPlayer()
+            }
+        }
+    }
+
+    val videoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris: List<Uri> ->
+        if (uris.isNotEmpty()) {
+            val added = LocalVideoDeviceLoader.addPickedVideoUris(context, uris)
+            val first = added.firstOrNull()
+            if (first != null) {
+                selectedTab = 1
+                downloadCategory = "videos"
+                onPlayPickedVideo(first)
             }
         }
     }
 
     val favoritesCount = ((uiState as? UiState.Success)?.data?.favorites?.size ?: 0)
     val totalAudioCount = localAudioList.size + audioDownloads.size
-    val totalDownloadsCount = videoDownloads.size + totalAudioCount
+    val totalVideoCount = localVideoList.size + videoDownloads.size
+    val totalDownloadsCount = totalAudioCount + totalVideoCount
 
     Column(modifier = modifier.fillMaxSize()) {
+        SilverScreenPageHeader(
+            title = if (selectedTab == 1) "Offline Library" else "Favorites",
+            subtitle = if (selectedTab == 1) {
+                "Dedicated Audio Player & offline Video library"
+            } else {
+                "Saved movies & series synced to your account"
+            },
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)
+        )
         SilverScreenModeTabs(
             tabs = listOf(
                 SilverScreenModeTab(
@@ -204,64 +257,47 @@ fun FavoritesScreen(
             ),
             selectedTabId = selectedTab.toString(),
             onSelectTab = { id -> selectedTab = id.toIntOrNull() ?: 0 },
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 4.dp)
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 4.dp)
         )
 
         if (selectedTab == 1) {
+            // Completely separated Audio Player vs Video Player Switcher (never mixed)
+            SilverScreenModeTabs(
+                tabs = listOf(
+                    SilverScreenModeTab(
+                        id = "audio",
+                        label = "Audio Player",
+                        icon = FontAwesomeIcons.Solid.Headphones,
+                        badgeText = totalAudioCount.takeIf { it > 0 }?.toString(),
+                        testTag = "filter_downloads_audio"
+                    ),
+                    SilverScreenModeTab(
+                        id = "videos",
+                        label = "Video Player",
+                        icon = FontAwesomeIcons.Solid.Film,
+                        badgeText = totalVideoCount.takeIf { it > 0 }?.toString(),
+                        testTag = "filter_downloads_movies"
+                    )
+                ),
+                selectedTabId = downloadCategory,
+                onSelectTab = { downloadCategory = it },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+            )
+
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("downloads_lazy_column"),
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // Category Filter Chips separating Audio Player from Video Movie Players
-                item(key = "downloads_category_chips") {
-                    WrappingFlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalSpacing = 8.dp,
-                        verticalSpacing = 6.dp
-                    ) {
-                        FilterChip(
-                            selected = downloadCategory == "all",
-                            onClick = { downloadCategory = "all" },
-                            label = { Text("All ($totalDownloadsCount)") },
-                            modifier = Modifier.testTag("filter_downloads_all")
-                        )
-                        FilterChip(
-                            selected = downloadCategory == "audio",
-                            onClick = { downloadCategory = "audio" },
-                            label = { Text("Audio Player ($totalAudioCount)") },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = FontAwesomeIcons.Solid.Headphones,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(12.dp)
-                                )
-                            },
-                            modifier = Modifier.testTag("filter_downloads_audio")
-                        )
-                        FilterChip(
-                            selected = downloadCategory == "movies",
-                            onClick = { downloadCategory = "movies" },
-                            label = { Text("Video Movies (${videoDownloads.size})") },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = FontAwesomeIcons.Solid.Film,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(12.dp)
-                                )
-                            },
-                            modifier = Modifier.testTag("filter_downloads_movies")
-                        )
-                    }
-                }
-
-                // DEDICATED OFFLINE AUDIO PLAYER SECTION
-                if (downloadCategory == "all" || downloadCategory == "audio") {
+                if (downloadCategory == "audio") {
+                    // DEDICATED AUDIO PLAYER LIBRARY
                     item(key = "local_audio_header") {
                         Card(
-                            shape = MaterialTheme.shapes.medium,
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                            border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.5f))
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = CardSurface),
+                            border = BorderStroke(1.dp, CharcoalBorder)
                         ) {
                             Row(
                                 modifier = Modifier
@@ -276,16 +312,17 @@ fun FavoritesScreen(
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = EmeraldMatch.copy(alpha = 0.2f),
-                                        modifier = Modifier.size(36.dp)
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = LiveGreenContainer,
+                                        border = BorderStroke(1.dp, LiveGreen.copy(alpha = 0.45f)),
+                                        modifier = Modifier.size(38.dp)
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
                                             Icon(
                                                 imageVector = FontAwesomeIcons.Solid.Music,
                                                 contentDescription = null,
-                                                tint = EmeraldMatch,
-                                                modifier = Modifier.size(18.dp)
+                                                tint = LiveGreen,
+                                                modifier = Modifier.size(17.dp)
                                             )
                                         }
                                     }
@@ -294,12 +331,12 @@ fun FavoritesScreen(
                                             text = "Offline Audio Player",
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface
+                                            color = PrimaryText
                                         )
                                         Text(
-                                            text = "Music & audio tracks from device storage",
+                                            text = "Hi-Fi audio playback with Equalizer & Queue",
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = SecondaryText
                                         )
                                     }
                                 }
@@ -307,8 +344,8 @@ fun FavoritesScreen(
                                     onClick = { audioPickerLauncher.launch(arrayOf("audio/*")) },
                                     shape = RoundedCornerShape(10.dp),
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = EmeraldMatch,
-                                        contentColor = Color.Black
+                                        containerColor = LiveGreen,
+                                        contentColor = PrimaryBackground
                                     ),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                     modifier = Modifier.testTag("pick_device_audio_button")
@@ -325,18 +362,18 @@ fun FavoritesScreen(
                         }
                     }
 
-                    // Dedicated Audio Player Card when an audio track or downloaded audio is active
                     if (radioState.activeLocalAudio != null) {
                         item(key = "dedicated_audio_player") {
                             DedicatedAudioPlayerCard(
                                 playbackState = radioState,
                                 hasQueueNavigation = combinedAudioQueue.size > 1,
+                                onOpenFullPlayer = onOpenFullAudioPlayer,
                                 onTogglePlayPause = { RadioAudioManager.togglePlayPause() },
                                 onSeekTo = { posMs -> RadioAudioManager.seekTo(posMs) },
                                 onSeekBy = { deltaMs -> RadioAudioManager.seekBy(deltaMs) },
                                 onPrevious = { RadioAudioManager.playPreviousLocalAudio(context, combinedAudioQueue) },
                                 onNext = { RadioAudioManager.playNextLocalAudio(context, combinedAudioQueue) },
-                                onToggleRepeat = { RadioAudioManager.toggleRepeatOne() },
+                                onToggleRepeat = { RadioAudioManager.cycleRepeatMode() },
                                 onToggleMute = { RadioAudioManager.toggleMute() },
                                 onStop = { RadioAudioManager.stop() }
                             )
@@ -350,7 +387,10 @@ fun FavoritesScreen(
                                 download = dl,
                                 isAudioTrack = true,
                                 isAudioPlaying = isActive && radioState.isPlaying,
-                                onPlay = { RadioAudioManager.playDownloadedAudio(context, dl) },
+                                onPlay = {
+                                    RadioAudioManager.playDownloadedAudio(context, dl, combinedAudioQueue)
+                                    onOpenFullAudioPlayer()
+                                },
                                 onDownloadNow = { onDownloadNowOverride(dl.movieId) },
                                 onRemove = {
                                     if (isActive) RadioAudioManager.stop()
@@ -369,7 +409,8 @@ fun FavoritesScreen(
                                 isActive = isActive,
                                 isPlaying = isCurrentlyPlaying,
                                 onTogglePlay = {
-                                    RadioAudioManager.playOrToggleLocalAudio(context, audio)
+                                    RadioAudioManager.playOrToggleLocalAudio(context, audio, combinedAudioQueue)
+                                    onOpenFullAudioPlayer()
                                 },
                                 onRemove = if (audio.id.startsWith("picked_")) {
                                     {
@@ -383,61 +424,91 @@ fun FavoritesScreen(
                         }
                     } else if (audioDownloads.isEmpty()) {
                         item(key = "empty_audio_player_tip") {
-                            Card(
-                                shape = MaterialTheme.shapes.medium,
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+                            SilverScreenEmptyStateCard(
+                                icon = FontAwesomeIcons.Solid.Headphones,
+                                title = "No Audio Files Loaded",
+                                description = "Tap Pick Audio to select one or more MP3, M4A, AAC, WAV, or FLAC files from your device and open the dedicated Studio Audio Player.",
+                                accentColor = LiveGreen
+                            )
+                        }
+                    }
+                } else {
+                    // DEDICATED VIDEO PLAYER LIBRARY (DEVICE PICKED VIDEOS + OFFLINE MOVIES)
+                    item(key = "local_video_header") {
+                        Card(
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = CardSurface),
+                            border = BorderStroke(1.dp, CharcoalBorder)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(18.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = GoldContainer,
+                                        border = BorderStroke(1.dp, SubtleGold),
+                                        modifier = Modifier.size(38.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = FontAwesomeIcons.Solid.Film,
+                                                contentDescription = null,
+                                                tint = PrimaryGold,
+                                                modifier = Modifier.size(17.dp)
+                                            )
+                                        }
+                                    }
+                                    Column {
+                                        Text(
+                                            text = "Device & Offline Video Player",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = PrimaryText
+                                        )
+                                        Text(
+                                            text = "Pick MP4/MKV videos from storage or play saved movies",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = SecondaryText
+                                        )
+                                    }
+                                }
+                                Button(
+                                    onClick = { videoPickerLauncher.launch(arrayOf("video/*")) },
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = PrimaryGold,
+                                        contentColor = PrimaryBackground
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    modifier = Modifier.testTag("pick_device_video_button")
                                 ) {
                                     Icon(
-                                        imageVector = FontAwesomeIcons.Solid.Headphones,
+                                        imageVector = FontAwesomeIcons.Solid.Film,
                                         contentDescription = null,
-                                        tint = EmeraldMatch,
-                                        modifier = Modifier.size(26.dp)
+                                        modifier = Modifier.size(13.dp)
                                     )
-                                    Text(
-                                        text = "No Offline Audio Tracks Loaded",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = "Tap Pick Audio above to select MP3, M4A, AAC, WAV, or OGG files from your phone storage and play them offline here.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        textAlign = TextAlign.Center
-                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Pick Video", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                                 }
                             }
                         }
                     }
-                }
 
-                // OFFLINE VIDEO MOVIES SECTION (Separated from Audio Player)
-                if (downloadCategory == "all" || downloadCategory == "movies") {
-                    item(key = "offline_video_movies_header") {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.padding(top = 4.dp)
-                        ) {
-                            Icon(
-                                imageVector = FontAwesomeIcons.Solid.Film,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = "Offline Video Movies (${videoDownloads.size})",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
+                    if (localVideoList.isNotEmpty()) {
+                        items(localVideoList, key = { "video_${it.id}" }) { video ->
+                            LocalVideoTrackRowCard(
+                                video = video,
+                                onPlay = { onPlayPickedVideo(video) },
+                                onRemove = { LocalVideoDeviceLoader.removeVideo(context, video.id) }
                             )
                         }
                     }
@@ -451,7 +522,7 @@ fun FavoritesScreen(
                         )
                     }
 
-                    if (videoDownloads.isEmpty()) {
+                    if (videoDownloads.isEmpty() && localVideoList.isEmpty()) {
                         item(key = "empty_downloads") {
                             Card(
                                 shape = MaterialTheme.shapes.large,
@@ -474,18 +545,19 @@ fun FavoritesScreen(
                                         modifier = Modifier.size(34.dp)
                                     )
                                     Text(
-                                        text = "No Offline Video Downloads",
+                                        text = "No Offline Video Files Yet",
                                         style = MaterialTheme.typography.titleLarge,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
                                         text = if (isSignedIn) {
-                                            "Tap Download on any movie or episode to save it on this device."
+                                            "Tap Pick Video above to open local video files, or download VJ movies from Discover."
                                         } else {
-                                            "Free hubs play directly. Sign in with Google to download VJ movies offline."
+                                            "Tap Pick Video above to play local videos offline, or sign in to download VJ movies."
                                         },
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = TextAlign.Center
                                     )
                                     Button(
                                         onClick = if (isSignedIn) onExploreClick else onSignInClick,
@@ -512,7 +584,7 @@ fun FavoritesScreen(
                                 }
                             }
                         }
-                    } else {
+                    } else if (videoDownloads.isNotEmpty()) {
                         items(videoDownloads, key = { "dl_${it.movieId}" }) { dl ->
                             DownloadRowCard(
                                 download = dl,
@@ -761,9 +833,9 @@ private fun DataSaverSettingsCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.45f))
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = CardSurface),
+        border = BorderStroke(1.dp, CharcoalBorder)
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -987,11 +1059,11 @@ private fun FavoriteMovieRowCard(
             .fillMaxWidth()
             .testTag("favorite_item_${movie.id}")
             .clickable { onOpenDetails() },
-        shape = MaterialTheme.shapes.medium,
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant
+            containerColor = CardSurface
         ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        border = BorderStroke(1.dp, CharcoalBorder)
     ) {
         Row(
             modifier = Modifier

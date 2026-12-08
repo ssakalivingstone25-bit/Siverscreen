@@ -1,12 +1,15 @@
 package com.example.player
 
 import android.content.Context
+import android.media.audiofx.BassBoost
+import android.media.audiofx.Equalizer
 import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
@@ -19,8 +22,11 @@ import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import com.example.data.download.MovieDownloadState
 import com.example.data.repository.LiveRadioRepository
+import com.example.model.AudioEqPreset
+import com.example.model.AudioRepeatMode
 import com.example.model.LocalAudioItem
 import com.example.model.LowBandwidthAbrConfig
+import com.example.model.PublishedMovie
 import com.example.model.RadioStation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,30 +40,43 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Locale
+import kotlin.random.Random
 
 data class RadioPlaybackState(
     val activeStation: RadioStation? = null,
     val activeLocalAudio: LocalAudioItem? = null,
+    val audioQueue: List<LocalAudioItem> = emptyList(),
     val isPlaying: Boolean = false,
     val isBuffering: Boolean = false,
     val isMuted: Boolean = false,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
-    val isRepeatOne: Boolean = false,
+    val repeatMode: AudioRepeatMode = AudioRepeatMode.OFF,
+    val isShuffleEnabled: Boolean = false,
+    val playbackSpeed: Float = 1.0f,
+    val eqPreset: AudioEqPreset = AudioEqPreset.FLAT,
     val errorMessage: String? = null
-)
+) {
+    val isRepeatOne: Boolean
+        get() = repeatMode == AudioRepeatMode.ONE
+}
 
 @OptIn(UnstableApi::class)
 object RadioAudioManager {
 
     private var appContext: Context? = null
     private var exoPlayer: ExoPlayer? = null
+    private var equalizer: Equalizer? = null
+    private var bassBoost: BassBoost? = null
+    private var attachedAudioSessionId: Int = C.AUDIO_SESSION_ID_UNSET
     private val failedUrlsForActiveStation = HashSet<String>()
     private val managerScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var positionPollingJob: Job? = null
 
     private val _state = MutableStateFlow(RadioPlaybackState())
     val state: StateFlow<RadioPlaybackState> = _state.asStateFlow()
+
+    val availableSpeeds: List<Float> = listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
 
     fun isAudioMediaUri(uriOrUrl: String?): Boolean {
         val raw = uriOrUrl?.trim().orEmpty()
@@ -75,7 +94,11 @@ object RadioAudioManager {
             raw.contains("audius", ignoreCase = true)
     }
 
-    fun playDownloadedAudio(context: Context, download: MovieDownloadState) {
+    fun playDownloadedAudio(
+        context: Context,
+        download: MovieDownloadState,
+        queue: List<LocalAudioItem> = emptyList()
+    ) {
         val targetUri = download.localUri?.takeIf { it.isNotBlank() } ?: download.streamUrl
         if (targetUri.isBlank()) return
         val item = LocalAudioItem(
@@ -88,15 +111,45 @@ object RadioAudioManager {
             createdAtMs = System.currentTimeMillis(),
             sourceLabel = "Offline Download"
         )
-        playOrToggleLocalAudio(context, item)
+        val mergedQueue = (listOf(item) + queue + LocalAudioDeviceLoader.localAudioList.value)
+            .distinctBy { it.contentUri }
+        playOrToggleLocalAudio(context, item, mergedQueue)
     }
 
-    fun playOrToggleLocalAudio(context: Context, audio: LocalAudioItem) {
+    fun playOnlineAudioTrack(context: Context, movie: PublishedMovie) {
+        val cleanUrl = movie.streamUrl.trim()
+        if (cleanUrl.isBlank()) return
+        val item = LocalAudioItem(
+            id = "stream_audio_${movie.id}",
+            title = movie.title.ifBlank { "Audio Track" },
+            artist = movie.vjName.takeIf { it.isNotBlank() } ?: "SilverScreen Audio",
+            contentUri = cleanUrl,
+            durationMs = (movie.runtimeMinutes * 60_000L).coerceAtLeast(0L),
+            sizeBytes = 0L,
+            createdAtMs = System.currentTimeMillis(),
+            sourceLabel = "Audio Stream",
+            album = movie.releaseYear.ifBlank { "Online Catalog" }
+        )
+        playOrToggleLocalAudio(context, item, listOf(item))
+    }
+
+    fun playOrToggleLocalAudio(
+        context: Context,
+        audio: LocalAudioItem,
+        queue: List<LocalAudioItem> = LocalAudioDeviceLoader.localAudioList.value
+    ) {
         val ctx = context.applicationContext
         appContext = ctx
         val current = _state.value
 
+        val resolvedQueue = if (queue.any { it.id == audio.id || it.contentUri == audio.contentUri }) {
+            queue
+        } else {
+            (listOf(audio) + queue).distinctBy { it.contentUri }
+        }
+
         if (current.activeLocalAudio?.id == audio.id && exoPlayer != null) {
+            _state.value = current.copy(audioQueue = resolvedQueue)
             togglePlayPause()
             return
         }
@@ -109,12 +162,16 @@ object RadioAudioManager {
         _state.value = RadioPlaybackState(
             activeStation = null,
             activeLocalAudio = audio,
+            audioQueue = resolvedQueue,
             isPlaying = false,
             isBuffering = true,
             isMuted = current.isMuted,
             positionMs = 0L,
             durationMs = initialDuration,
-            isRepeatOne = current.isRepeatOne,
+            repeatMode = current.repeatMode,
+            isShuffleEnabled = current.isShuffleEnabled,
+            playbackSpeed = current.playbackSpeed,
+            eqPreset = current.eqPreset,
             errorMessage = null
         )
 
@@ -122,11 +179,17 @@ object RadioAudioManager {
 
         val playableUri = toPlayableUri(cleanUri)
         runCatching {
-            player.repeatMode = if (current.isRepeatOne) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+            player.repeatMode = if (current.repeatMode == AudioRepeatMode.ONE) {
+                Player.REPEAT_MODE_ONE
+            } else {
+                Player.REPEAT_MODE_OFF
+            }
             player.volume = if (current.isMuted) 0f else 1f
+            player.playbackParameters = PlaybackParameters(current.playbackSpeed)
             player.setMediaItem(MediaItem.fromUri(playableUri))
             player.prepare()
             player.playWhenReady = true
+            applyAudioEffects(player.audioSessionId, current.eqPreset)
             startPositionPolling()
         }.onFailure {
             _state.value = _state.value.copy(
@@ -165,12 +228,16 @@ object RadioAudioManager {
         _state.value = RadioPlaybackState(
             activeStation = station,
             activeLocalAudio = null,
+            audioQueue = emptyList(),
             isPlaying = false,
             isBuffering = true,
             isMuted = current.isMuted,
             positionMs = 0L,
             durationMs = 0L,
-            isRepeatOne = false,
+            repeatMode = AudioRepeatMode.OFF,
+            isShuffleEnabled = false,
+            playbackSpeed = 1.0f,
+            eqPreset = current.eqPreset,
             errorMessage = null
         )
 
@@ -178,10 +245,12 @@ object RadioAudioManager {
 
         runCatching {
             player.repeatMode = Player.REPEAT_MODE_OFF
+            player.playbackParameters = PlaybackParameters.DEFAULT
             player.volume = if (current.isMuted) 0f else 1f
             player.setMediaItem(MediaItem.fromUri(cleanUrl))
             player.prepare()
             player.playWhenReady = true
+            applyAudioEffects(player.audioSessionId, current.eqPreset)
         }.onFailure {
             _state.value = _state.value.copy(
                 isPlaying = false,
@@ -253,28 +322,87 @@ object RadioAudioManager {
         seekTo(playerPos + deltaMs)
     }
 
-    fun toggleRepeatOne() {
-        val nextRepeat = !_state.value.isRepeatOne
-        runCatching {
-            exoPlayer?.repeatMode = if (nextRepeat) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+    fun cycleRepeatMode() {
+        val next = when (_state.value.repeatMode) {
+            AudioRepeatMode.OFF -> AudioRepeatMode.ALL
+            AudioRepeatMode.ALL -> AudioRepeatMode.ONE
+            AudioRepeatMode.ONE -> AudioRepeatMode.OFF
         }
-        _state.value = _state.value.copy(isRepeatOne = nextRepeat)
+        runCatching {
+            exoPlayer?.repeatMode = if (next == AudioRepeatMode.ONE) {
+                Player.REPEAT_MODE_ONE
+            } else {
+                Player.REPEAT_MODE_OFF
+            }
+        }
+        _state.value = _state.value.copy(repeatMode = next)
+    }
+
+    fun toggleRepeatOne() {
+        val next = if (_state.value.repeatMode == AudioRepeatMode.ONE) {
+            AudioRepeatMode.OFF
+        } else {
+            AudioRepeatMode.ONE
+        }
+        runCatching {
+            exoPlayer?.repeatMode = if (next == AudioRepeatMode.ONE) {
+                Player.REPEAT_MODE_ONE
+            } else {
+                Player.REPEAT_MODE_OFF
+            }
+        }
+        _state.value = _state.value.copy(repeatMode = next)
+    }
+
+    fun toggleShuffle() {
+        _state.value = _state.value.copy(isShuffleEnabled = !_state.value.isShuffleEnabled)
+    }
+
+    fun setPlaybackSpeed(speed: Float) {
+        val valid = speed.coerceIn(0.5f, 2.5f)
+        runCatching { exoPlayer?.playbackParameters = PlaybackParameters(valid) }
+        _state.value = _state.value.copy(playbackSpeed = valid)
+    }
+
+    fun cyclePlaybackSpeed() {
+        val current = _state.value.playbackSpeed
+        val idx = availableSpeeds.indexOfFirst { kotlin.math.abs(it - current) < 0.05f }
+        val next = availableSpeeds[(idx + 1) % availableSpeeds.size]
+        setPlaybackSpeed(next)
+    }
+
+    fun selectEqPreset(preset: AudioEqPreset) {
+        _state.value = _state.value.copy(eqPreset = preset)
+        val sessionId = runCatching { exoPlayer?.audioSessionId }.getOrDefault(C.AUDIO_SESSION_ID_UNSET)
+            ?: C.AUDIO_SESSION_ID_UNSET
+        if (sessionId != C.AUDIO_SESSION_ID_UNSET) {
+            applyAudioEffects(sessionId, preset)
+        }
     }
 
     fun playNextLocalAudio(
         context: Context,
-        queue: List<LocalAudioItem> = LocalAudioDeviceLoader.localAudioList.value
+        explicitQueue: List<LocalAudioItem> = emptyList()
     ) {
+        val queue = effectiveQueue(explicitQueue)
         if (queue.isEmpty()) return
-        val currentId = _state.value.activeLocalAudio?.id
+        val current = _state.value
+        val currentId = current.activeLocalAudio?.id
         val idx = queue.indexOfFirst { it.id == currentId }
-        val nextIdx = if (idx < 0) 0 else (idx + 1) % queue.size
-        playOrToggleLocalAudio(context, queue[nextIdx])
+        val nextIdx = if (current.isShuffleEnabled && queue.size > 1) {
+            val candidates = queue.indices.filter { it != idx }
+            candidates[Random.nextInt(candidates.size)]
+        } else if (idx < 0) {
+            0
+        } else {
+            (idx + 1) % queue.size
+        }
+        playOrToggleLocalAudio(context, queue[nextIdx], queue)
     }
 
     fun playPreviousLocalAudio(
         context: Context,
-        queue: List<LocalAudioItem> = LocalAudioDeviceLoader.localAudioList.value
+        explicitQueue: List<LocalAudioItem> = emptyList()
     ) {
         val current = _state.value
         val currentPos = runCatching { exoPlayer?.currentPosition }.getOrNull() ?: current.positionMs
@@ -282,11 +410,12 @@ object RadioAudioManager {
             seekTo(0L)
             return
         }
+        val queue = effectiveQueue(explicitQueue)
         if (queue.isEmpty()) return
         val currentId = current.activeLocalAudio?.id
         val idx = queue.indexOfFirst { it.id == currentId }
         val prevIdx = if (idx <= 0) queue.lastIndex else idx - 1
-        playOrToggleLocalAudio(context, queue[prevIdx])
+        playOrToggleLocalAudio(context, queue[prevIdx], queue)
     }
 
     fun toggleMute() {
@@ -297,6 +426,7 @@ object RadioAudioManager {
 
     fun stop() {
         stopPositionPolling()
+        releaseAudioEffects()
         val ctx = appContext
         val currentPlayer = exoPlayer
         exoPlayer = null
@@ -311,6 +441,54 @@ object RadioAudioManager {
         }
         ctx?.let { PlaybackBackgroundService.stop(it) }
         _state.value = RadioPlaybackState()
+    }
+
+    private fun effectiveQueue(explicitQueue: List<LocalAudioItem>): List<LocalAudioItem> {
+        return when {
+            explicitQueue.isNotEmpty() -> explicitQueue
+            _state.value.audioQueue.isNotEmpty() -> _state.value.audioQueue
+            else -> LocalAudioDeviceLoader.localAudioList.value
+        }
+    }
+
+    private fun applyAudioEffects(audioSessionId: Int, preset: AudioEqPreset) {
+        if (audioSessionId == C.AUDIO_SESSION_ID_UNSET || audioSessionId == 0) return
+        runCatching {
+            if (attachedAudioSessionId != audioSessionId) {
+                releaseAudioEffects()
+                attachedAudioSessionId = audioSessionId
+                equalizer = runCatching { Equalizer(0, audioSessionId) }.getOrNull()
+                bassBoost = runCatching { BassBoost(0, audioSessionId) }.getOrNull()
+            }
+            equalizer?.let { eq ->
+                val active = preset != AudioEqPreset.FLAT
+                eq.enabled = active
+                val bands = eq.numberOfBands.toInt()
+                val range = eq.bandLevelRange
+                val minLevel = range[0].toInt()
+                val maxLevel = range[1].toInt()
+                for (b in 0 until bands) {
+                    val offsetDb = preset.bandOffsetsDb.getOrElse(b) { 0 }
+                    val targetMillibels = (offsetDb * 100).coerceIn(minLevel, maxLevel).toShort()
+                    eq.setBandLevel(b.toShort(), if (active) targetMillibels else 0.toShort())
+                }
+            }
+            bassBoost?.let { bb ->
+                val enabled = preset.bassBoostStrength > 0
+                bb.enabled = enabled
+                if (enabled && bb.strengthSupported) {
+                    bb.setStrength(preset.bassBoostStrength.coerceIn(0.toShort(), 1000.toShort()))
+                }
+            }
+        }
+    }
+
+    private fun releaseAudioEffects() {
+        runCatching { equalizer?.release() }
+        runCatching { bassBoost?.release() }
+        equalizer = null
+        bassBoost = null
+        attachedAudioSessionId = C.AUDIO_SESSION_ID_UNSET
     }
 
     private fun toPlayableUri(rawUri: String): Uri {
@@ -370,7 +548,7 @@ object RadioAudioManager {
             .setConnectTimeoutMs(10_000)
             .setReadTimeoutMs(15_000)
             .setTransferListener(bandwidthMeter)
-            .setUserAgent("Mozilla/5.0 (Linux; Android 14) SilverScreenRadio/1.1")
+            .setUserAgent("Mozilla/5.0 (Linux; Android 14) SilverScreenAudio/1.2")
         val mediaSourceFactory = DefaultMediaSourceFactory(DefaultDataSource.Factory(context, httpFactory))
 
         val adaptiveSelectionFactory = AdaptiveTrackSelection.Factory(
@@ -416,6 +594,10 @@ object RadioAudioManager {
     }
 
     private val playerListener = object : Player.Listener {
+        override fun onAudioSessionIdChanged(audioSessionId: Int) {
+            applyAudioEffects(audioSessionId, _state.value.eqPreset)
+        }
+
         override fun onPlaybackStateChanged(playbackState: Int) {
             val player = exoPlayer ?: return
             val buffering = playbackState == Player.STATE_BUFFERING
@@ -440,12 +622,14 @@ object RadioAudioManager {
             )
 
             if (playbackState == Player.STATE_ENDED && current.activeLocalAudio != null) {
-                if (!current.isRepeatOne) {
-                    val queue = LocalAudioDeviceLoader.localAudioList.value
+                if (current.repeatMode != AudioRepeatMode.ONE) {
+                    val queue = effectiveQueue(emptyList())
                     val idx = queue.indexOfFirst { it.id == current.activeLocalAudio.id }
                     val ctx = appContext
-                    if (ctx != null && idx >= 0 && idx + 1 < queue.size) {
-                        playOrToggleLocalAudio(ctx, queue[idx + 1])
+                    val hasNextLinear = idx >= 0 && idx + 1 < queue.size
+                    val shouldLoopAll = current.repeatMode == AudioRepeatMode.ALL && queue.isNotEmpty()
+                    if (ctx != null && (hasNextLinear || shouldLoopAll || (current.isShuffleEnabled && queue.size > 1))) {
+                        playNextLocalAudio(ctx, queue)
                     } else {
                         _state.value = _state.value.copy(
                             isPlaying = false,
@@ -509,7 +693,7 @@ object RadioAudioManager {
                             PlaybackBackgroundService.startOrUpdate(
                                 context = ctx,
                                 title = localAudio.title,
-                                subtitle = "${localAudio.artist} • Offline Audio",
+                                subtitle = "${localAudio.artist} • SilverScreen Audio",
                                 isPlaying = true,
                                 isLive = false
                             )
@@ -548,7 +732,7 @@ object RadioAudioManager {
                 }
             }
             val message = if (activeLocal != null) {
-                "Unable to play \"${activeLocal.title}\". The file may have been moved or its permission expired."
+                "Unable to play \"${activeLocal.title}\". Check that the audio file still exists or re-pick it."
             } else {
                 "Station stream offline right now. Try another station or tap Retry."
             }
@@ -568,7 +752,7 @@ object RadioAudioManager {
     ) {
         ActivePlaybackBridge.registerPlayer(
             title = audio.title,
-            subtitle = "${audio.artist} • Offline Audio Player",
+            subtitle = "${audio.artist} • SilverScreen Audio",
             streamUrl = audio.contentUri,
             isPlaying = isPlayingNow,
             isLive = false,

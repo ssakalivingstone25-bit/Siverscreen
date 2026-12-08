@@ -51,8 +51,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.LiveQualityPreset
 import com.example.model.LiveSessionFormat
-import com.example.ui.theme.AmberPrimary
-import com.example.ui.theme.EmeraldMatch
+import com.example.ui.theme.CardSurface
+import com.example.ui.theme.CharcoalBorder
+import com.example.ui.theme.ErrorContainer
+import com.example.ui.theme.ErrorOnContainer
+import com.example.ui.theme.ErrorRed
+import com.example.ui.theme.GoldContainer
+import com.example.ui.theme.LiveGreen
+import com.example.ui.theme.PrimaryBackground
+import com.example.ui.theme.PrimaryGold
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryBackground
+import com.example.ui.theme.SecondaryText
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.BroadcastTower
@@ -123,7 +133,8 @@ fun StartLiveSessionSheet(
     ModalBottomSheet(
         onDismissRequest = { if (!isSubmitting) onDismiss() },
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = SecondaryBackground,
+        contentColor = PrimaryText
     ) {
         Column(
             modifier = Modifier
@@ -158,7 +169,8 @@ fun StartLiveSessionSheet(
                     Text(
                         text = "Configure Live Broadcast",
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        color = PrimaryText
                     )
                     Text(
                         text = "1080p Studio Camera • Real Mic Desk • Live Lounge",
@@ -172,14 +184,14 @@ fun StartLiveSessionSheet(
             if (!submitError.isNullOrBlank()) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f)),
+                    color = ErrorContainer,
+                    border = BorderStroke(0.75.dp, ErrorRed.copy(alpha = 0.65f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
                         text = submitError,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        color = ErrorOnContainer,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(12.dp)
                     )
@@ -193,7 +205,7 @@ fun StartLiveSessionSheet(
                 fontSize = 10.sp,
                 fontWeight = FontWeight.ExtraBold,
                 letterSpacing = 1.sp,
-                color = MaterialTheme.colorScheme.primary
+                color = PrimaryGold
             )
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -217,10 +229,10 @@ fun StartLiveSessionSheet(
                                     }
                                 },
                                 shape = RoundedCornerShape(14.dp),
-                                color = if (selected) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainerLow,
+                                color = if (selected) accent.copy(alpha = 0.16f) else CardSurface,
                                 border = BorderStroke(
                                     width = if (selected) 1.25.dp else 0.75.dp,
-                                    color = if (selected) accent else MaterialTheme.colorScheme.outlineVariant
+                                    color = if (selected) accent else CharcoalBorder
                                 ),
                                 modifier = Modifier
                                     .weight(1f)
@@ -237,14 +249,14 @@ fun StartLiveSessionSheet(
                                         Icon(
                                             imageVector = liveFormatIcon(format),
                                             contentDescription = null,
-                                            tint = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            tint = if (selected) accent else SecondaryText,
                                             modifier = Modifier.size(13.dp)
                                         )
                                         Text(
                                             text = format.label,
                                             style = MaterialTheme.typography.labelLarge,
                                             fontWeight = FontWeight.Bold,
-                                            color = if (selected) accent else MaterialTheme.colorScheme.onSurface,
+                                            color = if (selected) accent else PrimaryText,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -252,7 +264,7 @@ fun StartLiveSessionSheet(
                                     Text(
                                         text = format.tagline,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = SecondaryText,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -270,7 +282,7 @@ fun StartLiveSessionSheet(
                 fontSize = 10.sp,
                 fontWeight = FontWeight.ExtraBold,
                 letterSpacing = 1.sp,
-                color = MaterialTheme.colorScheme.primary
+                color = PrimaryGold
             )
 
             Row(
@@ -282,10 +294,10 @@ fun StartLiveSessionSheet(
                     Surface(
                         onClick = { selectedQuality = preset },
                         shape = RoundedCornerShape(10.dp),
-                        color = if (selected) AmberPrimary.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainerLow,
+                        color = if (selected) GoldContainer else CardSurface,
                         border = BorderStroke(
                             width = if (selected) 1.25.dp else 0.75.dp,
-                            color = if (selected) AmberPrimary else MaterialTheme.colorScheme.outlineVariant
+                            color = if (selected) PrimaryGold else CharcoalBorder
                         ),
                         modifier = Modifier
                             .weight(1f)
@@ -299,7 +311,7 @@ fun StartLiveSessionSheet(
                                 text = preset.specBadge,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = if (selected) AmberPrimary else MaterialTheme.colorScheme.onSurface,
+                                color = if (selected) PrimaryGold else PrimaryText,
                                 maxLines = 1
                             )
                         }
@@ -351,8 +363,8 @@ fun StartLiveSessionSheet(
             // Studio Controls Card
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant)
+                color = CardSurface,
+                border = BorderStroke(1.dp, CharcoalBorder)
             ) {
                 Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
                     Row(
@@ -364,7 +376,8 @@ fun StartLiveSessionSheet(
                             Text(
                                 text = "1080p Studio Camera",
                                 style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                color = PrimaryText
                             )
                             Text(
                                 text = if (enableCameraOnStart) {
@@ -373,7 +386,7 @@ fun StartLiveSessionSheet(
                                     "Opens in Acoustic Audio Podcast Desk mode"
                                 },
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = SecondaryText
                             )
                         }
                         Switch(
@@ -385,7 +398,7 @@ fun StartLiveSessionSheet(
                     }
 
                     HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                        color = CharcoalBorder,
                         modifier = Modifier.padding(vertical = 4.dp)
                     )
 
@@ -398,7 +411,8 @@ fun StartLiveSessionSheet(
                             Text(
                                 text = "Public Stage",
                                 style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                color = PrimaryText
                             )
                             Text(
                                 text = if (isPublicRoom) {
@@ -407,7 +421,7 @@ fun StartLiveSessionSheet(
                                     "Private room — visible only to you unless shared"
                                 },
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = SecondaryText
                             )
                         }
                         Switch(
@@ -419,7 +433,7 @@ fun StartLiveSessionSheet(
                     }
 
                     HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                        color = CharcoalBorder,
                         modifier = Modifier.padding(vertical = 4.dp)
                     )
 
@@ -434,13 +448,13 @@ fun StartLiveSessionSheet(
                         Text(
                             text = "Optional External HLS/MP4 Video Feed",
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = SecondaryText,
                             fontWeight = FontWeight.Medium
                         )
                         Icon(
                             imageVector = if (showAdvancedSource) FontAwesomeIcons.Solid.ChevronUp else FontAwesomeIcons.Solid.ChevronDown,
                             contentDescription = "Toggle external feed URL",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = SecondaryText,
                             modifier = Modifier.size(12.dp)
                         )
                     }
@@ -490,6 +504,8 @@ fun StartLiveSessionSheet(
                             true
                         )
                     },
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, CharcoalBorder),
                     contentPadding = PaddingValues(horizontal = 12.dp),
                     modifier = Modifier
                         .weight(1f)
@@ -520,9 +536,10 @@ fun StartLiveSessionSheet(
                             false
                         )
                     },
+                    shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = EmeraldMatch,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
+                        containerColor = LiveGreen,
+                        contentColor = PrimaryBackground
                     ),
                     modifier = Modifier
                         .weight(1.35f)
@@ -531,7 +548,7 @@ fun StartLiveSessionSheet(
                 ) {
                     if (isSubmitting) {
                         CircularProgressIndicator(
-                            color = MaterialTheme.colorScheme.onPrimary,
+                            color = PrimaryBackground,
                             strokeWidth = 2.dp,
                             modifier = Modifier.size(16.dp)
                         )

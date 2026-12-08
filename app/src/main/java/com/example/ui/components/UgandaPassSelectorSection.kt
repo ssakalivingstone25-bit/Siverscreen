@@ -33,7 +33,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -44,9 +43,19 @@ import com.example.model.MembershipPassIntent
 import com.example.model.MobileMoneyNetwork
 import com.example.model.UgandaPassPlan
 import com.example.model.UgandaPhoneValidator
-import com.example.ui.theme.AmberHighlight
-import com.example.ui.theme.AmberPrimary
-import com.example.ui.theme.EmeraldMatch
+import com.example.ui.theme.CardSurface
+import com.example.ui.theme.CharcoalBorder
+import com.example.ui.theme.ErrorRed
+import com.example.ui.theme.GoldContainer
+import com.example.ui.theme.GoldHighlight
+import com.example.ui.theme.LiveGreen
+import com.example.ui.theme.LiveGreenContainer
+import com.example.ui.theme.PrimaryBackground
+import com.example.ui.theme.PrimaryGold
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryBackground
+import com.example.ui.theme.SecondaryText
+import com.example.ui.theme.SubtleGold
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.CheckCircle
@@ -71,9 +80,9 @@ fun UgandaPassSelectorSection(
     var phoneError by remember { mutableStateOf<String?>(null) }
 
     Surface(
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.45f)),
+        shape = RoundedCornerShape(18.dp),
+        color = CardSurface,
+        border = BorderStroke(1.dp, CharcoalBorder),
         modifier = modifier.fillMaxWidth()
     ) {
         Column(
@@ -87,7 +96,7 @@ fun UgandaPassSelectorSection(
                 Icon(
                     imageVector = FontAwesomeIcons.Solid.Wallet,
                     contentDescription = null,
-                    tint = AmberPrimary,
+                    tint = PrimaryGold,
                     modifier = Modifier.size(16.dp)
                 )
                 Column(modifier = Modifier.weight(1f)) {
@@ -96,12 +105,12 @@ fun UgandaPassSelectorSection(
                         style = MaterialTheme.typography.labelSmall,
                         letterSpacing = 1.1.sp,
                         fontWeight = FontWeight.Bold,
-                        color = AmberHighlight
+                        color = GoldHighlight
                     )
                     Text(
                         text = "MTN MoMo & Airtel Money checkout arriving soon",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = SecondaryText
                     )
                 }
             }
@@ -112,9 +121,9 @@ fun UgandaPassSelectorSection(
                 val netName = MobileMoneyNetwork.fromCode(activePassIntent.network)?.displayName
                     ?: activePassIntent.network
                 Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    color = EmeraldMatch.copy(alpha = 0.1f),
-                    border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.45f)),
+                    shape = RoundedCornerShape(14.dp),
+                    color = LiveGreenContainer,
+                    border = BorderStroke(1.dp, LiveGreen.copy(alpha = 0.5f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("active_pass_intent_card")
@@ -130,14 +139,14 @@ fun UgandaPassSelectorSection(
                             Icon(
                                 imageVector = FontAwesomeIcons.Solid.Clock,
                                 contentDescription = null,
-                                tint = EmeraldMatch,
+                                tint = LiveGreen,
                                 modifier = Modifier.size(14.dp)
                             )
                             Text(
                                 text = "Pass Reserved • Pending Gateway Launch",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = EmeraldMatch
+                                color = LiveGreen
                             )
                         }
                         Text(
@@ -145,12 +154,12 @@ fun UgandaPassSelectorSection(
                                 UgandaPhoneValidator.formatLocalDisplay(activePassIntent.phoneNumber)
                             }",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = PrimaryText
                         )
                         Text(
                             text = "No payment was charged. Once our Mobile Money payment gateway is connected, we'll enable instant USSD push checkout for your reserved pass.",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = SecondaryText
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -165,7 +174,7 @@ fun UgandaPassSelectorSection(
                             ) {
                                 Text(
                                     text = "Cancel Reservation",
-                                    color = MaterialTheme.colorScheme.error
+                                    color = ErrorRed
                                 )
                             }
                         }
@@ -179,14 +188,10 @@ fun UgandaPassSelectorSection(
                     val isSelected = selectedPlan == plan
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = if (isSelected) {
-                            AmberPrimary.copy(alpha = 0.14f)
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainer
-                        },
+                        color = if (isSelected) GoldContainer else SecondaryBackground,
                         border = BorderStroke(
                             width = if (isSelected) 1.5.dp else 1.dp,
-                            color = if (isSelected) AmberPrimary else MaterialTheme.colorScheme.outlineVariant
+                            color = if (isSelected) PrimaryGold else CharcoalBorder
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -213,19 +218,19 @@ fun UgandaPassSelectorSection(
                                         text = plan.title,
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        color = PrimaryText
                                     )
                                     plan.badgeText?.let { badge ->
                                         Surface(
                                             shape = RoundedCornerShape(6.dp),
-                                            color = if (isSelected) AmberPrimary else MaterialTheme.colorScheme.primaryContainer
+                                            color = if (isSelected) PrimaryGold else GoldContainer
                                         ) {
                                             Text(
                                                 text = badge,
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontSize = 9.sp,
                                                 fontWeight = FontWeight.ExtraBold,
-                                                color = if (isSelected) Color.Black else MaterialTheme.colorScheme.primary,
+                                                color = if (isSelected) PrimaryBackground else PrimaryGold,
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                             )
                                         }
@@ -234,7 +239,7 @@ fun UgandaPassSelectorSection(
                                 Text(
                                     text = plan.durationLabel,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = SecondaryText
                                 )
                             }
                             Row(
@@ -245,13 +250,13 @@ fun UgandaPassSelectorSection(
                                     text = plan.formattedPrice,
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = if (isSelected) AmberHighlight else MaterialTheme.colorScheme.onSurface
+                                    color = if (isSelected) GoldHighlight else PrimaryText
                                 )
                                 if (isSelected) {
                                     Icon(
                                         imageVector = FontAwesomeIcons.Solid.CheckCircle,
                                         contentDescription = "Selected pass",
-                                        tint = AmberPrimary,
+                                        tint = PrimaryGold,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
@@ -270,10 +275,11 @@ fun UgandaPassSelectorSection(
                     val selected = selectedNetwork == network
                     OutlinedButton(
                         onClick = { selectedNetwork = network },
+                        shape = RoundedCornerShape(12.dp),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                         border = BorderStroke(
                             width = if (selected) 1.5.dp else 1.dp,
-                            color = if (selected) AmberPrimary else MaterialTheme.colorScheme.outlineVariant
+                            color = if (selected) PrimaryGold else CharcoalBorder
                         ),
                         modifier = Modifier
                             .weight(1f)
@@ -285,7 +291,7 @@ fun UgandaPassSelectorSection(
                                 text = network.displayName,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = if (selected) AmberHighlight else MaterialTheme.colorScheme.onSurface,
+                                color = if (selected) GoldHighlight else PrimaryText,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -293,7 +299,7 @@ fun UgandaPassSelectorSection(
                                 text = network.prefixHint,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontSize = 10.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = SecondaryText,
                                 maxLines = 1
                             )
                         }
@@ -317,7 +323,7 @@ fun UgandaPassSelectorSection(
                     Icon(
                         imageVector = FontAwesomeIcons.Solid.MobileAlt,
                         contentDescription = null,
-                        tint = AmberPrimary,
+                        tint = PrimaryGold,
                         modifier = Modifier.size(16.dp)
                     )
                 },
@@ -340,7 +346,7 @@ fun UgandaPassSelectorSection(
                 Text(
                     text = feedbackMessage,
                     style = MaterialTheme.typography.bodySmall,
-                    color = EmeraldMatch,
+                    color = LiveGreen,
                     fontWeight = FontWeight.Medium
                 )
             }
@@ -360,9 +366,10 @@ fun UgandaPassSelectorSection(
                     }
                 },
                 enabled = !isSubmitting,
+                shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = AmberPrimary,
-                    contentColor = Color.Black
+                    containerColor = PrimaryGold,
+                    contentColor = PrimaryBackground
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -371,7 +378,7 @@ fun UgandaPassSelectorSection(
             ) {
                 if (isSubmitting) {
                     CircularProgressIndicator(
-                        color = Color.Black,
+                        color = PrimaryBackground,
                         strokeWidth = 2.dp,
                         modifier = Modifier.size(18.dp)
                     )

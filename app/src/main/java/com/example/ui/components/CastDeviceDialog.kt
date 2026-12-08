@@ -43,7 +43,20 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.player.ActivePlaybackBridge
 import com.example.player.CastMediaRequest
 import com.example.player.SilverScreenCastManager
-import com.example.ui.theme.EmeraldMatch
+import com.example.ui.theme.CardSurface
+import com.example.ui.theme.CharcoalBorder
+import com.example.ui.theme.ErrorContainer
+import com.example.ui.theme.ErrorOnContainer
+import com.example.ui.theme.ErrorRed
+import com.example.ui.theme.GoldContainer
+import com.example.ui.theme.LiveGreen
+import com.example.ui.theme.LiveGreenContainer
+import com.example.ui.theme.PrimaryBackground
+import com.example.ui.theme.PrimaryGold
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryBackground
+import com.example.ui.theme.SecondaryText
+import com.example.ui.theme.SubtleGold
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.BroadcastTower
@@ -127,6 +140,8 @@ fun CastDeviceDialog(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        containerColor = SecondaryBackground,
+        contentColor = PrimaryText,
         modifier = Modifier.testTag("cast_device_sheet")
     ) {
         Column(
@@ -139,22 +154,23 @@ fun CastDeviceDialog(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .background(
-                            if (castState.connectedRouteName != null) EmeraldMatch.copy(alpha = 0.2f)
-                            else MaterialTheme.colorScheme.primaryContainer,
-                            CircleShape
-                        ),
-                    contentAlignment = Alignment.Center
+                Surface(
+                    shape = CircleShape,
+                    color = if (castState.connectedRouteName != null) LiveGreenContainer else GoldContainer,
+                    border = BorderStroke(
+                        1.dp,
+                        if (castState.connectedRouteName != null) LiveGreen.copy(alpha = 0.6f) else SubtleGold
+                    ),
+                    modifier = Modifier.size(44.dp)
                 ) {
-                    Icon(
-                        imageVector = FontAwesomeIcons.Solid.Video,
-                        contentDescription = "Cast to Smart TV",
-                        tint = if (castState.connectedRouteName != null) EmeraldMatch else MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp)
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = FontAwesomeIcons.Solid.Video,
+                            contentDescription = "Cast to Smart TV",
+                            tint = if (castState.connectedRouteName != null) LiveGreen else PrimaryGold,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
@@ -166,7 +182,7 @@ fun CastDeviceDialog(
                         },
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = PrimaryText
                     )
                     Text(
                         text = if (activeRequest != null) {
@@ -175,13 +191,15 @@ fun CastDeviceDialog(
                             "Connect a TV first, or open a movie / live TV stream"
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = SecondaryText,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
                 OutlinedButton(
                     onClick = { SilverScreenCastManager.startDiscovery(context) },
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, CharcoalBorder),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     modifier = Modifier
                         .height(40.dp)
@@ -200,8 +218,8 @@ fun CastDeviceDialog(
             castState.errorMessage?.takeIf { it.isNotBlank() }?.let { err ->
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.65f)),
+                    color = ErrorContainer,
+                    border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.65f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("cast_error_banner")
@@ -214,13 +232,13 @@ fun CastDeviceDialog(
                         Icon(
                             imageVector = FontAwesomeIcons.Solid.ExclamationTriangle,
                             contentDescription = "Cast error",
-                            tint = MaterialTheme.colorScheme.error,
+                            tint = ErrorRed,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
                             text = err,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            color = ErrorOnContainer,
                             modifier = Modifier.weight(1f)
                         )
                         OutlinedButton(
@@ -228,10 +246,12 @@ fun CastDeviceDialog(
                                 SilverScreenCastManager.clearError()
                                 SilverScreenCastManager.startDiscovery(context)
                             },
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.55f)),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                             modifier = Modifier.height(36.dp)
                         ) {
-                            Text("Retry", style = MaterialTheme.typography.labelSmall)
+                            Text("Retry", style = MaterialTheme.typography.labelSmall, color = ErrorOnContainer)
                         }
                     }
                 }
@@ -239,15 +259,15 @@ fun CastDeviceDialog(
 
             castState.statusMessage?.takeIf { it.isNotBlank() }?.let { msg ->
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    shape = RoundedCornerShape(12.dp),
+                    color = CardSurface,
+                    border = BorderStroke(1.dp, CharcoalBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
                         text = msg,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = SecondaryText,
                         modifier = Modifier.padding(10.dp)
                     )
                 }
@@ -257,8 +277,8 @@ fun CastDeviceDialog(
             if (connectedName != null) {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.6f)),
+                    color = CardSurface,
+                    border = BorderStroke(1.dp, LiveGreen.copy(alpha = 0.65f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -272,14 +292,14 @@ fun CastDeviceDialog(
                             Icon(
                                 imageVector = FontAwesomeIcons.Solid.BroadcastTower,
                                 contentDescription = null,
-                                tint = EmeraldMatch,
+                                tint = LiveGreen,
                                 modifier = Modifier.size(14.dp)
                             )
                             Text(
                                 text = connectedName,
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                color = PrimaryText
                             )
                         }
 
@@ -287,13 +307,18 @@ fun CastDeviceDialog(
                             Text(
                                 text = "Now on TV: $activeTitle",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                color = SecondaryText
                             )
                         }
 
                         if (activeRequest != null && activeRequest.streamUrl != castState.activeCastUrl) {
                             Button(
                                 onClick = { SilverScreenCastManager.castMedia(activeRequest) },
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = PrimaryGold,
+                                    contentColor = PrimaryBackground
+                                ),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(48.dp)
@@ -317,6 +342,8 @@ fun CastDeviceDialog(
                                 if (!castState.activeCastIsLive) {
                                     OutlinedButton(
                                         onClick = { SilverScreenCastManager.seekRemoteBy(-15_000L) },
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(1.dp, CharcoalBorder),
                                         contentPadding = PaddingValues(horizontal = 10.dp),
                                         modifier = Modifier
                                             .height(48.dp)
@@ -331,6 +358,8 @@ fun CastDeviceDialog(
                                 }
                                 OutlinedButton(
                                     onClick = { SilverScreenCastManager.toggleRemotePlayPause() },
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, CharcoalBorder),
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(48.dp)
@@ -353,6 +382,8 @@ fun CastDeviceDialog(
                                 if (!castState.activeCastIsLive) {
                                     OutlinedButton(
                                         onClick = { SilverScreenCastManager.seekRemoteBy(15_000L) },
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(1.dp, CharcoalBorder),
                                         contentPadding = PaddingValues(horizontal = 10.dp),
                                         modifier = Modifier
                                             .height(48.dp)
@@ -369,16 +400,17 @@ fun CastDeviceDialog(
 
                             Button(
                                 onClick = { SilverScreenCastManager.disconnect() },
+                                shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.error,
-                                    contentColor = MaterialTheme.colorScheme.onError
+                                    containerColor = ErrorContainer,
+                                    contentColor = ErrorOnContainer
                                 ),
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
                                     .testTag("cast_disconnect_button")
                             ) {
-                                Text("Disconnect")
+                                Text("Disconnect", fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
@@ -393,12 +425,12 @@ fun CastDeviceDialog(
                             contentAlignment = Alignment.Center
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                                CircularProgressIndicator(color = PrimaryGold)
                                 Spacer(modifier = Modifier.height(12.dp))
                                 Text(
                                     text = "Scanning Wi-Fi for real Chromecast & Google TV devices...",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = SecondaryText
                                 )
                             }
                         }
@@ -412,13 +444,13 @@ fun CastDeviceDialog(
                             Text(
                                 text = "Nearby Chromecast / Google TV Devices:",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = SecondaryText
                             )
                             castState.routes.forEach { route ->
                                 Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = CardSurface,
+                                    border = BorderStroke(1.dp, CharcoalBorder),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable(enabled = !castState.isSessionConnecting) {
@@ -441,7 +473,7 @@ fun CastDeviceDialog(
                                             Icon(
                                                 imageVector = FontAwesomeIcons.Solid.Wifi,
                                                 contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
+                                                tint = PrimaryGold,
                                                 modifier = Modifier.size(16.dp)
                                             )
                                             Column {
@@ -449,12 +481,12 @@ fun CastDeviceDialog(
                                                     text = route.name,
                                                     style = MaterialTheme.typography.bodyLarge,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = MaterialTheme.colorScheme.onSurface
+                                                    color = PrimaryText
                                                 )
                                                 Text(
                                                     text = route.description,
                                                     style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    color = SecondaryText
                                                 )
                                             }
                                         }
@@ -462,7 +494,7 @@ fun CastDeviceDialog(
                                             text = if (route.isConnecting || castState.isSessionConnecting) "Connecting..." else "Connect",
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.primary
+                                            color = PrimaryGold
                                         )
                                     }
                                 }
@@ -473,8 +505,8 @@ fun CastDeviceDialog(
                     else -> {
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            color = CardSurface,
+                            border = BorderStroke(1.dp, CharcoalBorder),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -485,12 +517,12 @@ fun CastDeviceDialog(
                                     text = "No Chromecast or Google TV devices found on this Wi-Fi.",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = PrimaryText
                                 )
                                 Text(
                                     text = "Make sure your phone and TV are connected to the same Wi-Fi network, or use Android Wireless Display below for Miracast / Smart View TVs.",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = SecondaryText
                                 )
                             }
                         }
@@ -500,6 +532,8 @@ fun CastDeviceDialog(
 
             OutlinedButton(
                 onClick = openSystemWirelessCast,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, CharcoalBorder),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)

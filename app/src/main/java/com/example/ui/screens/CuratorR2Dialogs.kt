@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -70,7 +71,21 @@ import com.example.data.remote.R2UploadState
 import com.example.data.remote.R2UploadTarget
 import com.example.data.remote.formatByteCount
 import com.example.model.AppUpdateInfo
-import com.example.ui.theme.EmeraldMatch
+import com.example.ui.theme.CardSurface
+import com.example.ui.theme.CharcoalBorder
+import com.example.ui.theme.ElevatedSurface
+import com.example.ui.theme.ErrorContainer
+import com.example.ui.theme.ErrorOnContainer
+import com.example.ui.theme.ErrorRed
+import com.example.ui.theme.GoldContainer
+import com.example.ui.theme.LiveGreen
+import com.example.ui.theme.LiveGreenContainer
+import com.example.ui.theme.PrimaryBackground
+import com.example.ui.theme.PrimaryGold
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryBackground
+import com.example.ui.theme.SecondaryText
+import com.example.ui.theme.SubtleGold
 import com.example.ui.viewmodel.R2StudioState
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
@@ -101,12 +116,12 @@ fun R2ConnectionCard(
     val isConnected = r2State.isConnected
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = CardSurface),
         border = BorderStroke(
             1.dp,
-            if (isConnected) EmeraldMatch.copy(alpha = 0.55f)
-            else MaterialTheme.colorScheme.outlineVariant
+            if (isConnected) LiveGreen.copy(alpha = 0.55f)
+            else CharcoalBorder
         )
     ) {
         Column(
@@ -130,7 +145,7 @@ fun R2ConnectionCard(
                             FontAwesomeIcons.Solid.CloudUploadAlt
                         },
                         contentDescription = null,
-                        tint = if (isConnected) EmeraldMatch else MaterialTheme.colorScheme.primary,
+                        tint = if (isConnected) LiveGreen else PrimaryGold,
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
@@ -140,19 +155,19 @@ fun R2ConnectionCard(
                             "Direct R2 Movie Uploader"
                         },
                         style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = PrimaryText
                     )
                 }
 
                 if (isConnected) {
                     Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = EmeraldMatch.copy(alpha = 0.16f)
+                        shape = RoundedCornerShape(8.dp),
+                        color = LiveGreenContainer
                     ) {
                         Text(
                             text = r2State.config?.normalizedBucketName.orEmpty(),
                             style = MaterialTheme.typography.labelSmall,
-                            color = EmeraldMatch,
+                            color = LiveGreen,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
@@ -166,7 +181,7 @@ fun R2ConnectionCard(
                     "Connect your Cloudflare R2 bucket once to upload large movies (>300 MB) straight from your phone and auto-fill https://pub-...r2.dev links."
                 },
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = SecondaryText
             )
 
             Row(
@@ -175,17 +190,10 @@ fun R2ConnectionCard(
             ) {
                 Button(
                     onClick = onOpenConfig,
+                    shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isConnected) {
-                            MaterialTheme.colorScheme.surfaceContainerHigh
-                        } else {
-                            MaterialTheme.colorScheme.primary
-                        },
-                        contentColor = if (isConnected) {
-                            MaterialTheme.colorScheme.onSurface
-                        } else {
-                            MaterialTheme.colorScheme.onPrimary
-                        }
+                        containerColor = if (isConnected) ElevatedSurface else PrimaryGold,
+                        contentColor = if (isConnected) PrimaryText else PrimaryBackground
                     ),
                     contentPadding = PaddingValues(horizontal = 12.dp),
                     modifier = Modifier
@@ -205,7 +213,8 @@ fun R2ConnectionCard(
                 if (isConnected) {
                     OutlinedButton(
                         onClick = onOpenBucketBrowser,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, SubtleGold),
                         contentPadding = PaddingValues(horizontal = 12.dp),
                         modifier = Modifier
                             .weight(1f)
@@ -215,20 +224,21 @@ fun R2ConnectionCard(
                         Icon(
                             imageVector = FontAwesomeIcons.Solid.Film,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = PrimaryGold,
                             modifier = Modifier.size(13.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = "Browse Bucket",
-                            color = MaterialTheme.colorScheme.primary,
+                            color = PrimaryGold,
                             maxLines = 1
                         )
                     }
                 } else {
                     OutlinedButton(
                         onClick = onOpenCloudflareR2,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, CharcoalBorder),
                         contentPadding = PaddingValues(horizontal = 12.dp),
                         modifier = Modifier
                             .height(48.dp)
@@ -237,11 +247,11 @@ fun R2ConnectionCard(
                         Icon(
                             imageVector = FontAwesomeIcons.Solid.ExternalLinkAlt,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = PrimaryGold,
                             modifier = Modifier.size(13.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("R2 Dashboard", color = MaterialTheme.colorScheme.primary)
+                        Text("R2 Dashboard", color = PrimaryText)
                     }
                 }
             }
@@ -259,9 +269,9 @@ fun R2UploadProgressCard(
         R2UploadState.Idle -> Unit
         is R2UploadState.Preparing -> {
             Surface(
-                shape = MaterialTheme.shapes.small,
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
+                shape = RoundedCornerShape(14.dp),
+                color = CardSurface,
+                border = BorderStroke(1.dp, SubtleGold),
                 modifier = modifier.fillMaxWidth()
             ) {
                 Column(
@@ -276,24 +286,29 @@ fun R2UploadProgressCard(
                         Text(
                             text = "Preparing ${uploadState.target.label}: ${uploadState.fileName}",
                             style = MaterialTheme.typography.bodySmall,
+                            color = PrimaryText,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
                         TextButton(onClick = onCancel) {
-                            Text("Cancel")
+                            Text("Cancel", color = SecondaryText)
                         }
                     }
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    LinearProgressIndicator(
+                        color = PrimaryGold,
+                        trackColor = ElevatedSurface,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
         }
         is R2UploadState.Uploading -> {
             val pct = (uploadState.progressFraction * 100f).toInt().coerceIn(0, 100)
             Surface(
-                shape = MaterialTheme.shapes.small,
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
+                shape = RoundedCornerShape(14.dp),
+                color = CardSurface,
+                border = BorderStroke(1.dp, SubtleGold),
                 modifier = modifier.fillMaxWidth()
             ) {
                 Column(
@@ -309,24 +324,27 @@ fun R2UploadProgressCard(
                             Text(
                                 text = "Uploading ${uploadState.fileName} ($pct%)",
                                 style = MaterialTheme.typography.labelLarge,
+                                color = PrimaryText,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = "${formatByteCount(uploadState.uploadedBytes)} / ${formatByteCount(uploadState.totalBytes)} • Part ${uploadState.partNumber}/${uploadState.totalParts}",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = SecondaryText
                             )
                         }
                         TextButton(
                             onClick = onCancel,
                             modifier = Modifier.testTag("studio_cancel_r2_upload")
                         ) {
-                            Text("Cancel")
+                            Text("Cancel", color = SecondaryText)
                         }
                     }
                     LinearProgressIndicator(
                         progress = { uploadState.progressFraction },
+                        color = PrimaryGold,
+                        trackColor = ElevatedSurface,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -334,9 +352,9 @@ fun R2UploadProgressCard(
         }
         is R2UploadState.Completed -> {
             Surface(
-                shape = MaterialTheme.shapes.small,
-                color = EmeraldMatch.copy(alpha = 0.15f),
-                border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.55f)),
+                shape = RoundedCornerShape(14.dp),
+                color = LiveGreenContainer,
+                border = BorderStroke(1.dp, LiveGreen.copy(alpha = 0.55f)),
                 modifier = modifier.fillMaxWidth()
             ) {
                 Row(
@@ -347,22 +365,22 @@ fun R2UploadProgressCard(
                     Icon(
                         imageVector = FontAwesomeIcons.Solid.CheckCircle,
                         contentDescription = null,
-                        tint = EmeraldMatch,
+                        tint = LiveGreen,
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
                         text = "${uploadState.target.label} uploaded: ${uploadState.fileName}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = PrimaryText
                     )
                 }
             }
         }
         is R2UploadState.Failed -> {
             Surface(
-                shape = MaterialTheme.shapes.small,
-                color = MaterialTheme.colorScheme.errorContainer,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f)),
+                shape = RoundedCornerShape(14.dp),
+                color = ErrorContainer,
+                border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.6f)),
                 modifier = modifier.fillMaxWidth()
             ) {
                 Row(
@@ -373,13 +391,13 @@ fun R2UploadProgressCard(
                     Icon(
                         imageVector = FontAwesomeIcons.Solid.ExclamationTriangle,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.error,
+                        tint = ErrorRed,
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
                         text = uploadState.reason,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onErrorContainer
+                        color = ErrorOnContainer
                     )
                 }
             }
@@ -421,15 +439,15 @@ fun R2ConfigDialog(
         Surface(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background),
-            color = MaterialTheme.colorScheme.background
+                .background(PrimaryBackground),
+            color = PrimaryBackground
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .windowInsetsPadding(WindowInsets.statusBars)
-                        .background(MaterialTheme.colorScheme.surface)
+                        .background(SecondaryBackground)
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -442,13 +460,15 @@ fun R2ConfigDialog(
                             Icon(
                                 imageVector = FontAwesomeIcons.Solid.Times,
                                 contentDescription = "Close",
+                                tint = PrimaryText,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = "Connect Cloudflare R2",
-                            style = MaterialTheme.typography.titleLarge
+                            style = MaterialTheme.typography.titleLarge,
+                            color = PrimaryText
                         )
                     }
 
@@ -465,18 +485,23 @@ fun R2ConfigDialog(
                             )
                         },
                         enabled = !r2State.isLoadingBucket,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = PrimaryGold,
+                            contentColor = PrimaryBackground
+                        ),
                         modifier = Modifier
                             .height(48.dp)
                             .testTag("studio_r2_save_connect_button")
                     ) {
                         if (r2State.isLoadingBucket) {
                             CircularProgressIndicator(
-                                color = MaterialTheme.colorScheme.onPrimary,
+                                color = PrimaryBackground,
                                 strokeWidth = 2.dp,
                                 modifier = Modifier.size(16.dp)
                             )
                         } else {
-                            Text("Save & Connect")
+                            Text("Save & Connect", fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -490,9 +515,9 @@ fun R2ConfigDialog(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                        shape = RoundedCornerShape(16.dp),
+                        color = CardSurface,
+                        border = BorderStroke(1.dp, SubtleGold),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -501,32 +526,35 @@ fun R2ConfigDialog(
                         ) {
                             Text(
                                 text = "One-Time Setup (Saved securely on your device)",
-                                style = MaterialTheme.typography.titleSmall
+                                style = MaterialTheme.typography.titleSmall,
+                                color = PrimaryText
                             )
                             Text(
                                 text = "1. Open Bucket → Settings → Public Development URL → Enable (type 'allow') to get your https://pub-...r2.dev link.\n" +
                                     "2. Open R2 → Manage R2 API Tokens → Create API Token (Object Read & Write) to copy Access Key ID & Secret.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = SecondaryText
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 TextButton(onClick = onOpenCloudflareR2) {
                                     Icon(
                                         imageVector = FontAwesomeIcons.Solid.ExternalLinkAlt,
                                         contentDescription = null,
+                                        tint = PrimaryGold,
                                         modifier = Modifier.size(12.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Open R2 Buckets")
+                                    Text("Open R2 Buckets", color = PrimaryGold)
                                 }
                                 TextButton(onClick = onOpenR2Tokens) {
                                     Icon(
                                         imageVector = FontAwesomeIcons.Solid.ExternalLinkAlt,
                                         contentDescription = null,
+                                        tint = PrimaryGold,
                                         modifier = Modifier.size(12.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Open R2 API Tokens")
+                                    Text("Open R2 API Tokens", color = PrimaryGold)
                                 }
                             }
                         }
@@ -534,18 +562,14 @@ fun R2ConfigDialog(
 
                     if (!r2State.connectionNotice.isNullOrBlank()) {
                         Surface(
-                            shape = MaterialTheme.shapes.small,
-                            color = if (r2State.isConnectionError) {
-                                MaterialTheme.colorScheme.errorContainer
-                            } else {
-                                EmeraldMatch.copy(alpha = 0.15f)
-                            },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (r2State.isConnectionError) ErrorContainer else LiveGreenContainer,
                             border = BorderStroke(
                                 1.dp,
                                 if (r2State.isConnectionError) {
-                                    MaterialTheme.colorScheme.error.copy(alpha = 0.6f)
+                                    ErrorRed.copy(alpha = 0.6f)
                                 } else {
-                                    EmeraldMatch.copy(alpha = 0.55f)
+                                    LiveGreen.copy(alpha = 0.55f)
                                 }
                             ),
                             modifier = Modifier.fillMaxWidth()
@@ -553,11 +577,7 @@ fun R2ConfigDialog(
                             Text(
                                 text = r2State.connectionNotice,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (r2State.isConnectionError) {
-                                    MaterialTheme.colorScheme.onErrorContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                },
+                                color = if (r2State.isConnectionError) ErrorOnContainer else PrimaryText,
                                 modifier = Modifier.padding(10.dp)
                             )
                         }
@@ -643,7 +663,8 @@ fun R2ConfigDialog(
                                 onDisconnect()
                                 onDismiss()
                             },
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, ErrorRed),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
@@ -651,13 +672,13 @@ fun R2ConfigDialog(
                             Icon(
                                 imageVector = FontAwesomeIcons.Solid.Trash,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
+                                tint = ErrorRed,
                                 modifier = Modifier.size(14.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = "Disconnect Saved R2 Credentials",
-                                color = MaterialTheme.colorScheme.error
+                                color = ErrorRed
                             )
                         }
                     }
@@ -695,15 +716,15 @@ fun R2BucketBrowserDialog(
         Surface(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background),
-            color = MaterialTheme.colorScheme.background
+                .background(PrimaryBackground),
+            color = PrimaryBackground
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .windowInsetsPadding(WindowInsets.statusBars)
-                        .background(MaterialTheme.colorScheme.surface)
+                        .background(SecondaryBackground)
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -716,6 +737,7 @@ fun R2BucketBrowserDialog(
                             Icon(
                                 imageVector = FontAwesomeIcons.Solid.Times,
                                 contentDescription = "Close",
+                                tint = PrimaryText,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -723,12 +745,13 @@ fun R2BucketBrowserDialog(
                         Column {
                             Text(
                                 text = "Pick Movie from R2 Bucket",
-                                style = MaterialTheme.typography.titleMedium
+                                style = MaterialTheme.typography.titleMedium,
+                                color = PrimaryText
                             )
                             Text(
                                 text = r2State.config?.normalizedBucketName.orEmpty(),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = SecondaryText
                             )
                         }
                     }
@@ -741,12 +764,14 @@ fun R2BucketBrowserDialog(
                         if (r2State.isLoadingBucket) {
                             CircularProgressIndicator(
                                 strokeWidth = 2.dp,
+                                color = PrimaryGold,
                                 modifier = Modifier.size(16.dp)
                             )
                         } else {
                             Icon(
                                 imageVector = FontAwesomeIcons.Solid.SyncAlt,
                                 contentDescription = "Refresh bucket",
+                                tint = PrimaryText,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -778,22 +803,14 @@ fun R2BucketBrowserDialog(
                             Text(
                                 text = "Videos Only",
                                 fontWeight = if (onlyVideos) FontWeight.Bold else FontWeight.Normal,
-                                color = if (onlyVideos) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                }
+                                color = if (onlyVideos) PrimaryGold else SecondaryText
                             )
                         }
                         TextButton(onClick = { onlyVideos = false }) {
                             Text(
                                 text = "All Files",
                                 fontWeight = if (!onlyVideos) FontWeight.Bold else FontWeight.Normal,
-                                color = if (!onlyVideos) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                }
+                                color = if (!onlyVideos) PrimaryGold else SecondaryText
                             )
                         }
                     }
@@ -814,7 +831,7 @@ fun R2BucketBrowserDialog(
                                 "No matching files found in this R2 bucket yet. Upload a video directly from the editor or tap Refresh."
                             },
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = SecondaryText
                         )
                     }
                 } else {
@@ -827,11 +844,9 @@ fun R2BucketBrowserDialog(
                     ) {
                         items(filteredObjects.distinctBy { it.key }, key = { it.key }) { obj ->
                             Card(
-                                shape = MaterialTheme.shapes.medium,
-                                colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceVariant
-                                ),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = CardSurface),
+                                border = BorderStroke(1.dp, CharcoalBorder),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable { onSelectObject(obj) }
@@ -846,20 +861,21 @@ fun R2BucketBrowserDialog(
                                     Icon(
                                         imageVector = FontAwesomeIcons.Solid.Film,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
+                                        tint = PrimaryGold,
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = obj.fileName,
                                             style = MaterialTheme.typography.titleSmall,
+                                            color = PrimaryText,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
                                             text = "${obj.formattedSize} • ${obj.key}",
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            color = SecondaryText,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -867,7 +883,7 @@ fun R2BucketBrowserDialog(
                                     Text(
                                         text = "Use",
                                         style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.primary
+                                        color = PrimaryGold
                                     )
                                 }
                             }
@@ -887,9 +903,9 @@ fun AppUpdateManagerCard(
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = CardSurface),
+        border = BorderStroke(1.dp, CharcoalBorder)
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -908,24 +924,24 @@ fun AppUpdateManagerCard(
                     Icon(
                         imageVector = FontAwesomeIcons.Solid.ArrowCircleDown,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = PrimaryGold,
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
                         text = "Over-The-Air (OTA) Updates",
                         style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = PrimaryText
                     )
                 }
 
                 Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                    shape = RoundedCornerShape(8.dp),
+                    color = GoldContainer
                 ) {
                     Text(
                         text = "Active: v${appUpdateInfo?.latestVersionName ?: BuildConfig.VERSION_NAME}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = PrimaryGold,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
@@ -934,14 +950,15 @@ fun AppUpdateManagerCard(
             Text(
                 text = "When you build a new version or submit to Amazon Appstore, publish the update URL here. All existing viewers will immediately receive an in-app update prompt with 1-tap download without you resending APKs manually!",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = SecondaryText
             )
 
             Button(
                 onClick = onOpenPublishDialog,
+                shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
+                    containerColor = PrimaryGold,
+                    contentColor = PrimaryBackground
                 ),
                 contentPadding = PaddingValues(horizontal = 12.dp),
                 modifier = Modifier
@@ -955,7 +972,7 @@ fun AppUpdateManagerCard(
                     modifier = Modifier.size(14.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Broadcast New App Version to Viewers")
+                Text("Broadcast New App Version to Viewers", fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -1067,15 +1084,15 @@ fun PublishUpdateDialog(
         Surface(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background),
-            color = MaterialTheme.colorScheme.background
+                .background(PrimaryBackground),
+            color = PrimaryBackground
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .windowInsetsPadding(WindowInsets.statusBars)
-                        .background(MaterialTheme.colorScheme.surface)
+                        .background(SecondaryBackground)
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -1088,13 +1105,15 @@ fun PublishUpdateDialog(
                             Icon(
                                 imageVector = FontAwesomeIcons.Solid.Times,
                                 contentDescription = "Close",
+                                tint = PrimaryText,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = "Broadcast App Update",
-                            style = MaterialTheme.typography.titleLarge
+                            style = MaterialTheme.typography.titleLarge,
+                            color = PrimaryText
                         )
                     }
 
@@ -1103,6 +1122,11 @@ fun PublishUpdateDialog(
                             onPublish(parsedVersionCode, versionName, updateUrl, changelog, isMandatory, apkSha256)
                         },
                         enabled = !isPublishing && !isApkUploadActive && !isInspectingApk && updateUrl.isNotBlank(),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = PrimaryGold,
+                            contentColor = PrimaryBackground
+                        ),
                         modifier = Modifier
                             .height(48.dp)
                             .testTag("publish_update_save_button")
@@ -1111,10 +1135,10 @@ fun PublishUpdateDialog(
                             CircularProgressIndicator(
                                 strokeWidth = 2.dp,
                                 modifier = Modifier.size(16.dp),
-                                color = MaterialTheme.colorScheme.onPrimary
+                                color = PrimaryBackground
                             )
                         } else {
-                            Text("Broadcast Update")
+                            Text("Broadcast Update", fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -1129,12 +1153,12 @@ fun PublishUpdateDialog(
                 ) {
                     // Version Sync Diagnostics Card
                     Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(16.dp),
+                        color = CardSurface,
                         border = BorderStroke(
                             1.dp,
-                            if (isPhoneAlreadySyncedWithTarget) EmeraldMatch.copy(alpha = 0.55f)
-                            else MaterialTheme.colorScheme.outlineVariant
+                            if (isPhoneAlreadySyncedWithTarget) LiveGreen.copy(alpha = 0.55f)
+                            else CharcoalBorder
                         ),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -1145,12 +1169,12 @@ fun PublishUpdateDialog(
                             Text(
                                 text = "Installed Build vs Live Release",
                                 style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = PrimaryText
                             )
                             Text(
                                 text = "• This phone's app: v$installedName (Code $installedCode)",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = PrimaryText
                             )
                             Text(
                                 text = if (initialInfo != null) {
@@ -1159,13 +1183,13 @@ fun PublishUpdateDialog(
                                     "• Currently live for users: No release published yet"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = SecondaryText
                             )
                             if (parsedVersionCode > installedCode && !apkSha256.equals(installedApkSha256, ignoreCase = true)) {
                                 Text(
                                     text = "Note: Code $parsedVersionCode is higher than this phone (Code $installedCode). If you already installed the latest APK on this phone, tap \"Match This Phone's Build\" below so you aren't asked to update again.",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = PrimaryGold
                                 )
                             }
                             OutlinedButton(
@@ -1176,6 +1200,12 @@ fun PublishUpdateDialog(
                                         apkSha256 = installedApkSha256
                                     }
                                 },
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, CharcoalBorder),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = ElevatedSurface,
+                                    contentColor = PrimaryText
+                                ),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(44.dp)
@@ -1184,6 +1214,7 @@ fun PublishUpdateDialog(
                                 Icon(
                                     imageVector = FontAwesomeIcons.Solid.SyncAlt,
                                     contentDescription = null,
+                                    tint = PrimaryGold,
                                     modifier = Modifier.size(13.dp)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
@@ -1193,45 +1224,45 @@ fun PublishUpdateDialog(
                     }
 
                     Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
+                        shape = RoundedCornerShape(16.dp),
+                        color = CardSurface,
+                        border = BorderStroke(1.dp, SubtleGold),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
                                 text = "1-Tap Release APK Upload (Auto-Reads Version)",
                                 style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = PrimaryText
                             )
                             Text(
                                 text = "Pick a release-signed APK (app-release.apk). SilverScreen automatically reads its real versionCode, versionName, and SHA-256 fingerprint so updated phones are recognized instantly.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = SecondaryText
                             )
                             if (isInspectingApk) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
-                                    Text("Reading APK version and SHA-256 fingerprint...", style = MaterialTheme.typography.labelSmall)
+                                    CircularProgressIndicator(strokeWidth = 2.dp, color = PrimaryGold, modifier = Modifier.size(14.dp))
+                                    Text("Reading APK version and SHA-256 fingerprint...", style = MaterialTheme.typography.labelSmall, color = SecondaryText)
                                 }
                             }
                             inspectedApk?.let { apk ->
                                 Surface(
-                                    shape = MaterialTheme.shapes.small,
+                                    shape = RoundedCornerShape(12.dp),
                                     color = if (apk.isDebuggable || !apk.matchesInstalledAppId) {
-                                        MaterialTheme.colorScheme.errorContainer
+                                        ErrorContainer
                                     } else {
-                                        EmeraldMatch.copy(alpha = 0.14f)
+                                        LiveGreenContainer
                                     },
                                     border = BorderStroke(
                                         1.dp,
                                         if (apk.isDebuggable || !apk.matchesInstalledAppId) {
-                                            MaterialTheme.colorScheme.error.copy(alpha = 0.65f)
+                                            ErrorRed.copy(alpha = 0.65f)
                                         } else {
-                                            EmeraldMatch.copy(alpha = 0.55f)
+                                            LiveGreen.copy(alpha = 0.55f)
                                         }
                                     ),
                                     modifier = Modifier.fillMaxWidth()
@@ -1241,7 +1272,7 @@ fun PublishUpdateDialog(
                                             text = "Detected APK: v${apk.versionName} (Code ${apk.versionCode}) • ${formatByteCount(apk.fileSizeBytes)}",
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface
+                                            color = PrimaryText
                                         )
                                         Text(
                                             text = when {
@@ -1254,9 +1285,9 @@ fun PublishUpdateDialog(
                                             },
                                             style = MaterialTheme.typography.labelSmall,
                                             color = if (apk.isDebuggable || !apk.matchesInstalledAppId) {
-                                                MaterialTheme.colorScheme.error
+                                                ErrorRed
                                             } else {
-                                                EmeraldMatch
+                                                LiveGreen
                                             }
                                         )
                                     }
@@ -1267,7 +1298,7 @@ fun PublishUpdateDialog(
                                         text = "Warning: Selected file name looks like a debug APK. Use a release-signed APK for public updates.",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.error
+                                        color = ErrorRed
                                     )
                                 }
                             }
@@ -1284,9 +1315,10 @@ fun PublishUpdateDialog(
                                         )
                                     },
                                     enabled = !isApkUploadActive && !isPublishing,
+                                    shape = RoundedCornerShape(12.dp),
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = MaterialTheme.colorScheme.primary,
-                                        contentColor = MaterialTheme.colorScheme.onPrimary
+                                        containerColor = PrimaryGold,
+                                        contentColor = PrimaryBackground
                                     ),
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -1299,12 +1331,16 @@ fun PublishUpdateDialog(
                                         modifier = Modifier.size(15.dp)
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Text(if (isApkUploadActive) "Uploading APK to R2..." else "Pick & Upload Release APK (.apk)")
+                                    Text(
+                                        text = if (isApkUploadActive) "Uploading APK to R2..." else "Pick & Upload Release APK (.apk)",
+                                        fontWeight = FontWeight.SemiBold
+                                    )
                                 }
                             } else {
                                 OutlinedButton(
                                     onClick = onOpenR2Config,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, SubtleGold),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(48.dp)
@@ -1313,11 +1349,11 @@ fun PublishUpdateDialog(
                                     Icon(
                                         imageVector = FontAwesomeIcons.Solid.CloudUploadAlt,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
+                                        tint = PrimaryGold,
                                         modifier = Modifier.size(14.dp)
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Connect R2 Bucket for 1-Tap APK Upload", color = MaterialTheme.colorScheme.primary)
+                                    Text("Connect R2 Bucket for 1-Tap APK Upload", color = PrimaryGold)
                                 }
                             }
                         }
@@ -1413,12 +1449,14 @@ fun PublishUpdateDialog(
                                 )
                             },
                             enabled = !isPublishing && !isApkUploadActive,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, CharcoalBorder),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
                                 .testTag("studio_disable_mandatory_update_button")
                         ) {
-                            Text("Turn Off Force Mandatory Lock Now")
+                            Text("Turn Off Force Mandatory Lock Now", color = PrimaryText)
                         }
                     }
                 }

@@ -23,24 +23,25 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.theme.AmberHighlight
-import com.example.ui.theme.AmberPrimary
+import com.example.ui.theme.CardSurface
+import com.example.ui.theme.GoldContainer
+import com.example.ui.theme.GoldHighlight
+import com.example.ui.theme.PrimaryGold
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryBackground
+import com.example.ui.theme.SecondaryText
+import com.example.ui.theme.SubtleGold
 import com.example.util.FestiveSeason
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.Snowflake
 import compose.icons.fontawesomeicons.solid.Times
 
-/**
- * Refined December festive spotlight card for the Discover tab, layered with subtle
- * falling snow, sparkles, and top twinkling lights that match SilverScreen's dark cinema palette.
- */
 @Composable
 fun FestiveHolidayBanner(
     season: FestiveSeason,
@@ -50,16 +51,16 @@ fun FestiveHolidayBanner(
 ) {
     if (!season.isFestive) return
 
-    val cardShape = MaterialTheme.shapes.large
+    val cardShape = RoundedCornerShape(16.dp)
     Surface(
         onClick = { onExploreClick?.invoke() },
         enabled = onExploreClick != null,
         shape = cardShape,
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.38f)),
+        color = CardSurface,
+        border = BorderStroke(1.dp, SubtleGold),
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .padding(horizontal = 16.dp, vertical = 2.dp)
             .clip(cardShape)
             .testTag("festive_holiday_banner")
     ) {
@@ -69,77 +70,82 @@ fun FestiveHolidayBanner(
                 .background(
                     Brush.horizontalGradient(
                         colors = listOf(
-                            AmberPrimary.copy(alpha = 0.14f),
-                            MaterialTheme.colorScheme.surfaceVariant,
-                            MaterialTheme.colorScheme.surface
+                            GoldContainer.copy(alpha = 0.72f),
+                            CardSurface,
+                            SecondaryBackground
                         )
                     )
                 )
         ) {
             FestiveSnowAndSparklesCanvas(
                 modifier = Modifier.matchParentSize(),
-                flakeCount = 14,
-                sparkleCount = 7,
-                alphaScale = 0.65f,
+                flakeCount = 12,
+                sparkleCount = 6,
+                alphaScale = 0.55f,
                 seed = 1225
             )
 
             FestiveTwinklingLightsStrand(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(18.dp)
+                    .height(14.dp)
                     .align(Alignment.TopCenter),
                 bulbCount = 9,
-                alphaScale = 0.75f
+                alphaScale = 0.65f
             )
 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 16.dp, end = if (onDismiss != null) 8.dp else 16.dp, top = 18.dp, bottom = 14.dp),
+                    .padding(
+                        start = 14.dp,
+                        end = if (onDismiss != null) 6.dp else 14.dp,
+                        top = 14.dp,
+                        bottom = 12.dp
+                    ),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = AmberPrimary.copy(alpha = 0.18f),
-                    border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.45f)),
-                    modifier = Modifier.size(42.dp)
+                    color = GoldContainer,
+                    border = BorderStroke(1.dp, SubtleGold),
+                    modifier = Modifier.size(38.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = FontAwesomeIcons.Solid.Snowflake,
                             contentDescription = null,
-                            tint = AmberHighlight,
-                            modifier = Modifier.size(18.dp)
+                            tint = GoldHighlight,
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
 
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Text(
                         text = season.badgeLabel.uppercase(),
                         style = MaterialTheme.typography.labelSmall,
-                        letterSpacing = 1.2.sp,
+                        letterSpacing = 1.1.sp,
                         fontWeight = FontWeight.Bold,
-                        color = AmberHighlight
+                        color = PrimaryGold
                     )
                     Text(
                         text = season.title,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = PrimaryText,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = season.subtitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
+                        color = SecondaryText,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -154,8 +160,8 @@ fun FestiveHolidayBanner(
                         Icon(
                             imageVector = FontAwesomeIcons.Solid.Times,
                             contentDescription = "Dismiss festive card",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(14.dp)
+                            tint = SecondaryText,
+                            modifier = Modifier.size(13.dp)
                         )
                     }
                 }

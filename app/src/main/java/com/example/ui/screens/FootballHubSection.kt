@@ -71,11 +71,22 @@ import com.example.ui.components.ErrorStateCard
 import com.example.ui.components.HighlightPlayerDialog
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.ShimmerBox
+import com.example.ui.components.SilverScreenBadge
+import com.example.ui.components.SilverScreenBadgeStyle
+import com.example.ui.components.SilverScreenEmptyStateCard
 import com.example.ui.components.SilverScreenModeTab
 import com.example.ui.components.SilverScreenModeTabs
-import com.example.ui.theme.AmberPrimary
+import com.example.ui.theme.CardSurface
+import com.example.ui.theme.CharcoalBorder
 import com.example.ui.theme.CinemaBrandFontFamily
-import com.example.ui.theme.EmeraldMatch
+import com.example.ui.theme.ElevatedSurface
+import com.example.ui.theme.GoldContainer
+import com.example.ui.theme.LiveGreen
+import com.example.ui.theme.PrimaryBackground
+import com.example.ui.theme.PrimaryGold
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryText
+import com.example.ui.theme.SubtleGold
 import com.example.ui.viewmodel.FootballSubTab
 import com.example.ui.viewmodel.FootballUiState
 import compose.icons.FontAwesomeIcons
@@ -245,8 +256,16 @@ fun FootballHubSection(
                                 onClick = { onSelectHighlightFilter(filter) },
                                 label = { Text(filter.label) },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = EmeraldMatch,
-                                    selectedLabelColor = Color.Black
+                                    selectedContainerColor = LiveGreen,
+                                    selectedLabelColor = PrimaryBackground,
+                                    containerColor = CardSurface,
+                                    labelColor = SecondaryText
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = selected,
+                                    borderColor = CharcoalBorder,
+                                    selectedBorderColor = LiveGreen
                                 ),
                                 modifier = Modifier.testTag("highlight_filter_${filter.id}")
                             )
@@ -437,14 +456,14 @@ private fun FootballCommandBar(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.4f))
+        shape = RoundedCornerShape(16.dp),
+        color = CardSurface,
+        border = BorderStroke(1.dp, CharcoalBorder)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -454,29 +473,19 @@ private fun FootballCommandBar(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
                         text = "Football Hub",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = PrimaryText
                     )
                     if (liveCount > 0) {
-                        Surface(
-                            shape = RoundedCornerShape(4.dp),
-                            color = EmeraldMatch.copy(alpha = 0.18f),
-                            border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.5f))
-                        ) {
-                            Text(
-                                text = "$liveCount LIVE",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = EmeraldMatch,
-                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                            )
-                        }
+                        SilverScreenBadge(
+                            text = "$liveCount LIVE",
+                            style = SilverScreenBadgeStyle.LIVE
+                        )
                     }
                 }
                 val refreshed = if (lastUpdatedMillis > 0L) {
@@ -485,7 +494,9 @@ private fun FootballCommandBar(
                     "Live"
                 }
                 val alertMeta = if (autoAlertsEnabled && armedOfflineCount > 0) {
-                    " • $armedOfflineCount alerts"
+                    " • $armedOfflineCount goal alerts ON"
+                } else if (autoAlertsEnabled) {
+                    " • Goal Radar ON"
                 } else {
                     ""
                 }
@@ -505,11 +516,10 @@ private fun FootballCommandBar(
                 Surface(
                     onClick = onToggleAutoAlerts,
                     shape = RoundedCornerShape(10.dp),
-                    color = if (autoAlertsEnabled) AmberPrimary.copy(alpha = 0.18f)
-                    else MaterialTheme.colorScheme.surfaceContainer,
+                    color = if (autoAlertsEnabled) GoldContainer else ElevatedSurface,
                     border = BorderStroke(
                         1.dp,
-                        if (autoAlertsEnabled) AmberPrimary.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outlineVariant
+                        if (autoAlertsEnabled) SubtleGold else CharcoalBorder
                     ),
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
@@ -524,14 +534,14 @@ private fun FootballCommandBar(
                             imageVector = if (autoAlertsEnabled) FontAwesomeIcons.Solid.Bell
                             else FontAwesomeIcons.Solid.BellSlash,
                             contentDescription = if (autoAlertsEnabled) "Match alerts ON" else "Match alerts OFF",
-                            tint = if (autoAlertsEnabled) AmberPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = if (autoAlertsEnabled) PrimaryGold else SecondaryText,
                             modifier = Modifier.size(12.dp)
                         )
                         Text(
                             text = if (autoAlertsEnabled) "ON" else "OFF",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.ExtraBold,
-                            color = if (autoAlertsEnabled) AmberPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (autoAlertsEnabled) PrimaryGold else SecondaryText
                         )
                     }
                 }
@@ -689,8 +699,16 @@ private fun LiveWatchChannelsSection(
                                 )
                             },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = if (filter == FootballChannelFilter.UGANDA) AmberPrimary else MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = if (filter == FootballChannelFilter.UGANDA) Color.Black else MaterialTheme.colorScheme.onPrimary
+                                selectedContainerColor = PrimaryGold,
+                                selectedLabelColor = PrimaryBackground,
+                                containerColor = CardSurface,
+                                labelColor = SecondaryText
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = selected,
+                                borderColor = CharcoalBorder,
+                                selectedBorderColor = PrimaryGold
                             ),
                             modifier = Modifier.testTag("football_channel_filter_${filter.name.lowercase()}")
                         )
@@ -706,20 +724,18 @@ private fun LiveWatchChannelsSection(
                     val isUganda = LiveMatchChannelRepository.isUgandaSportsChannel(channel)
                     Card(
                         modifier = Modifier
-                            .width(244.dp)
+                            .width(248.dp)
                             .testTag("live_channel_card_${channel.id}"),
-                        shape = MaterialTheme.shapes.medium,
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = CardSurface),
                         border = BorderStroke(
-                            1.2.dp,
-                            if (isUganda) AmberPrimary.copy(alpha = 0.72f)
-                            else if (channel.liveNow) EmeraldMatch.copy(alpha = 0.7f)
-                            else MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                            1.dp,
+                            if (channel.liveNow) LiveGreen.copy(alpha = 0.72f) else CharcoalBorder
                         )
                     ) {
                         Column(
-                            modifier = Modifier.padding(11.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(7.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -730,46 +746,52 @@ private fun LiveWatchChannelsSection(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Surface(
-                                        shape = RoundedCornerShape(6.dp),
-                                        color = if (channel.liveNow) EmeraldMatch else MaterialTheme.colorScheme.primaryContainer
-                                    ) {
-                                        Text(
-                                            text = if (channel.liveNow) "LIVE" else channel.kickoffInfo,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (channel.liveNow) Color.Black else MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    if (channel.liveNow) {
+                                        SilverScreenBadge(
+                                            text = "LIVE",
+                                            style = SilverScreenBadgeStyle.LIVE
                                         )
+                                    } else {
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = ElevatedSurface,
+                                            border = BorderStroke(1.dp, CharcoalBorder)
+                                        ) {
+                                            Text(
+                                                text = channel.kickoffInfo,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = PrimaryGold,
+                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                            )
+                                        }
                                     }
                                     if (isUganda) {
                                         Surface(
                                             shape = RoundedCornerShape(6.dp),
-                                            color = AmberPrimary.copy(alpha = 0.18f),
-                                            border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.6f))
+                                            color = GoldContainer,
+                                            border = BorderStroke(1.dp, SubtleGold)
                                         ) {
                                             Text(
                                                 text = "UG FTA",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.Bold,
-                                                color = AmberPrimary,
+                                                color = PrimaryGold,
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                             )
                                         }
                                     }
                                 }
-                                Text(
+                                SilverScreenBadge(
                                     text = channel.qualityLabel.ifBlank { "HD" },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.SemiBold
+                                    style = SilverScreenBadgeStyle.HD
                                 )
                             }
 
                             Text(
                                 text = channel.matchTitle,
                                 style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = PrimaryText,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -778,21 +800,22 @@ private fun LiveWatchChannelsSection(
                             Text(
                                 text = channel.competition,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = SecondaryText,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
 
                             Button(
                                 onClick = { onWatchChannel(channel) },
+                                shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (channel.liveNow) EmeraldMatch else MaterialTheme.colorScheme.primary,
-                                    contentColor = if (channel.liveNow) Color.Black else MaterialTheme.colorScheme.onPrimary
+                                    containerColor = if (channel.liveNow) LiveGreen else PrimaryGold,
+                                    contentColor = PrimaryBackground
                                 ),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(42.dp)
+                                    .height(44.dp)
                                     .testTag("watch_live_channel_${channel.id}")
                             ) {
                                 Icon(
@@ -828,11 +851,11 @@ private fun FootballMatchCard(
             .fillMaxWidth()
             .clickable { onClick() }
             .testTag("football_match_card_${match.id}"),
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = CardSurface),
         border = BorderStroke(
             width = if (isLive) 1.3.dp else 1.dp,
-            color = if (isLive) EmeraldMatch.copy(alpha = 0.7f) else MaterialTheme.colorScheme.outlineVariant
+            color = if (isLive) LiveGreen.copy(alpha = 0.72f) else CharcoalBorder
         )
     ) {
         Column(
@@ -858,9 +881,9 @@ private fun FootballMatchCard(
                 Surface(
                     shape = RoundedCornerShape(6.dp),
                     color = when (match.phase) {
-                        MatchStatusPhase.LIVE -> EmeraldMatch.copy(alpha = 0.2f)
-                        MatchStatusPhase.UPCOMING -> MaterialTheme.colorScheme.primaryContainer
-                        MatchStatusPhase.FINISHED -> MaterialTheme.colorScheme.surfaceContainer
+                        MatchStatusPhase.LIVE -> LiveGreen.copy(alpha = 0.2f)
+                        MatchStatusPhase.UPCOMING -> GoldContainer
+                        MatchStatusPhase.FINISHED -> ElevatedSurface
                     }
                 ) {
                     Text(
@@ -868,9 +891,9 @@ private fun FootballMatchCard(
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = when (match.phase) {
-                            MatchStatusPhase.LIVE -> EmeraldMatch
-                            MatchStatusPhase.UPCOMING -> MaterialTheme.colorScheme.primary
-                            MatchStatusPhase.FINISHED -> MaterialTheme.colorScheme.onSurfaceVariant
+                            MatchStatusPhase.LIVE -> LiveGreen
+                            MatchStatusPhase.UPCOMING -> PrimaryGold
+                            MatchStatusPhase.FINISHED -> SecondaryText
                         },
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
@@ -892,10 +915,10 @@ private fun FootballMatchCard(
 
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    color = ElevatedSurface,
                     border = BorderStroke(
                         1.dp,
-                        if (isLive) EmeraldMatch.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant
+                        if (isLive) LiveGreen.copy(alpha = 0.55f) else CharcoalBorder
                     ),
                     modifier = Modifier.padding(horizontal = 8.dp)
                 ) {
@@ -907,7 +930,7 @@ private fun FootballMatchCard(
                         },
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = if (isLive) EmeraldMatch else MaterialTheme.colorScheme.onSurface,
+                        color = if (isLive) LiveGreen else PrimaryText,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                     )
                 }
@@ -943,7 +966,7 @@ private fun FootballMatchCard(
                         Text(
                             text = meta,
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = SecondaryText,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -953,9 +976,9 @@ private fun FootballMatchCard(
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = when {
-                            isLive || isFinished -> EmeraldMatch
-                            isPreMatchLineup -> AmberPrimary
-                            else -> MaterialTheme.colorScheme.primary
+                            isLive || isFinished -> LiveGreen
+                            isPreMatchLineup -> PrimaryGold
+                            else -> PrimaryGold
                         },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -963,39 +986,38 @@ private fun FootballMatchCard(
                 }
                 if (isUpcoming && match.kickoffEpochMillis > 0L) {
                     Spacer(modifier = Modifier.width(8.dp))
-                    Surface(
-                        onClick = onToggleReminder,
-                        shape = RoundedCornerShape(8.dp),
-                        color = if (isReminderArmed) AmberPrimary.copy(alpha = 0.18f)
-                        else MaterialTheme.colorScheme.surfaceContainer,
-                        border = BorderStroke(
-                            1.dp,
-                            if (isReminderArmed) AmberPrimary else MaterialTheme.colorScheme.outlineVariant
-                        ),
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("football_remind_btn_${match.id}")
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        Surface(
+                            onClick = onToggleReminder,
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (isReminderArmed) GoldContainer else ElevatedSurface,
+                            border = BorderStroke(
+                                1.dp,
+                                if (isReminderArmed) PrimaryGold else CharcoalBorder
+                            ),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("football_remind_btn_${match.id}")
                         ) {
-                            Icon(
-                                imageVector = if (isReminderArmed) FontAwesomeIcons.Solid.Bell
-                                else FontAwesomeIcons.Regular.RegularBell,
-                                contentDescription = if (isReminderArmed) "Alert armed" else "Remind me",
-                                tint = if (isReminderArmed) AmberPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(12.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = if (isReminderArmed) "Alert Set" else "Remind Me",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isReminderArmed) AmberPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (isReminderArmed) FontAwesomeIcons.Solid.Bell
+                                    else FontAwesomeIcons.Regular.RegularBell,
+                                    contentDescription = if (isReminderArmed) "Alert armed" else "Remind me",
+                                    tint = if (isReminderArmed) PrimaryGold else SecondaryText,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (isReminderArmed) "Alert Set" else "Remind Me",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isReminderArmed) PrimaryGold else SecondaryText
+                                )
+                            }
                         }
-                    }
                 }
             }
         }
@@ -1114,7 +1136,7 @@ private fun StandingsTableCard(
                         text = "${row.rank}",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = if (row.rank <= 4) FontWeight.Bold else FontWeight.Normal,
-                        color = if (row.rank == 1) EmeraldMatch else if (row.rank <= 4) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (row.rank == 1) LiveGreen else if (row.rank <= 4) PrimaryGold else SecondaryText,
                         modifier = Modifier.width(24.dp)
                     )
                     Row(
@@ -1205,16 +1227,16 @@ private fun FootballHighlightCard(
             .fillMaxWidth()
             .clickable { onWatchHighlight() }
             .testTag("football_highlight_card_${highlight.id}"),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.45f))
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = CardSurface),
+        border = BorderStroke(1.dp, CharcoalBorder)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(156.dp)
-                    .background(Color.Black)
+                    .height(180.dp)
+                    .background(PrimaryBackground)
             ) {
                 if (highlight.thumbnailUrl.isNotBlank()) {
                     SubcomposeAsyncImage(
@@ -1229,13 +1251,13 @@ private fun FootballHighlightCard(
                         .fillMaxSize()
                         .background(
                             Brush.verticalGradient(
-                                colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f))
+                                colors = listOf(Color.Transparent, PrimaryBackground.copy(alpha = 0.78f))
                             )
                         )
                 )
                 Surface(
                     shape = RoundedCornerShape(8.dp),
-                    color = EmeraldMatch,
+                    color = LiveGreen,
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(10.dp)
@@ -1244,7 +1266,7 @@ private fun FootballHighlightCard(
                         text = highlight.competition,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = Color.Black,
+                        color = PrimaryBackground,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
@@ -1252,8 +1274,8 @@ private fun FootballHighlightCard(
                 }
                 Surface(
                     shape = CircleShape,
-                    color = Color.Black.copy(alpha = 0.78f),
-                    border = BorderStroke(1.5.dp, EmeraldMatch),
+                    color = PrimaryBackground.copy(alpha = 0.82f),
+                    border = BorderStroke(1.5.dp, PrimaryGold),
                     modifier = Modifier
                         .size(48.dp)
                         .align(Alignment.Center)
@@ -1262,7 +1284,7 @@ private fun FootballHighlightCard(
                         Icon(
                             imageVector = FontAwesomeIcons.Solid.Play,
                             contentDescription = "Play match highlight",
-                            tint = EmeraldMatch,
+                            tint = PrimaryGold,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -1272,14 +1294,14 @@ private fun FootballHighlightCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(12.dp),
+                    .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
                     text = highlight.title,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = PrimaryText,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1296,7 +1318,7 @@ private fun FootballHighlightCard(
                     Text(
                         text = timeMeta,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = SecondaryText,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
@@ -1305,7 +1327,7 @@ private fun FootballHighlightCard(
                         text = "Watch Recap →",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
-                        color = EmeraldMatch
+                        color = PrimaryGold
                     )
                 }
             }

@@ -45,7 +45,14 @@ import com.example.data.download.DownloadPhase
 import com.example.data.download.MovieDownloadState
 import com.example.model.PublishedMovie
 import com.example.model.SeriesSeasonGroup
-import com.example.ui.theme.EmeraldMatch
+import com.example.ui.theme.CardSurface
+import com.example.ui.theme.CharcoalBorder
+import com.example.ui.theme.ElevatedSurface
+import com.example.ui.theme.LiveGreen
+import com.example.ui.theme.PrimaryBackground
+import com.example.ui.theme.PrimaryGold
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryText
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.CheckCircle
@@ -93,8 +100,16 @@ fun SeriesEpisodesSection(
                         )
                     },
                     colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                        containerColor = CardSurface,
+                        labelColor = SecondaryText,
+                        selectedContainerColor = PrimaryGold,
+                        selectedLabelColor = PrimaryBackground
+                    ),
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = isSelected,
+                        borderColor = CharcoalBorder,
+                        selectedBorderColor = PrimaryGold
                     ),
                     modifier = Modifier.testTag("season_chip_${group.seasonNumber}")
                 )
@@ -138,10 +153,8 @@ private fun EpisodeMovieCard(
             .testTag("episode_card_s${episode.seasonNumber}_e${episode.episodeNumber}")
             .clickable { onPlay() },
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant
-        ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f))
+        colors = CardDefaults.cardColors(containerColor = CardSurface),
+        border = BorderStroke(1.dp, CharcoalBorder)
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -157,7 +170,7 @@ private fun EpisodeMovieCard(
                         .width(130.dp)
                         .height(82.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainer)
+                        .background(ElevatedSurface)
                 ) {
                     if (!thumbUrl.isNullOrBlank()) {
                         SubcomposeAsyncImage(
@@ -180,31 +193,23 @@ private fun EpisodeMovieCard(
                                 Brush.verticalGradient(
                                     colors = listOf(
                                         Color.Transparent,
-                                        MaterialTheme.colorScheme.background.copy(alpha = 0.6f)
+                                        PrimaryBackground.copy(alpha = 0.65f)
                                     )
                                 )
                             )
                     )
 
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer,
+                    SilverScreenBadge(
+                        text = "EP ${episode.episodeNumber}",
+                        style = SilverScreenBadgeStyle.SEASON,
                         modifier = Modifier
                             .align(Alignment.TopStart)
                             .padding(6.dp)
-                    ) {
-                        Text(
-                            text = "EP ${episode.episodeNumber}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
-                    }
+                    )
 
                     Surface(
                         shape = RoundedCornerShape(6.dp),
-                        color = MaterialTheme.colorScheme.background.copy(alpha = 0.85f),
+                        color = PrimaryBackground.copy(alpha = 0.85f),
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .padding(6.dp)
@@ -212,7 +217,7 @@ private fun EpisodeMovieCard(
                         Text(
                             text = episode.formattedRuntime,
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = PrimaryText,
                             modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
                             fontWeight = FontWeight.Medium
                         )
@@ -274,14 +279,14 @@ private fun EpisodeMovieCard(
                 Button(
                     onClick = onPlay,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
+                        containerColor = PrimaryGold,
+                        contentColor = PrimaryBackground
                     ),
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(12.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp),
                     modifier = Modifier
                         .weight(1f)
-                        .height(44.dp)
+                        .height(48.dp)
                         .testTag("play_episode_s${episode.seasonNumber}_e${episode.episodeNumber}")
                 ) {
                     Icon(
@@ -290,30 +295,30 @@ private fun EpisodeMovieCard(
                         modifier = Modifier.size(11.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Watch Episode", maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                    Text("Watch Episode", maxLines = 1, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
                 }
 
                 OutlinedButton(
                     onClick = onDownloadOrPlayOffline,
                     border = BorderStroke(
                         1.dp,
-                        if (isDlDone) EmeraldMatch else MaterialTheme.colorScheme.outlineVariant
+                        if (isDlDone) LiveGreen else CharcoalBorder
                     ),
                     colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        contentColor = if (isDlDone) EmeraldMatch else MaterialTheme.colorScheme.onSurface
+                        containerColor = ElevatedSurface,
+                        contentColor = if (isDlDone) LiveGreen else PrimaryText
                     ),
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(12.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp),
                     modifier = Modifier
                         .weight(1f)
-                        .height(44.dp)
+                        .height(48.dp)
                         .testTag("download_episode_s${episode.seasonNumber}_e${episode.episodeNumber}")
                 ) {
                     Icon(
                         imageVector = if (isDlDone) FontAwesomeIcons.Solid.CheckCircle else FontAwesomeIcons.Solid.Download,
                         contentDescription = null,
-                        tint = if (isDlDone) EmeraldMatch else MaterialTheme.colorScheme.primary,
+                        tint = if (isDlDone) LiveGreen else PrimaryGold,
                         modifier = Modifier.size(12.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
@@ -324,7 +329,7 @@ private fun EpisodeMovieCard(
                             isDlNight -> "Scheduled"
                             else -> "Download Offline"
                         },
-                        color = if (isDlDone) EmeraldMatch else MaterialTheme.colorScheme.onSurface,
+                        color = if (isDlDone) LiveGreen else PrimaryText,
                         maxLines = 1,
                         style = MaterialTheme.typography.labelMedium,
                         overflow = TextOverflow.Ellipsis

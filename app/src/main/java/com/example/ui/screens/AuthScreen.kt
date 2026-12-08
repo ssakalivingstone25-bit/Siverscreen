@@ -56,8 +56,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.auth.GoogleSignInButton
-import com.example.ui.theme.AmberHighlight
-import com.example.ui.theme.AmberPrimary
+import com.example.ui.theme.CardSurface
+import com.example.ui.theme.CharcoalBorder
+import com.example.ui.theme.ErrorContainer
+import com.example.ui.theme.ErrorOnContainer
+import com.example.ui.theme.ErrorRed
+import com.example.ui.theme.GoldContainer
+import com.example.ui.theme.GoldHighlight
+import com.example.ui.theme.PrimaryBackground
+import com.example.ui.theme.PrimaryGold
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryText
+import com.example.ui.theme.SubtleGold
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.Crown
@@ -98,9 +108,9 @@ fun AuthScreen(
                     Brush.verticalGradient(
                         colors = listOf(
                             Color.Transparent,
-                            MaterialTheme.colorScheme.background.copy(alpha = 0.55f),
-                            MaterialTheme.colorScheme.background.copy(alpha = 0.94f),
-                            MaterialTheme.colorScheme.background
+                            PrimaryBackground.copy(alpha = 0.55f),
+                            PrimaryBackground.copy(alpha = 0.94f),
+                            PrimaryBackground
                         )
                     )
                 )
@@ -151,10 +161,10 @@ fun AuthScreen(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f),
+                        color = GoldContainer.copy(alpha = 0.92f),
                         border = BorderStroke(
                             1.dp,
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
+                            SubtleGold
                         ),
                         modifier = Modifier.size(48.dp)
                     ) {
@@ -173,7 +183,7 @@ fun AuthScreen(
                     Text(
                         text = stringResource(R.string.app_name),
                         style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.primary
+                        color = PrimaryGold
                     )
                 }
 
@@ -182,7 +192,7 @@ fun AuthScreen(
                 Text(
                     text = stringResource(R.string.auth_headline),
                     style = MaterialTheme.typography.displaySmall,
-                    color = MaterialTheme.colorScheme.onBackground
+                    color = PrimaryText
                 )
 
                 Spacer(modifier = Modifier.height(12.dp))
@@ -190,15 +200,15 @@ fun AuthScreen(
                 Text(
                     text = stringResource(R.string.auth_subheadline),
                     style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = SecondaryText
                 )
 
                 Spacer(modifier = Modifier.height(28.dp))
 
                 Surface(
-                    shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.9f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    shape = RoundedCornerShape(18.dp),
+                    color = CardSurface.copy(alpha = 0.94f),
+                    border = BorderStroke(1.dp, CharcoalBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -207,8 +217,8 @@ fun AuthScreen(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = AmberPrimary.copy(alpha = 0.14f),
-                            border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.45f))
+                            color = GoldContainer,
+                            border = BorderStroke(1.dp, SubtleGold)
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -218,32 +228,32 @@ fun AuthScreen(
                                 Icon(
                                     imageVector = FontAwesomeIcons.Solid.Crown,
                                     contentDescription = null,
-                                    tint = AmberHighlight,
+                                    tint = GoldHighlight,
                                     modifier = Modifier.size(12.dp)
                                 )
                                 Text(
                                     text = stringResource(R.string.auth_trial_badge),
                                     style = MaterialTheme.typography.labelSmall,
                                     letterSpacing = 0.8.sp,
-                                    color = AmberHighlight
+                                    color = GoldHighlight
                                 )
                             }
                         }
 
                         if (errorMessage != null) {
                             Surface(
-                                shape = MaterialTheme.shapes.medium,
-                                color = MaterialTheme.colorScheme.errorContainer,
+                                shape = RoundedCornerShape(12.dp),
+                                color = ErrorContainer,
                                 border = BorderStroke(
                                     1.dp,
-                                    MaterialTheme.colorScheme.error.copy(alpha = 0.6f)
+                                    ErrorRed.copy(alpha = 0.65f)
                                 ),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
                                     text = errorMessage.orEmpty(),
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    color = ErrorOnContainer,
                                     modifier = Modifier.padding(12.dp)
                                 )
                             }
@@ -260,7 +270,7 @@ fun AuthScreen(
                         Text(
                             text = stringResource(R.string.auth_card_note),
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = SecondaryText
                         )
 
                         WrappingFlowRow(

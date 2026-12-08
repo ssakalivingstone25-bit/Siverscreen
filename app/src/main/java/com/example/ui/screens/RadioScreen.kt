@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -9,13 +8,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -40,22 +36,29 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
 import com.example.model.RadioCategory
 import com.example.model.RadioStation
 import com.example.player.RadioPlaybackState
-import com.example.ui.theme.AmberPrimary
-import com.example.ui.theme.CinemaBrandFontFamily
-import com.example.ui.theme.EmeraldMatch
+import com.example.ui.components.SilverScreenBadge
+import com.example.ui.components.SilverScreenBadgeStyle
+import com.example.ui.theme.CardSurface
+import com.example.ui.theme.CharcoalBorder
+import com.example.ui.theme.ElevatedSurface
+import com.example.ui.theme.ErrorRed
+import com.example.ui.theme.GoldContainer
+import com.example.ui.theme.LiveGreen
+import com.example.ui.theme.LiveGreenContainer
+import com.example.ui.theme.PrimaryBackground
+import com.example.ui.theme.PrimaryGold
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryText
+import com.example.ui.theme.SubtleGold
 import com.example.ui.viewmodel.RadioUiState
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
@@ -86,7 +89,9 @@ fun RadioScreen(
     PullToRefreshBox(
         isRefreshing = uiState.isRefreshing,
         onRefresh = onRefresh,
-        modifier = modifier.fillMaxSize()
+        modifier = modifier
+            .fillMaxSize()
+            .background(PrimaryBackground)
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -121,14 +126,15 @@ fun RadioScreen(
                     placeholder = {
                         Text(
                             text = "Search Ugandan FM, music, sports talk...",
-                            style = MaterialTheme.typography.bodyMedium
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = SecondaryText
                         )
                     },
                     leadingIcon = {
                         Icon(
                             imageVector = FontAwesomeIcons.Solid.Search,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = PrimaryGold,
                             modifier = Modifier.size(15.dp)
                         )
                     },
@@ -141,17 +147,21 @@ fun RadioScreen(
                                 Icon(
                                     imageVector = FontAwesomeIcons.Solid.Times,
                                     contentDescription = "Clear search",
+                                    tint = SecondaryText,
                                     modifier = Modifier.size(14.dp)
                                 )
                             }
                         }
                     },
-                    shape = MaterialTheme.shapes.medium,
+                    shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant
+                        focusedBorderColor = PrimaryGold,
+                        unfocusedBorderColor = CharcoalBorder,
+                        focusedContainerColor = CardSurface,
+                        unfocusedContainerColor = CardSurface,
+                        focusedTextColor = PrimaryText,
+                        unfocusedTextColor = PrimaryText,
+                        cursorColor = PrimaryGold
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -173,7 +183,8 @@ fun RadioScreen(
                             label = {
                                 Text(
                                     text = category.label,
-                                    style = MaterialTheme.typography.labelMedium
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                                 )
                             },
                             leadingIcon = if (category == RadioCategory.UGANDA_FM) {
@@ -185,10 +196,18 @@ fun RadioScreen(
                                     )
                                 }
                             } else null,
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = selected,
+                                borderColor = CharcoalBorder,
+                                selectedBorderColor = PrimaryGold
+                            ),
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = AmberPrimary,
-                                selectedLabelColor = Color.Black,
-                                selectedLeadingIconColor = Color.Black
+                                containerColor = CardSurface,
+                                labelColor = SecondaryText,
+                                selectedContainerColor = PrimaryGold,
+                                selectedLabelColor = PrimaryBackground,
+                                selectedLeadingIconColor = PrimaryBackground
                             ),
                             modifier = Modifier.testTag("radio_category_${category.id}")
                         )
@@ -202,14 +221,14 @@ fun RadioScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp),
-                        shape = MaterialTheme.shapes.medium,
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = CardSurface),
+                        border = BorderStroke(1.dp, CharcoalBorder)
                     ) {
                         Text(
                             text = "No radio stations match your filter. Clear search or pull to refresh live Ugandan FM feeds.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = SecondaryText,
                             modifier = Modifier.padding(18.dp)
                         )
                     }
@@ -242,14 +261,14 @@ private fun RadioHeaderBanner(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.4f))
+        shape = RoundedCornerShape(16.dp),
+        color = CardSurface,
+        border = BorderStroke(1.dp, CharcoalBorder)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -259,33 +278,23 @@ private fun RadioHeaderBanner(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
                         text = "Uganda Live Radio",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = PrimaryText
                     )
-                    Surface(
-                        shape = RoundedCornerShape(4.dp),
-                        color = AmberPrimary.copy(alpha = 0.16f),
-                        border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.5f))
-                    ) {
-                        Text(
-                            text = "LOW DATA",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = AmberPrimary,
-                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                        )
-                    }
+                    SilverScreenBadge(
+                        text = "LOW DATA",
+                        style = SilverScreenBadgeStyle.HD
+                    )
                 }
                 Text(
                     text = "$ugandaCount UG FM • $stationCount stations • 64-128 kbps",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = SecondaryText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -302,13 +311,13 @@ private fun RadioHeaderBanner(
                     CircularProgressIndicator(
                         modifier = Modifier.size(18.dp),
                         strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.primary
+                        color = PrimaryGold
                     )
                 } else {
                     Icon(
                         imageVector = FontAwesomeIcons.Solid.SyncAlt,
                         contentDescription = "Refresh radio stations",
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = PrimaryGold,
                         modifier = Modifier.size(15.dp)
                     )
                 }
@@ -327,12 +336,11 @@ private fun NowPlayingRadioCard(
     val station = playbackState.activeStation ?: return
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = CardSurface),
         border = BorderStroke(
             1.2.dp,
-            if (playbackState.errorMessage != null) MaterialTheme.colorScheme.error.copy(alpha = 0.7f)
-            else EmeraldMatch.copy(alpha = 0.7f)
+            if (playbackState.errorMessage != null) ErrorRed.copy(alpha = 0.7f) else LiveGreen
         )
     ) {
         Row(
@@ -344,7 +352,8 @@ private fun NowPlayingRadioCard(
         ) {
             Surface(
                 shape = CircleShape,
-                color = EmeraldMatch.copy(alpha = 0.16f),
+                color = LiveGreenContainer,
+                border = BorderStroke(1.dp, LiveGreen.copy(alpha = 0.6f)),
                 modifier = Modifier.size(44.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -352,7 +361,7 @@ private fun NowPlayingRadioCard(
                         CircularProgressIndicator(
                             modifier = Modifier.size(20.dp),
                             strokeWidth = 2.dp,
-                            color = EmeraldMatch
+                            color = LiveGreen
                         )
                     } else {
                         Icon(
@@ -362,12 +371,8 @@ private fun NowPlayingRadioCard(
                                 FontAwesomeIcons.Solid.MicrophoneAlt
                             },
                             contentDescription = null,
-                            tint = if (playbackState.errorMessage != null) {
-                                MaterialTheme.colorScheme.error
-                            } else {
-                                EmeraldMatch
-                            },
-                            modifier = Modifier.size(18.dp)
+                            tint = if (playbackState.errorMessage != null) ErrorRed else LiveGreen,
+                            modifier = Modifier.size(17.dp)
                         )
                     }
                 }
@@ -383,20 +388,20 @@ private fun NowPlayingRadioCard(
                     },
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
-                    color = if (playbackState.errorMessage != null) MaterialTheme.colorScheme.error else EmeraldMatch
+                    color = if (playbackState.errorMessage != null) ErrorRed else LiveGreen
                 )
                 Text(
                     text = "${station.name} • ${station.frequency}",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = PrimaryText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = playbackState.errorMessage ?: station.tagline,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = SecondaryText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -409,14 +414,14 @@ private fun NowPlayingRadioCard(
                 Icon(
                     imageVector = if (playbackState.isMuted) FontAwesomeIcons.Solid.VolumeMute else FontAwesomeIcons.Solid.VolumeUp,
                     contentDescription = "Mute radio",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = SecondaryText,
                     modifier = Modifier.size(16.dp)
                 )
             }
 
             Surface(
                 shape = CircleShape,
-                color = EmeraldMatch
+                color = LiveGreen
             ) {
                 IconButton(
                     onClick = onTogglePlayPause,
@@ -427,7 +432,7 @@ private fun NowPlayingRadioCard(
                     Icon(
                         imageVector = if (playbackState.isPlaying) FontAwesomeIcons.Solid.Pause else FontAwesomeIcons.Solid.Play,
                         contentDescription = if (playbackState.isPlaying) "Pause radio" else "Play radio",
-                        tint = Color.Black,
+                        tint = PrimaryBackground,
                         modifier = Modifier.size(15.dp)
                     )
                 }
@@ -450,30 +455,26 @@ private fun RadioStationCard(
             .fillMaxWidth()
             .clickable { onPlayToggle() }
             .testTag("radio_station_card_${station.id}"),
-        shape = MaterialTheme.shapes.medium,
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (isActive) {
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
-            } else {
-                MaterialTheme.colorScheme.surfaceVariant
-            }
+            containerColor = if (isActive) ElevatedSurface else CardSurface
         ),
         border = BorderStroke(
-            width = if (isActive) 1.3.dp else 1.dp,
-            color = if (isActive) EmeraldMatch else MaterialTheme.colorScheme.outlineVariant
+            width = if (isActive) 1.5.dp else 1.dp,
+            color = if (isActive) LiveGreen else CharcoalBorder
         )
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(11.dp),
+                .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(11.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Surface(
                 shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                color = ElevatedSurface,
+                border = BorderStroke(1.dp, CharcoalBorder),
                 modifier = Modifier.size(50.dp)
             ) {
                 if (station.logoUrl.isNotBlank()) {
@@ -502,31 +503,22 @@ private fun RadioStationCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     if (station.isUgandan) {
-                        Surface(
-                            shape = RoundedCornerShape(4.dp),
-                            color = AmberPrimary.copy(alpha = 0.16f),
-                            border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.5f))
-                        ) {
-                            Text(
-                                text = "UG",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = AmberPrimary,
-                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                            )
-                        }
+                        SilverScreenBadge(
+                            text = "UG",
+                            style = SilverScreenBadgeStyle.FEATURED
+                        )
                     }
                     Text(
                         text = station.frequency,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = PrimaryGold,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1
                     )
                     Text(
                         text = "• ${station.bitrateKbps} kbps",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = SecondaryText,
                         maxLines = 1
                     )
                 }
@@ -535,7 +527,7 @@ private fun RadioStationCard(
                     text = station.name,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = PrimaryText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -543,7 +535,7 @@ private fun RadioStationCard(
                 Text(
                     text = station.tagline,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = SecondaryText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -551,10 +543,10 @@ private fun RadioStationCard(
 
             Surface(
                 shape = CircleShape,
-                color = if (isPlaying) EmeraldMatch else MaterialTheme.colorScheme.primaryContainer,
+                color = if (isPlaying) LiveGreen else GoldContainer,
                 border = BorderStroke(
                     1.dp,
-                    if (isPlaying) EmeraldMatch else MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                    if (isPlaying) LiveGreen else SubtleGold
                 )
             ) {
                 IconButton(
@@ -567,13 +559,13 @@ private fun RadioStationCard(
                         CircularProgressIndicator(
                             modifier = Modifier.size(18.dp),
                             strokeWidth = 2.dp,
-                            color = if (isPlaying) Color.Black else MaterialTheme.colorScheme.primary
+                            color = if (isPlaying) PrimaryBackground else PrimaryGold
                         )
                     } else {
                         Icon(
                             imageVector = if (isPlaying) FontAwesomeIcons.Solid.Pause else FontAwesomeIcons.Solid.Play,
                             contentDescription = if (isPlaying) "Pause ${station.name}" else "Listen to ${station.name}",
-                            tint = if (isPlaying) Color.Black else MaterialTheme.colorScheme.primary,
+                            tint = if (isPlaying) PrimaryBackground else PrimaryGold,
                             modifier = Modifier.size(14.dp)
                         )
                     }
@@ -592,7 +584,7 @@ private fun RadioLogoFallback(isUgandan: Boolean) {
         Icon(
             imageVector = FontAwesomeIcons.Solid.BroadcastTower,
             contentDescription = null,
-            tint = if (isUgandan) AmberPrimary else MaterialTheme.colorScheme.primary,
+            tint = PrimaryGold,
             modifier = Modifier.size(18.dp)
         )
     }
@@ -614,8 +606,8 @@ fun RadioMiniPlayerBar(
             .clickable { onOpenRadioTab() }
             .testTag("radio_mini_player"),
         shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, EmeraldMatch.copy(alpha = 0.65f)),
+        color = ElevatedSurface,
+        border = BorderStroke(1.dp, if (playbackState.isPlaying) LiveGreen else CharcoalBorder),
         shadowElevation = 6.dp
     ) {
         Row(
@@ -629,7 +621,7 @@ fun RadioMiniPlayerBar(
                 modifier = Modifier
                     .size(10.dp)
                     .background(
-                        color = if (playbackState.isPlaying) EmeraldMatch else AmberPrimary,
+                        color = if (playbackState.isPlaying) LiveGreen else PrimaryGold,
                         shape = CircleShape
                     )
             )
@@ -638,7 +630,7 @@ fun RadioMiniPlayerBar(
                     text = "${station.name} • ${station.frequency}",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = PrimaryText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -650,7 +642,7 @@ fun RadioMiniPlayerBar(
                         else -> "Paused • Tap to resume"
                     },
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (playbackState.errorMessage != null) MaterialTheme.colorScheme.error else EmeraldMatch,
+                    color = if (playbackState.errorMessage != null) ErrorRed else LiveGreen,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -665,13 +657,13 @@ fun RadioMiniPlayerBar(
                     CircularProgressIndicator(
                         modifier = Modifier.size(16.dp),
                         strokeWidth = 2.dp,
-                        color = EmeraldMatch
+                        color = LiveGreen
                     )
                 } else {
                     Icon(
                         imageVector = if (playbackState.isPlaying) FontAwesomeIcons.Solid.Pause else FontAwesomeIcons.Solid.Play,
                         contentDescription = if (playbackState.isPlaying) "Pause radio" else "Play radio",
-                        tint = EmeraldMatch,
+                        tint = LiveGreen,
                         modifier = Modifier.size(15.dp)
                     )
                 }
@@ -685,7 +677,7 @@ fun RadioMiniPlayerBar(
                 Icon(
                     imageVector = FontAwesomeIcons.Solid.Times,
                     contentDescription = "Close radio player",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = SecondaryText,
                     modifier = Modifier.size(15.dp)
                 )
             }
