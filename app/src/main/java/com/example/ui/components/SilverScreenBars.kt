@@ -92,6 +92,7 @@ import compose.icons.fontawesomeicons.brands.Whatsapp
 import compose.icons.fontawesomeicons.regular.Compass
 import compose.icons.fontawesomeicons.regular.Heart
 import compose.icons.fontawesomeicons.regular.Newspaper
+import compose.icons.fontawesomeicons.solid.Cog
 import compose.icons.fontawesomeicons.solid.Compass
 import compose.icons.fontawesomeicons.solid.FileAlt
 import compose.icons.fontawesomeicons.solid.Heart
@@ -161,6 +162,7 @@ fun SilverScreenTopBar(
     onOpenStudioClick: () -> Unit = {},
     onOpenMembershipDetails: () -> Unit = {},
     onOpenParentalControls: () -> Unit = {},
+    onOpenAppSettings: () -> Unit = {},
     onOpenCast: () -> Unit = {},
     onSignInClick: () -> Unit,
     onSignOutClick: () -> Unit,
@@ -343,6 +345,23 @@ fun SilverScreenTopBar(
                             }
                             HorizontalDivider(color = CharcoalBorder)
                             DropdownMenuItem(
+                                text = { Text(text = "App Settings & Cache", color = PrimaryText) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = FontAwesomeIcons.Solid.Cog,
+                                        contentDescription = null,
+                                        tint = PrimaryGold,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                onClick = {
+                                    showProfileMenu = false
+                                    onOpenAppSettings()
+                                },
+                                modifier = Modifier.testTag("profile_settings_item")
+                            )
+                            HorizontalDivider(color = CharcoalBorder)
+                            DropdownMenuItem(
                                 text = { Text(text = "Membership & Free Trial", color = PrimaryText) },
                                 leadingIcon = {
                                     Icon(
@@ -507,6 +526,23 @@ fun SilverScreenTopBar(
                                     showProfileMenu = false
                                     onSignInClick()
                                 }
+                            )
+                            HorizontalDivider(color = CharcoalBorder)
+                            DropdownMenuItem(
+                                text = { Text(text = "App Settings & Cache", color = PrimaryText) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = FontAwesomeIcons.Solid.Cog,
+                                        contentDescription = null,
+                                        tint = PrimaryGold,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                onClick = {
+                                    showProfileMenu = false
+                                    onOpenAppSettings()
+                                },
+                                modifier = Modifier.testTag("profile_settings_item_guest")
                             )
                             HorizontalDivider(color = CharcoalBorder)
                             DropdownMenuItem(

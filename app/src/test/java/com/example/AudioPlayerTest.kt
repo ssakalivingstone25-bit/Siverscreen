@@ -55,14 +55,22 @@ class AudioPlayerTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
+        context.getSharedPreferences("silverscreen_audio_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
         LocalAudioDeviceLoader.clearForTests(context)
         LocalVideoDeviceLoader.clearForTests(context)
-        RadioAudioManager.stop()
+        RadioAudioManager.resetForTests()
     }
 
     @After
     fun tearDown() {
-        RadioAudioManager.stop()
+        RadioAudioManager.resetForTests()
+        context.getSharedPreferences("silverscreen_audio_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
         LocalAudioDeviceLoader.clearForTests(context)
         LocalVideoDeviceLoader.clearForTests(context)
     }

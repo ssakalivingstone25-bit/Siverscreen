@@ -3,14 +3,29 @@ package com.example.ui.components
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Rect
+import android.media.AudioManager
+import android.net.Uri
 import android.os.Build
+import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.annotation.OptIn
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.draw.clip
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
+import com.example.ui.theme.PrimaryGold
+import compose.icons.fontawesomeicons.solid.Bolt
+import compose.icons.fontawesomeicons.solid.VolumeUp
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -105,6 +120,15 @@ import compose.icons.fontawesomeicons.solid.Video
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
+data class SubtitleTrackOption(
+    val id: String,
+    val label: String,
+    val language: String?,
+    val groupIndex: Int,
+    val trackIndex: Int,
+    val isExternal: Boolean = false
+)
+
 @OptIn(UnstableApi::class)
 class PlayerPlaybackController(
     val exoPlayer: ExoPlayer,
@@ -132,6 +156,15 @@ class PlayerPlaybackController(
     var isLiveWindow by mutableStateOf(isLiveStream)
     var isAtLiveEdge by mutableStateOf(true)
     var isEnded by mutableStateOf(false)
+    var availableSubtitleTracks by mutableStateOf<List<SubtitleTrackOption>>(emptyList())
+        private set
+    var subtitlesEnabled by mutableStateOf(false)
+        private set
+    var selectedSubtitleTrackId by mutableStateOf<String?>(null)
+        private set
+    var externalSubtitleLabel by mutableStateOf<String?>(null)
+        private set
+    private var attachedSubtitleConfig: MediaItem.SubtitleConfiguration? = null
 
     internal var autoRetryCount = 0
 
@@ -262,6 +295,129 @@ class PlayerPlaybackController(
         backgroundPlayEnabled = !backgroundPlayEnabled
     }
 
+    fun syncSubtitleTracks(tracks: Tracks) {
+        val options = buildList {
+            tracks.groups.forEachIndexed { groupIdx, group ->
+                if (group.type == C.TRACK_TYPE_TEXT) {
+                    for (trackIdx in 0 until group.length) {
+                        val format = group.getTrackFormat(trackIdx)
+                        val lang = format.language?.takeIf { it.isNotBlank() && it != C.LANGUAGE_UNDETERMINED }
+                        val rawLabel = format.label?.trim()?.takeIf { it.isNotBlank() }
+                        val display = rawLabel
+                            ?: lang?.uppercase()
+                            ?: "Subtitle Track ${size + 1}"
+                        val isExt = externalSubtitleLabel != null &&
+                            display.equals(externalSubtitleLabel, ignoreCase = true)
+                        add(
+                            SubtitleTrackOption(
+                                id = "sub_${groupIdx}_$trackIdx",
+                                label = display,
+                                language = lang,
+                                groupIndex = groupIdx,
+                                trackIndex = trackIdx,
+                                isExternal = isExt
+                            )
+                        )
+                    }
+                }
+            }
+        }
+        availableSubtitleTracks = options
+        if (subtitlesEnabled && selectedSubtitleTrackId == null && options.isNotEmpty()) {
+            selectedSubtitleTrackId = options.first().id
+        }
+    }
+
+    fun selectSubtitleTrack(option: SubtitleTrackOption?) {
+        if (isReleased) return
+        if (option == null) {
+            subtitlesEnabled = false
+            selectedSubtitleTrackId = null
+            runCatching {
+                trackSelector.parameters = trackSelector.buildUponParameters()
+                    .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                    .build()
+            }
+            return
+        }
+        subtitlesEnabled = true
+        selectedSubtitleTrackId = option.id
+        runCatching {
+            val textGroup = exoPlayer.currentTracks.groups.getOrNull(option.groupIndex)
+            val builder = trackSelector.buildUponParameters()
+                .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            if (textGroup != null && option.trackIndex in 0 until textGroup.length) {
+                builder.addOverride(
+                    TrackSelectionOverride(textGroup.mediaTrackGroup, option.trackIndex)
+                )
+            }
+            trackSelector.parameters = builder.build()
+        }
+    }
+
+    fun toggleSubtitlesQuick() {
+        if (subtitlesEnabled) {
+            selectSubtitleTrack(null)
+        } else {
+            val target = availableSubtitleTracks.firstOrNull { it.id == selectedSubtitleTrackId }
+                ?: availableSubtitleTracks.firstOrNull()
+            if (target != null) {
+                selectSubtitleTrack(target)
+            }
+        }
+    }
+
+    fun attachExternalSubtitle(
+        context: Context,
+        uri: Uri,
+        displayName: String? = null
+    ) {
+        if (isReleased || streamUrl.isBlank()) return
+        runCatching {
+            context.applicationContext.contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+        }
+        val cleanName = displayName?.trim()?.takeIf { it.isNotBlank() }
+            ?: uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+            ?: "External Subtitles"
+        val lowerName = cleanName.lowercase()
+        val mimeType = when {
+            lowerName.endsWith(".vtt") -> MimeTypes.TEXT_VTT
+            lowerName.endsWith(".ass") || lowerName.endsWith(".ssa") -> MimeTypes.TEXT_SSA
+            else -> MimeTypes.APPLICATION_SUBRIP
+        }
+        val subConfig = MediaItem.SubtitleConfiguration.Builder(uri)
+            .setMimeType(mimeType)
+            .setLanguage("en")
+            .setLabel(cleanName)
+            .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+            .build()
+        attachedSubtitleConfig = subConfig
+        externalSubtitleLabel = cleanName
+        subtitlesEnabled = true
+        selectedSubtitleTrackId = null
+        runCatching {
+            val resumePos = exoPlayer.currentPosition.coerceAtLeast(0L)
+            val wasPlaying = exoPlayer.isPlaying || exoPlayer.playWhenReady
+            trackSelector.parameters = trackSelector.buildUponParameters()
+                .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                .setPreferredTextLanguage("en")
+                .build()
+            val item = MediaItem.Builder()
+                .setUri(streamUrl)
+                .setSubtitleConfigurations(listOf(subConfig))
+                .build()
+            exoPlayer.setMediaItem(item, resumePos)
+            exoPlayer.prepare()
+            exoPlayer.playWhenReady = wasPlaying
+        }
+    }
+
     fun retry(resetAutoRetries: Boolean = true) {
         if (isReleased) return
         if (streamUrl.isBlank()) {
@@ -275,7 +431,9 @@ class PlayerPlaybackController(
         playbackError = null
         isBuffering = true
         runCatching {
-            exoPlayer.setMediaItem(MediaItem.fromUri(streamUrl))
+            val itemBuilder = MediaItem.Builder().setUri(streamUrl)
+            attachedSubtitleConfig?.let { itemBuilder.setSubtitleConfigurations(listOf(it)) }
+            exoPlayer.setMediaItem(itemBuilder.build())
             exoPlayer.prepare()
             exoPlayer.playWhenReady = true
         }.onFailure {
@@ -462,6 +620,12 @@ fun rememberSilverScreenPlayerController(
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (!controller.isReleased) {
                     controller.isPlaying = isPlaying
+                }
+            }
+
+            override fun onTracksChanged(tracks: Tracks) {
+                if (!controller.isReleased) {
+                    controller.syncSubtitleTracks(tracks)
                 }
             }
 
@@ -726,8 +890,27 @@ fun SilverScreenVideoSurface(
     onSurfaceTap: () -> Unit,
     modifier: Modifier = Modifier,
     isControlsOverlayVisible: Boolean = false,
+    enableSwipeGestures: Boolean = true,
+    isGestureLocked: Boolean = false,
     overlayContent: @Composable BoxScope.() -> Unit
 ) {
+    val context = LocalContext.current
+    val activity = remember(context) { context.findPlayerActivity() }
+    val audioManager = remember(context) {
+        context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+    }
+    var gestureHudLabel by remember { mutableStateOf<String?>(null) }
+    var gestureHudFraction by remember { mutableFloatStateOf(0f) }
+    var gestureHudIsBrightness by remember { mutableStateOf(true) }
+    var gestureHideTick by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(gestureHideTick) {
+        if (gestureHideTick > 0) {
+            delay(950L)
+            gestureHudLabel = null
+        }
+    }
+
     val targetResizeMode = when (controller.resizeOption) {
         VideoResizeOption.FIT -> AspectRatioFrameLayout.RESIZE_MODE_FIT
         VideoResizeOption.FILL -> AspectRatioFrameLayout.RESIZE_MODE_FILL
@@ -737,6 +920,53 @@ fun SilverScreenVideoSurface(
     Box(
         modifier = modifier
             .background(PrimaryBackground)
+            .pointerInput(enableSwipeGestures, isGestureLocked) {
+                if (!enableSwipeGestures || isGestureLocked) return@pointerInput
+                var draggingLeft = true
+                var activeBrightness = 0.5f
+                var activeVolumeFraction = 0.5f
+                detectVerticalDragGestures(
+                    onDragStart = { startOffset ->
+                        draggingLeft = startOffset.x < size.width / 2f
+                        if (draggingLeft) {
+                            val currentBright = activity?.window?.attributes?.screenBrightness ?: -1f
+                            activeBrightness = if (currentBright in 0.01f..1f) currentBright else 0.5f
+                        } else {
+                            val maxVol = audioManager?.getStreamMaxVolume(AudioManager.STREAM_MUSIC)?.coerceAtLeast(1) ?: 15
+                            val curVol = audioManager?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: 7
+                            activeVolumeFraction = (curVol.toFloat() / maxVol.toFloat()).coerceIn(0f, 1f)
+                        }
+                    },
+                    onVerticalDrag = { change, dragAmount ->
+                        change.consume()
+                        val h = size.height.toFloat().coerceAtLeast(1f)
+                        val delta = (-dragAmount / h) * 1.25f
+                        if (draggingLeft) {
+                            activeBrightness = (activeBrightness + delta).coerceIn(0.02f, 1f)
+                            activity?.window?.let { win ->
+                                val lp = win.attributes
+                                lp.screenBrightness = activeBrightness
+                                win.attributes = lp
+                            }
+                            gestureHudIsBrightness = true
+                            gestureHudFraction = activeBrightness
+                            gestureHudLabel = "Brightness ${(activeBrightness * 100f).roundToInt()}%"
+                        } else {
+                            val maxVol = audioManager?.getStreamMaxVolume(AudioManager.STREAM_MUSIC)?.coerceAtLeast(1) ?: 15
+                            activeVolumeFraction = (activeVolumeFraction + delta).coerceIn(0f, 1f)
+                            val targetLevel = (activeVolumeFraction * maxVol).roundToInt().coerceIn(0, maxVol)
+                            runCatching {
+                                audioManager?.setStreamVolume(AudioManager.STREAM_MUSIC, targetLevel, 0)
+                            }
+                            gestureHudIsBrightness = false
+                            gestureHudFraction = activeVolumeFraction
+                            gestureHudLabel = "Volume ${(activeVolumeFraction * 100f).roundToInt()}%"
+                        }
+                    },
+                    onDragEnd = { gestureHideTick++ },
+                    onDragCancel = { gestureHideTick++ }
+                )
+            }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -749,6 +979,11 @@ fun SilverScreenVideoSurface(
                     player = if (controller.isReleased) null else controller.exoPlayer
                     useController = false
                     resizeMode = targetResizeMode
+                    subtitleView?.apply {
+                        visibility = View.VISIBLE
+                        setApplyEmbeddedStyles(true)
+                        setApplyEmbeddedFontSizes(true)
+                    }
                     keepScreenOn = !controller.isReleased && (controller.isPlaying || controller.isBuffering)
                     layoutParams = FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
@@ -776,6 +1011,46 @@ fun SilverScreenVideoSurface(
                 .fillMaxSize()
                 .testTag("movie_player_view")
         )
+
+        val activeGestureLabel = gestureHudLabel
+        if (activeGestureLabel != null) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = SecondaryBackground.copy(alpha = 0.88f),
+                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.65f)),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .widthIn(min = 160.dp, max = 210.dp)
+                    .testTag("player_gesture_hud")
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = if (gestureHudIsBrightness) FontAwesomeIcons.Solid.Bolt else FontAwesomeIcons.Solid.VolumeUp,
+                        contentDescription = null,
+                        tint = if (gestureHudIsBrightness) PrimaryGold else accentColor,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = activeGestureLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = PrimaryText
+                    )
+                    LinearProgressIndicator(
+                        progress = { gestureHudFraction.coerceIn(0f, 1f) },
+                        color = accentColor,
+                        trackColor = ElevatedSurface,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(5.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                    )
+                }
+            }
+        }
 
         if (controller.isAudioOnly && controller.playbackError == null) {
             Box(

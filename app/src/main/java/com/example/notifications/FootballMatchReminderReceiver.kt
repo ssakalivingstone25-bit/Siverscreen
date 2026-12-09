@@ -48,6 +48,7 @@ class FootballMatchReminderReceiver : BroadcastReceiver() {
                             )
                         }
                         if (stage == MatchReminderStage.KICKOFF_LIVE || store.hasLiveOrImminentMatchWindow()) {
+                            FootballLiveGoalService.startIfNeeded(appContext)
                             FootballMatchReminderScheduler.pollActiveLeaguesForGoals(appContext)
                         }
                     } catch (t: Throwable) {
@@ -60,6 +61,7 @@ class FootballMatchReminderReceiver : BroadcastReceiver() {
             ACTION_POLL_LIVE_GOALS -> {
                 CoroutineScope(Dispatchers.IO).launch {
                     try {
+                        FootballLiveGoalService.startIfNeeded(appContext)
                         FootballMatchReminderScheduler.pollActiveLeaguesForGoals(appContext)
                     } catch (t: Throwable) {
                         Log.w(TAG, "Background live goal poll deferred", t)
@@ -100,6 +102,7 @@ class FootballBootReceiver : BroadcastReceiver() {
             try {
                 FootballMatchReminderScheduler.scheduleAlarmsFromSavedMatches(appContext)
                 FootballMatchReminderScheduler.pollActiveLeaguesForGoals(appContext)
+                FootballLiveGoalService.startIfNeeded(appContext)
                 val dlManager = com.example.data.download.MovieDownloadManager(appContext)
                 if (dlManager.hasScheduledNightDownloads()) {
                     com.example.data.download.NightDownloadScheduler.schedule(appContext)

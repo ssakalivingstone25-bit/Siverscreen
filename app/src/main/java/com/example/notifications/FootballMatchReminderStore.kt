@@ -117,6 +117,59 @@ class FootballMatchReminderStore(context: Context) {
     }
 
     @Synchronized
+    fun getAutoAlertLeagueCodes(): Set<String> {
+        val stored = prefs.getStringSet(KEY_AUTO_LEAGUE_CODES, null)
+        return stored?.toSet() ?: DEFAULT_AUTO_LEAGUE_CODES
+    }
+
+    @Synchronized
+    fun setAutoAlertLeagueCodes(codes: Set<String>) {
+        prefs.edit().putStringSet(KEY_AUTO_LEAGUE_CODES, codes.toSet()).apply()
+    }
+
+    @Synchronized
+    fun toggleAutoAlertLeague(leagueCode: String): Set<String> {
+        val next = getAutoAlertLeagueCodes().toMutableSet()
+        if (!next.add(leagueCode)) {
+            next.remove(leagueCode)
+        }
+        setAutoAlertLeagueCodes(next)
+        return next
+    }
+
+    @Synchronized
+    fun enableAllTopLeagues(): Set<String> {
+        val allCodes = FootballLeagueOption.entries.map { it.apiCode }.toSet()
+        setAutoAlertLeagueCodes(allCodes)
+        setAutoLeagueAlertsEnabled(true)
+        return allCodes
+    }
+
+    @Synchronized
+    fun isGoalSoundEnabled(): Boolean = prefs.getBoolean(KEY_GOAL_SOUND_ENABLED, true)
+
+    @Synchronized
+    fun setGoalSoundEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_GOAL_SOUND_ENABLED, enabled).apply()
+    }
+
+    @Synchronized
+    fun isGoalVibrationEnabled(): Boolean = prefs.getBoolean(KEY_GOAL_VIBRATION_ENABLED, true)
+
+    @Synchronized
+    fun setGoalVibrationEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_GOAL_VIBRATION_ENABLED, enabled).apply()
+    }
+
+    @Synchronized
+    fun isInAppGoalPopupEnabled(): Boolean = prefs.getBoolean(KEY_IN_APP_POPUP_ENABLED, true)
+
+    @Synchronized
+    fun setInAppGoalPopupEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_IN_APP_POPUP_ENABLED, enabled).apply()
+    }
+
+    @Synchronized
     fun getFollowedMatchIds(): Set<String> =
         prefs.getStringSet(KEY_FOLLOWED_IDS, emptySet()).orEmpty().toSet()
 
@@ -125,11 +178,37 @@ class FootballMatchReminderStore(context: Context) {
         prefs.getStringSet(KEY_MUTED_IDS, emptySet()).orEmpty().toSet()
 
     @Synchronized
+    fun isAutoTrackedCompetition(match: FootballMatch): Boolean {
+        val codes = getAutoAlertLeagueCodes()
+        if (match.leagueCode in codes) return true
+        val league = match.leagueName.lowercase()
+        return FootballLeagueOption.entries.any { opt ->
+            opt.apiCode in codes && when (opt) {
+                FootballLeagueOption.CHAMPIONS_LEAGUE ->
+                    league.contains("uefa champions") || league == "champions league"
+                FootballLeagueOption.PREMIER_LEAGUE ->
+                    league == "premier league" || league == "english premier league"
+                FootballLeagueOption.UGANDA_PREMIER ->
+                    league.contains("uganda premier")
+                FootballLeagueOption.LA_LIGA ->
+                    league.contains("la liga") || league.contains("laliga")
+                FootballLeagueOption.SERIE_A ->
+                    league.contains("serie a")
+                FootballLeagueOption.BUNDESLIGA ->
+                    league.contains("bundesliga")
+                FootballLeagueOption.CAF_CHAMPIONS ->
+                    league.contains("caf champions")
+                FootballLeagueOption.TOP_MATCHES -> false
+            }
+        }
+    }
+
+    @Synchronized
     fun isMatchReminderActive(match: FootballMatch): Boolean {
         val key = stableMatchKey(match)
         if (key in getMutedMatchIds()) return false
         if (key in getFollowedMatchIds()) return true
-        return isAutoLeagueAlertsEnabled() && isPriorityTournament(match)
+        return isAutoLeagueAlertsEnabled() && isAutoTrackedCompetition(match)
     }
 
     @Synchronized
@@ -141,7 +220,7 @@ class FootballMatchReminderStore(context: Context) {
 
         val nextActive = if (currentlyActive) {
             followed.remove(key)
-            if (isPriorityTournament(match)) {
+            if (isAutoTrackedCompetition(match)) {
                 muted.add(key)
             }
             false
@@ -175,9 +254,18 @@ class FootballMatchReminderStore(context: Context) {
             val key = stableMatchKey(match)
             val prev = existingByKey[key]
             if (match.phase == MatchStatusPhase.FINISHED) {
-                // Keep score snapshot briefly if needed during final transition, but prune finished entries after match ends
-                if (prev != null && prev.kickoffEpochMillis < nowMillis - FINISHED_PRUNE_AFTER_MS) {
-                    existingByKey.remove(key)
+                // Keep snapshot briefly if recently finished so stoppage-time goals still record lastNotifiedScore cleanly
+                if (prev != null) {
+                    if (prev.kickoffEpochMillis < nowMillis - FINISHED_PRUNE_AFTER_MS) {
+                        existingByKey.remove(key)
+                    } else {
+                        val h = match.homeScore.trim().ifBlank { prev.lastHomeScore }
+                        val a = match.awayScore.trim().ifBlank { prev.lastAwayScore }
+                        existingByKey[key] = prev.copy(
+                            lastHomeScore = h,
+                            lastAwayScore = a
+                        )
+                    }
                 }
                 return@forEach
             }
@@ -244,10 +332,9 @@ class FootballMatchReminderStore(context: Context) {
     @Synchronized
     fun getActiveMonitoredLeagues(nowMillis: Long = System.currentTimeMillis()): Set<String> {
         val codes = linkedSetOf(
-            FootballLeagueOption.TOP_MATCHES.apiCode,
-            FootballLeagueOption.CHAMPIONS_LEAGUE.apiCode,
-            FootballLeagueOption.PREMIER_LEAGUE.apiCode
+            FootballLeagueOption.TOP_MATCHES.apiCode
         )
+        codes.addAll(getAutoAlertLeagueCodes())
         getSavedMatches(nowMillis).forEach { entry ->
             val code = entry.leagueCode.trim()
             if (code.isNotBlank()) codes.add(code)
@@ -321,15 +408,25 @@ class FootballMatchReminderStore(context: Context) {
     companion object {
         private const val PREFS_NAME = "silverscreen_football_reminders"
         private const val KEY_AUTO_LEAGUE_ALERTS = "auto_ucl_epl_alerts"
+        private const val KEY_AUTO_LEAGUE_CODES = "auto_alert_league_codes"
+        private const val KEY_GOAL_SOUND_ENABLED = "goal_sound_enabled"
+        private const val KEY_GOAL_VIBRATION_ENABLED = "goal_vibration_enabled"
+        private const val KEY_IN_APP_POPUP_ENABLED = "in_app_goal_popup_enabled"
         private const val KEY_FOLLOWED_IDS = "followed_match_keys"
         private const val KEY_MUTED_IDS = "muted_match_keys"
         private const val KEY_SAVED_MATCHES = "saved_match_reminders_json"
 
+        val DEFAULT_AUTO_LEAGUE_CODES: Set<String> = setOf(
+            FootballLeagueOption.CHAMPIONS_LEAGUE.apiCode,
+            FootballLeagueOption.PREMIER_LEAGUE.apiCode,
+            FootballLeagueOption.UGANDA_PREMIER.apiCode
+        )
+
         private const val LOOKAHEAD_MS = 72L * 60L * 60L * 1000L
-        private const val LIVE_WINDOW_LEAD_MS = 5L * 60L * 1000L
-        private const val RECENT_KICKOFF_GRACE_MS = 180L * 60L * 1000L
-        private const val FINISHED_PRUNE_AFTER_MS = 135L * 60L * 1000L
-        private const val MAX_STORED_MATCHES = 60
+        private const val LIVE_WINDOW_LEAD_MS = 10L * 60L * 1000L
+        private const val RECENT_KICKOFF_GRACE_MS = 220L * 60L * 1000L
+        private const val FINISHED_PRUNE_AFTER_MS = 195L * 60L * 1000L
+        private const val MAX_STORED_MATCHES = 80
 
         fun stableMatchKey(match: FootballMatch): String =
             match.id.trim().ifBlank { "${match.homeShort}_${match.awayShort}_${match.kickoffEpochMillis}" }

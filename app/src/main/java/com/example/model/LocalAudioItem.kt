@@ -22,6 +22,20 @@ enum class AudioEqPreset(
     CINEMA("cinema", "Cinema Deep", 650, listOf(4, 2, 1, 3, 5))
 }
 
+enum class AudioSleepTimerOption(
+    val id: String,
+    val label: String,
+    val durationMs: Long?,
+    val isEndOfTrack: Boolean = false
+) {
+    OFF("off", "Off", null),
+    MIN_15("15m", "15 min", 15 * 60_000L),
+    MIN_30("30m", "30 min", 30 * 60_000L),
+    MIN_45("45m", "45 min", 45 * 60_000L),
+    MIN_60("60m", "60 min", 60 * 60_000L),
+    END_OF_TRACK("eot", "End of Track", null, isEndOfTrack = true)
+}
+
 @Immutable
 data class LocalAudioItem(
     val id: String,
@@ -33,7 +47,8 @@ data class LocalAudioItem(
     val createdAtMs: Long,
     val sourceLabel: String = "Device Audio",
     val album: String = "",
-    val bitrateKbps: Int = 0
+    val bitrateKbps: Int = 0,
+    val folderName: String = ""
 ) {
     val formattedDuration: String
         get() = formatAudioTimeMs(durationMs)
@@ -46,6 +61,14 @@ data class LocalAudioItem(
             else "${(sizeBytes / 1024L).coerceAtLeast(1L)} KB"
         }
 }
+
+@Immutable
+data class AudioPlaylist(
+    val id: String,
+    val name: String,
+    val tracks: List<LocalAudioItem>,
+    val createdAtMs: Long = System.currentTimeMillis()
+)
 
 fun formatAudioTimeMs(durationMs: Long): String {
     val totalSecs = (durationMs / 1000L).coerceAtLeast(0L)

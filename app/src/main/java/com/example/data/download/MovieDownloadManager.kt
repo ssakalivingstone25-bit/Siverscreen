@@ -464,6 +464,80 @@ class MovieDownloadManager(context: Context) {
         return startedCount
     }
 
+    fun retryDownload(movieId: String): DownloadStartResult {
+        val current = _downloads.value[movieId]
+            ?: return DownloadStartResult.Failed("Download item not found.")
+        val syntheticMovie = PublishedMovie(
+            id = current.movieId,
+            title = current.title,
+            posterUrl = current.posterUrl,
+            streamUrl = current.streamUrl,
+            runtimeMinutes = current.runtimeMinutes
+        )
+        return startDownload(syntheticMovie, bypassSchedule = true)
+    }
+
+    fun pauseOrCancelDownload(movieId: String) {
+        directJobs.remove(movieId)?.cancel()
+        val current = _downloads.value[movieId] ?: return
+        if (current.downloadId > 0L) {
+            runCatching { downloadManager?.remove(current.downloadId) }
+        }
+        updateEntry(
+            current.copy(
+                phase = DownloadPhase.FAILED,
+                downloadId = -1L,
+                errorMessage = "Paused by user — tap Retry to resume"
+            )
+        )
+    }
+
+    fun clearCompletedRecords(): Int {
+        val current = _downloads.value
+        val toRemove = current.values
+            .filter { it.phase == DownloadPhase.COMPLETED || it.phase == DownloadPhase.FAILED }
+            .map { it.movieId }
+        if (toRemove.isEmpty()) return 0
+        val next = current.toMutableMap()
+        toRemove.forEach { id ->
+            val state = next.remove(id)
+            state?.localUri?.let { uriStr ->
+                runCatching {
+                    val parsed = Uri.parse(uriStr)
+                    if (parsed.scheme == "file") {
+                        parsed.path?.let { File(it).delete() }
+                    }
+                }
+            }
+        }
+        _downloads.value = next
+        persistAll(next)
+        return toRemove.size
+    }
+
+    fun getTotalOfflineStorageBytes(): Long {
+        var total = 0L
+        _downloads.value.values.forEach { state ->
+            val uriStr = state.localUri ?: return@forEach
+            runCatching {
+                val parsed = Uri.parse(uriStr)
+                if (parsed.scheme == "file") {
+                    parsed.path?.let { p ->
+                        val f = File(p)
+                        if (f.exists()) total += f.length()
+                    }
+                }
+            }
+        }
+        val dir = appContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+        if (total == 0L && dir != null && dir.exists()) {
+            dir.listFiles()?.forEach { f ->
+                if (f.isFile) total += f.length()
+            }
+        }
+        return total
+    }
+
     fun removeDownload(movieId: String) {
         directJobs.remove(movieId)?.cancel()
         val current = _downloads.value[movieId] ?: return

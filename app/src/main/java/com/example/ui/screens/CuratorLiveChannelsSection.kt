@@ -101,12 +101,12 @@ fun LiveChannelsStudioCard(
                     )
                     Column {
                         Text(
-                            text = "Live Football Channels",
+                            text = "Live Broadcast Channels",
                             style = MaterialTheme.typography.titleMedium,
                             color = PrimaryText
                         )
                         Text(
-                            text = "${channels.count { it.active }} live in Football Hub • ${channels.size} total",
+                            text = "${channels.count { it.active }} live in Discover & Football Hub • ${channels.size} total",
                             style = MaterialTheme.typography.labelSmall,
                             color = SecondaryText
                         )
@@ -130,13 +130,13 @@ fun LiveChannelsStudioCard(
                         modifier = Modifier.size(12.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Add Match", fontWeight = FontWeight.Bold)
+                    Text("Add Broadcast", fontWeight = FontWeight.Bold)
                 }
             }
 
             if (channels.isEmpty()) {
                 Text(
-                    text = "Add a live HLS (.m3u8) or MP4 football stream link so viewers can watch live matches inside the Football Hub.",
+                    text = "Add a live HLS (.m3u8), DASH (.mpd), or MP4 stream URL so viewers can watch it immediately in Discover → Live Broadcasts and Football Hub.",
                     style = MaterialTheme.typography.bodySmall,
                     color = SecondaryText
                 )
@@ -330,7 +330,7 @@ fun LiveMatchChannelEditorDialog(
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = if (initial == null) "Add Live Match Channel" else "Edit Live Match Channel",
+                        text = if (initial == null) "Add Live Broadcast Channel" else "Edit Live Broadcast Channel",
                         style = MaterialTheme.typography.titleLarge,
                         color = PrimaryText
                     )
@@ -339,8 +339,8 @@ fun LiveMatchChannelEditorDialog(
                 OutlinedTextField(
                     value = matchTitle,
                     onValueChange = { matchTitle = it },
-                    label = { Text("Match Title *") },
-                    placeholder = { Text("e.g. KCCA FC vs Vipers SC") },
+                    label = { Text("Broadcast / Match Title *") },
+                    placeholder = { Text("e.g. Weekend Premier Live or NBS Sport") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -348,8 +348,8 @@ fun LiveMatchChannelEditorDialog(
                 OutlinedTextField(
                     value = competition,
                     onValueChange = { competition = it },
-                    label = { Text("Competition / League *") },
-                    placeholder = { Text("e.g. Premier League, Champions League, UPL") },
+                    label = { Text("Category / Competition *") },
+                    placeholder = { Text("e.g. Live TV, Sports, UPL, Champions League") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -358,14 +358,14 @@ fun LiveMatchChannelEditorDialog(
                     OutlinedTextField(
                         value = homeTeam,
                         onValueChange = { homeTeam = it },
-                        label = { Text("Home Team") },
+                        label = { Text("Home / Host (Optional)") },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedTextField(
                         value = awayTeam,
                         onValueChange = { awayTeam = it },
-                        label = { Text("Away Team") },
+                        label = { Text("Away / Guest (Optional)") },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -421,7 +421,7 @@ fun LiveMatchChannelEditorDialog(
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Visible to Viewers", style = MaterialTheme.typography.titleSmall)
                         Text(
-                            "Shows immediately in Football Hub",
+                            "Shows immediately in Discover → Live Broadcasts & Football Hub",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

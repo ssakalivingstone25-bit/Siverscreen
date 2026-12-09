@@ -65,9 +65,7 @@ import com.example.data.download.DownloadPhase
 import com.example.data.download.MovieDownloadState
 import com.example.model.AppUpdateInfo
 import com.example.model.DiscoverTabMode
-import com.example.model.LiveSession
-import com.example.model.LiveSessionFormat
-import com.example.model.LocalStudioRecording
+import com.example.model.LiveMatchChannel
 import com.example.model.MovieRatingStats
 import com.example.model.PublishedMovie
 import com.example.model.SeriesSummary
@@ -100,7 +98,6 @@ import com.example.ui.theme.SecondaryBackground
 import com.example.ui.theme.SecondaryText
 import com.example.ui.theme.SubtleGold
 import com.example.ui.viewmodel.DiscoverUiModel
-import com.example.ui.viewmodel.LiveSessionsLobbyUiState
 import com.example.util.FestiveSeasonHelper
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Regular
@@ -147,19 +144,20 @@ fun DiscoverScreen(
     onOpenMembershipDetails: () -> Unit = {},
     selectedMode: DiscoverTabMode = DiscoverTabMode.VJ_MOVIES,
     onSelectMode: (DiscoverTabMode) -> Unit = {},
-    liveLobbyState: LiveSessionsLobbyUiState = LiveSessionsLobbyUiState(),
-    currentUserId: String = "",
-    activeLiveSessionId: String? = null,
-    onSelectLiveFormatFilter: (LiveSessionFormat?) -> Unit = {},
-    onOpenStartLiveSessionSheet: (LiveSessionFormat?) -> Unit = {},
-    onEnterLiveSession: (LiveSession) -> Unit = {},
-    onDeleteLiveSession: (LiveSession) -> Unit = {},
-    onPlayLocalTake: (LocalStudioRecording) -> Unit = {},
+    liveBroadcastChannels: List<LiveMatchChannel> = emptyList(),
+    isCuratorAdmin: Boolean = (uiState as? UiState.Success)?.data?.isCuratorAdmin == true,
+    onWatchLiveBroadcastChannel: (LiveMatchChannel) -> Unit = {},
+    onRefreshLiveBroadcasts: () -> Unit = {},
     onRetry: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val vjCount = (uiState as? UiState.Success)?.data?.publishedMovies?.size ?: 0
-    val liveCount = liveLobbyState.liveNowSessions.size
+    val activeBroadcasts = remember(liveBroadcastChannels) {
+        liveBroadcastChannels.distinctBy { it.id }.filter { it.active }
+    }
+    val liveCount = remember(activeBroadcasts) {
+        activeBroadcasts.count { it.liveNow }.takeIf { it > 0 } ?: activeBroadcasts.size
+    }
     var dismissedTrialBanner by rememberSaveable { mutableStateOf(false) }
     var dismissedFestiveBanner by rememberSaveable { mutableStateOf(false) }
     val currentFestiveSeason = remember { FestiveSeasonHelper.getCurrentSeason() }
@@ -174,12 +172,12 @@ fun DiscoverScreen(
                 testTag = "discover_mode_vj_movies"
             ),
             SilverScreenModeTab(
-                id = DiscoverTabMode.LIVE_SESSIONS.id,
-                label = "Live Stage",
+                id = DiscoverTabMode.LIVE_BROADCASTS.id,
+                label = "Live Broadcasts",
                 icon = FontAwesomeIcons.Solid.BroadcastTower,
-                badgeText = if (liveCount > 0) liveCount.toString() else "HD",
+                badgeText = if (liveCount > 0) liveCount.toString() else "LIVE",
                 isLiveBadge = true,
-                testTag = "discover_mode_live_sessions"
+                testTag = "discover_mode_live_broadcasts"
             )
         )
     }
@@ -200,16 +198,13 @@ fun DiscoverScreen(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
         )
 
-        if (selectedMode == DiscoverTabMode.LIVE_SESSIONS) {
-            LiveSessionsDiscoverContent(
-                lobbyState = liveLobbyState,
-                currentUserId = currentUserId,
-                activeSessionId = activeLiveSessionId,
-                onSelectFormatFilter = onSelectLiveFormatFilter,
-                onOpenStartSessionSheet = onOpenStartLiveSessionSheet,
-                onEnterSession = onEnterLiveSession,
-                onDeleteSession = onDeleteLiveSession,
-                onPlayLocalTake = onPlayLocalTake,
+        if (selectedMode == DiscoverTabMode.LIVE_BROADCASTS) {
+            LiveBroadcastsDiscoverContent(
+                channels = liveBroadcastChannels,
+                isCuratorAdmin = isCuratorAdmin,
+                onWatchChannel = onWatchLiveBroadcastChannel,
+                onOpenCuratorStudio = onOpenCuratorStudio,
+                onRefreshChannels = onRefreshLiveBroadcasts,
                 modifier = Modifier.weight(1f)
             )
             return@Column
@@ -1055,30 +1050,53 @@ private fun ContinueWatchingShelf(
                             trackColor = ElevatedSurface,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(3.dp)
+                                .height(4.dp)
                         )
 
-                        Column(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(
-                                text = entry.title,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = PrimaryText,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = entry.subtitle.ifBlank {
-                                    if (entry.isSeries) "S${entry.seasonNumber} E${entry.episodeNumber}" else "Tap to resume"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = SecondaryText,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = entry.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = PrimaryText,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                val pct = (entry.progressFraction * 100f).toInt().coerceIn(1, 99)
+                                val epDetail = entry.subtitle.ifBlank {
+                                    if (entry.isSeries) "S${entry.seasonNumber} E${entry.episodeNumber}" else "Paused"
+                                }
+                                Text(
+                                    text = "$pct% watched • $epDetail",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = SecondaryText,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = GoldContainer,
+                                border = BorderStroke(1.dp, SubtleGold)
+                            ) {
+                                Text(
+                                    text = "Resume",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = PrimaryGold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
                         }
                     }
                 }

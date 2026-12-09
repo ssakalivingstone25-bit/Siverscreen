@@ -67,15 +67,18 @@ object LocalAudioDeviceLoader {
                 MediaStore.Audio.Media.INTERNAL_CONTENT_URI
             }
 
-            val projection = arrayOf(
-                MediaStore.Audio.Media._ID,
-                MediaStore.Audio.Media.TITLE,
-                MediaStore.Audio.Media.ARTIST,
-                MediaStore.Audio.Media.ALBUM,
-                MediaStore.Audio.Media.DURATION,
-                MediaStore.Audio.Media.SIZE,
-                MediaStore.Audio.Media.DATE_ADDED
-            )
+            val projection = buildList {
+                add(MediaStore.Audio.Media._ID)
+                add(MediaStore.Audio.Media.TITLE)
+                add(MediaStore.Audio.Media.ARTIST)
+                add(MediaStore.Audio.Media.ALBUM)
+                add(MediaStore.Audio.Media.DURATION)
+                add(MediaStore.Audio.Media.SIZE)
+                add(MediaStore.Audio.Media.DATE_ADDED)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    add(MediaStore.Audio.Media.RELATIVE_PATH)
+                }
+            }.toTypedArray()
 
             runCatching {
                 appContext.contentResolver.query(
@@ -92,6 +95,9 @@ object LocalAudioDeviceLoader {
                     val durCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
                     val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE)
                     val dateCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
+                    val relPathCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH)
+                    } else -1
 
                     while (cursor.moveToNext()) {
                         val id = cursor.getLong(idCol)
@@ -105,6 +111,8 @@ object LocalAudioDeviceLoader {
                                 ?.takeIf { it.isNotBlank() && !it.equals("<unknown>", ignoreCase = true) }
                                 .orEmpty()
                         } else ""
+                        val rawRelPath = if (relPathCol >= 0) cursor.getString(relPathCol).orEmpty() else ""
+                        val folderName = extractFolderFromPath(rawRelPath).ifBlank { "Device Library" }
                         val duration = cursor.getLong(durCol).coerceAtLeast(0L)
                         val size = cursor.getLong(sizeCol).coerceAtLeast(0L)
                         val dateAdded = cursor.getLong(dateCol)
@@ -119,7 +127,8 @@ object LocalAudioDeviceLoader {
                             sizeBytes = size,
                             createdAtMs = if (dateAdded > 0L) dateAdded * 1000L else System.currentTimeMillis(),
                             sourceLabel = "Device Library",
-                            album = album
+                            album = album,
+                            folderName = folderName
                         )
                     }
                 }
@@ -206,6 +215,8 @@ object LocalAudioDeviceLoader {
         val finalAlbum = metaAlbum?.takeIf { it.isNotBlank() && !it.equals("<unknown>", ignoreCase = true) }.orEmpty()
 
         val uriStr = uri.toString()
+        val pickedFolder = extractFolderFromPath(uri.lastPathSegment?.substringBeforeLast('/')?.substringAfter(':') ?: "")
+            .ifBlank { "Picked Tracks" }
         val item = LocalAudioItem(
             id = "picked_${uriStr.hashCode().toUInt()}",
             title = finalTitle,
@@ -216,7 +227,8 @@ object LocalAudioDeviceLoader {
             createdAtMs = System.currentTimeMillis(),
             sourceLabel = "Picked Track",
             album = finalAlbum,
-            bitrateKbps = metaBitrateKbps
+            bitrateKbps = metaBitrateKbps,
+            folderName = pickedFolder
         )
 
         val current = _localAudioList.value.toMutableList()
@@ -290,7 +302,8 @@ object LocalAudioDeviceLoader {
                             createdAtMs = obj.optLong("createdAtMs", 0L),
                             sourceLabel = obj.optString("sourceLabel").ifBlank { "Picked Track" },
                             album = obj.optString("album"),
-                            bitrateKbps = obj.optInt("bitrateKbps", 0).coerceAtLeast(0)
+                            bitrateKbps = obj.optInt("bitrateKbps", 0).coerceAtLeast(0),
+                            folderName = obj.optString("folderName").ifBlank { "Picked Tracks" }
                         )
                     )
                 }
@@ -313,6 +326,7 @@ object LocalAudioDeviceLoader {
                     put("sourceLabel", item.sourceLabel)
                     put("album", item.album)
                     put("bitrateKbps", item.bitrateKbps)
+                    put("folderName", item.folderName)
                 }
             )
         }
@@ -320,5 +334,12 @@ object LocalAudioDeviceLoader {
             .edit()
             .putString(KEY_PICKED_JSON, arr.toString())
             .apply()
+    }
+
+    private fun extractFolderFromPath(rawPath: String): String {
+        return rawPath.trim()
+            .trimEnd('/')
+            .substringAfterLast('/')
+            .trim()
     }
 }

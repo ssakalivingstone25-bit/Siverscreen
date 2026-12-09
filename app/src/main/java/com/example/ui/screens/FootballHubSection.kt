@@ -104,6 +104,22 @@ import compose.icons.fontawesomeicons.solid.Trophy
 import compose.icons.fontawesomeicons.solid.Tv
 import compose.icons.fontawesomeicons.solid.Video
 
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.platform.LocalContext
+import compose.icons.fontawesomeicons.solid.SlidersH
+import compose.icons.fontawesomeicons.solid.VolumeUp
+import compose.icons.fontawesomeicons.solid.Bolt
+import com.example.ui.theme.MutedText
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FootballHubSection(
@@ -117,6 +133,13 @@ fun FootballHubSection(
     onWatchLiveChannel: (LiveMatchChannel) -> Unit,
     onOpenManageChannels: () -> Unit,
     onToggleAutoMatchAlerts: () -> Unit = {},
+    onToggleAutoAlertLeague: (String) -> Unit = {},
+    onEnableAllTopLeagues: () -> Unit = {},
+    onSetGoalSoundEnabled: (Boolean) -> Unit = {},
+    onSetGoalVibrationEnabled: (Boolean) -> Unit = {},
+    onSetInAppGoalPopupEnabled: (Boolean) -> Unit = {},
+    onSendTestGoalAlert: () -> Unit = {},
+    onRefreshBatteryStatus: () -> Unit = {},
     onToggleMatchReminder: (FootballMatch) -> Unit = {},
     onSelectMatch: (FootballMatch) -> Unit = {},
     onWatchHighlight: ((FootballHighlight) -> Unit)? = null,
@@ -126,6 +149,22 @@ fun FootballHubSection(
     val liveMatchCount = uiState.matches.count { it.phase == MatchStatusPhase.LIVE } +
         uiState.liveChannels.count { it.liveNow }
     var activeHighlight by remember { mutableStateOf<FootballHighlight?>(null) }
+    var showRadarSettingsDialog by remember { mutableStateOf(false) }
+
+    if (showRadarSettingsDialog) {
+        GoalRadarSettingsDialog(
+            uiState = uiState,
+            onToggleAutoAlerts = onToggleAutoMatchAlerts,
+            onToggleLeague = onToggleAutoAlertLeague,
+            onEnableAllTopLeagues = onEnableAllTopLeagues,
+            onSetSoundEnabled = onSetGoalSoundEnabled,
+            onSetVibrationEnabled = onSetGoalVibrationEnabled,
+            onSetInAppPopupEnabled = onSetInAppGoalPopupEnabled,
+            onSendTestGoal = onSendTestGoalAlert,
+            onRefreshBatteryStatus = onRefreshBatteryStatus,
+            onDismiss = { showRadarSettingsDialog = false }
+        )
+    }
 
     activeHighlight?.let { highlight ->
         HighlightPlayerDialog(
@@ -162,6 +201,10 @@ fun FootballHubSection(
                     autoAlertsEnabled = uiState.autoMatchAlertsEnabled,
                     armedOfflineCount = uiState.armedOfflineReminderCount,
                     onToggleAutoAlerts = onToggleAutoMatchAlerts,
+                    onOpenRadarSettings = {
+                        onRefreshBatteryStatus()
+                        showRadarSettingsDialog = true
+                    },
                     onRefresh = onRefresh
                 )
             }
@@ -450,6 +493,7 @@ private fun FootballCommandBar(
     autoAlertsEnabled: Boolean,
     armedOfflineCount: Int,
     onToggleAutoAlerts: () -> Unit,
+    onOpenRadarSettings: () -> Unit,
     onRefresh: () -> Unit
 ) {
     Surface(
@@ -494,9 +538,9 @@ private fun FootballCommandBar(
                     "Live"
                 }
                 val alertMeta = if (autoAlertsEnabled && armedOfflineCount > 0) {
-                    " • $armedOfflineCount goal alerts ON"
+                    " • $armedOfflineCount alerts (4s radar)"
                 } else if (autoAlertsEnabled) {
-                    " • Goal Radar ON"
+                    " • 4s Goal Radar ON"
                 } else {
                     ""
                 }
@@ -547,6 +591,20 @@ private fun FootballCommandBar(
                 }
 
                 IconButton(
+                    onClick = onOpenRadarSettings,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("football_radar_settings_button")
+                ) {
+                    Icon(
+                        imageVector = FontAwesomeIcons.Solid.SlidersH,
+                        contentDescription = "Goal Radar settings",
+                        tint = PrimaryGold,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+
+                IconButton(
                     onClick = onRefresh,
                     enabled = !isRefreshing,
                     modifier = Modifier
@@ -571,6 +629,329 @@ private fun FootballCommandBar(
             }
         }
     }
+}
+
+@Composable
+private fun GoalRadarSettingsDialog(
+    uiState: FootballUiState,
+    onToggleAutoAlerts: () -> Unit,
+    onToggleLeague: (String) -> Unit,
+    onEnableAllTopLeagues: () -> Unit,
+    onSetSoundEnabled: (Boolean) -> Unit,
+    onSetVibrationEnabled: (Boolean) -> Unit,
+    onSetInAppPopupEnabled: (Boolean) -> Unit,
+    onSendTestGoal: () -> Unit,
+    onRefreshBatteryStatus: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val toggleableLeagues = remember {
+        FootballLeagueOption.entries.filter { it != FootballLeagueOption.TOP_MATCHES }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = CardSurface,
+        titleContentColor = PrimaryText,
+        textContentColor = SecondaryText,
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = FontAwesomeIcons.Solid.Bolt,
+                    contentDescription = null,
+                    tint = LiveGreen,
+                    modifier = Modifier.size(18.dp)
+                )
+                Column {
+                    Text(
+                        text = "Instant Goal Radar",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = PrimaryText
+                    )
+                    Text(
+                        text = "Sub-5s live polling • Faster than TV delay",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = LiveGreen
+                    )
+                }
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Auto Goal Radar",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = PrimaryText
+                        )
+                        Text(
+                            text = "Push goals & kickoffs automatically",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = SecondaryText
+                        )
+                    }
+                    Switch(
+                        checked = uiState.autoMatchAlertsEnabled,
+                        onCheckedChange = { onToggleAutoAlerts() },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = PrimaryBackground,
+                            checkedTrackColor = PrimaryGold
+                        )
+                    )
+                }
+
+                HorizontalDivider(color = CharcoalBorder)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Monitored Competitions",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = PrimaryGold
+                    )
+                    TextButton(onClick = onEnableAllTopLeagues) {
+                        Text(
+                            text = "Enable All",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = PrimaryGold,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    toggleableLeagues.chunked(2).forEach { rowLeagues ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            rowLeagues.forEach { league ->
+                                val selected = league.apiCode in uiState.autoAlertLeagueCodes
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = { onToggleLeague(league.apiCode) },
+                                    label = {
+                                        Text(
+                                            text = league.label,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                    },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = GoldContainer,
+                                        selectedLabelColor = PrimaryGold,
+                                        containerColor = ElevatedSurface,
+                                        labelColor = SecondaryText
+                                    ),
+                                    border = FilterChipDefaults.filterChipBorder(
+                                        enabled = true,
+                                        selected = selected,
+                                        borderColor = CharcoalBorder,
+                                        selectedBorderColor = PrimaryGold
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("radar_league_${league.apiCode}")
+                                )
+                            }
+                            if (rowLeagues.size == 1) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = CharcoalBorder)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("On-Screen Goal Pop-Up", style = MaterialTheme.typography.bodySmall, color = PrimaryText)
+                    Switch(
+                        checked = uiState.inAppGoalPopupEnabled,
+                        onCheckedChange = onSetInAppPopupEnabled,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = PrimaryBackground,
+                            checkedTrackColor = LiveGreen
+                        )
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = FontAwesomeIcons.Solid.VolumeUp,
+                            contentDescription = null,
+                            tint = SecondaryText,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text("Goal Sound Chime", style = MaterialTheme.typography.bodySmall, color = PrimaryText)
+                    }
+                    Switch(
+                        checked = uiState.goalSoundEnabled,
+                        onCheckedChange = onSetSoundEnabled,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = PrimaryBackground,
+                            checkedTrackColor = PrimaryGold
+                        )
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Goal Vibration Pulse", style = MaterialTheme.typography.bodySmall, color = PrimaryText)
+                    Switch(
+                        checked = uiState.goalVibrationEnabled,
+                        onCheckedChange = onSetVibrationEnabled,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = PrimaryBackground,
+                            checkedTrackColor = PrimaryGold
+                        )
+                    )
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = ElevatedSurface,
+                    border = BorderStroke(
+                        1.dp,
+                        if (uiState.isIgnoringBatteryOptimizations) LiveGreen.copy(alpha = 0.5f) else SubtleGold
+                    )
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = if (uiState.isIgnoringBatteryOptimizations) {
+                                "Background Radar: Unrestricted ✓"
+                            } else {
+                                "Background Alerts Optimization"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = if (uiState.isIgnoringBatteryOptimizations) LiveGreen else PrimaryGold
+                        )
+                        Text(
+                            text = if (uiState.isIgnoringBatteryOptimizations) {
+                                "Android battery optimization is disabled for SilverScreen so live goal alerts fire instantly when the screen is off."
+                            } else {
+                                "To prevent Android from delaying goal notifications when closed, set Battery usage for SilverScreen to Unrestricted."
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = SecondaryText
+                        )
+                        if (!uiState.isIgnoringBatteryOptimizations) {
+                            OutlinedButton(
+                                onClick = {
+                                    val opened = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                                        runCatching {
+                                            context.startActivity(
+                                                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+                                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                }
+                                            )
+                                            true
+                                        }.getOrDefault(false)
+                                    } else {
+                                        false
+                                    }
+                                    if (!opened) {
+                                        runCatching {
+                                            context.startActivity(
+                                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                                    data = Uri.fromParts("package", context.packageName, null)
+                                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                }
+                                            )
+                                        }
+                                    }
+                                    onRefreshBatteryStatus()
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, SubtleGold),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "Open Battery Settings",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = PrimaryGold,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Button(
+                    onClick = {
+                        onSendTestGoal()
+                        onDismiss()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = PrimaryGold,
+                        contentColor = PrimaryBackground
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
+                        .testTag("football_test_goal_alert_button")
+                ) {
+                    Icon(
+                        imageVector = FontAwesomeIcons.Solid.Futbol,
+                        contentDescription = null,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Test Goal Pop-Up Now",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Done", color = PrimaryGold, fontWeight = FontWeight.Bold)
+            }
+        }
+    )
 }
 
 private enum class FootballChannelFilter(val label: String) {

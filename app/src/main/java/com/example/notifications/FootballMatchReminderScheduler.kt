@@ -25,8 +25,9 @@ object FootballMatchReminderScheduler {
 
     private const val SYNC_JOB_ID = 6103
     private const val SYNC_INTERVAL_MS = 15L * 60L * 1000L
-    private const val LIVE_GOAL_POLL_INTERVAL_MS = 60_000L
+    private const val LIVE_GOAL_POLL_INTERVAL_MS = 15_000L
     private const val LIVE_GOAL_POLL_REQ_CODE = 69_001
+    private const val MAX_FAST_SUMMARY_MATCHES = 8
 
     fun schedulePeriodicSync(context: Context) {
         val appContext = context.applicationContext
@@ -49,8 +50,9 @@ object FootballMatchReminderScheduler {
     }
 
     /**
-     * Fetches fresh live scoreboards across all monitored competitions (UCL, EPL, Top Matches,
-     * plus any custom followed league), evaluates goals and kickoff reminders, and schedules next live polls.
+     * Fetches fresh cache-busted live scoreboards across all monitored competitions, then immediately
+     * polls fast single-match /summary endpoints for live tracked fixtures so goals arrive within seconds
+     * (even before TV broadcast streams finish encoding).
      */
     suspend fun pollActiveLeaguesForGoals(
         context: Context,
@@ -61,13 +63,58 @@ object FootballMatchReminderScheduler {
         val store = FootballMatchReminderStore(appContext)
         val leagues = store.getActiveMonitoredLeagues(nowMillis).toList()
 
-        val combined = coroutineScope {
+        val scoreboardMatches = coroutineScope {
             leagues.map { code ->
                 async {
-                    repository.getScoreboardByLeagueCode(code).getOrDefault(emptyList())
+                    repository.getScoreboardByLeagueCode(code, bypassNetworkCache = true)
+                        .getOrDefault(emptyList())
                 }
             }.awaitAll().flatten()
         }.distinctBy { "${it.leagueCode}_${it.id}" }
+
+        // Probe direct /summary?event={id} in parallel for active live matches to beat scoreboard CDN lag
+        val liveTrackedUnique = scoreboardMatches
+            .filter { it.phase == MatchStatusPhase.LIVE && store.isMatchReminderActive(it) }
+            .sortedBy { if (it.leagueCode.equals("all", ignoreCase = true)) 1 else 0 }
+            .distinctBy { FootballMatchReminderStore.stableMatchKey(it) }
+            .take(MAX_FAST_SUMMARY_MATCHES)
+
+        val fastUpdatesById = if (liveTrackedUnique.isNotEmpty()) {
+            coroutineScope {
+                liveTrackedUnique.map { match ->
+                    async {
+                        repository.getLiveMatchFastUpdate(match)
+                    }
+                }.awaitAll().filterNotNull()
+                    .associateBy { FootballMatchReminderStore.stableMatchKey(it) }
+            }
+        } else {
+            emptyMap()
+        }
+
+        val combined = scoreboardMatches.map { sbMatch ->
+            val key = FootballMatchReminderStore.stableMatchKey(sbMatch)
+            val fast = fastUpdatesById[key]
+            if (fast != null) {
+                val sbTotal = (sbMatch.homeScore.toIntOrNull() ?: 0) + (sbMatch.awayScore.toIntOrNull() ?: 0)
+                val fastTotal = (fast.homeScore.toIntOrNull() ?: 0) + (fast.awayScore.toIntOrNull() ?: 0)
+                if (fastTotal >= sbTotal || fast.phase == MatchStatusPhase.FINISHED) {
+                    sbMatch.copy(
+                        homeScore = fast.homeScore,
+                        awayScore = fast.awayScore,
+                        phase = fast.phase,
+                        clockLabel = fast.clockLabel.ifBlank { sbMatch.clockLabel },
+                        statusLabel = fast.statusLabel.ifBlank { sbMatch.statusLabel },
+                        latestGoalText = fast.latestGoalText.ifBlank { sbMatch.latestGoalText },
+                        latestGoalTeamId = fast.latestGoalTeamId.ifBlank { sbMatch.latestGoalTeamId }
+                    )
+                } else {
+                    sbMatch
+                }
+            } else {
+                sbMatch
+            }
+        }
 
         if (combined.isNotEmpty()) {
             processSyncedMatches(
@@ -431,16 +478,18 @@ object FootballMatchReminderScheduler {
             add("${match.leagueName.ifBlank { entry.leagueName }} • $clockInfo")
         }.joinToString(" • ")
 
-        FootballGoalAlertBus.emitGoal(
-            GoalAlertEvent(
-                id = "${entry.matchKey}_${match.homeScore}_${match.awayScore}_$nowMillis",
-                match = match,
-                scoringSideLabel = scoringSideLabel,
-                headline = headline,
-                detail = detail,
-                timestampMs = nowMillis
+        if (store.isInAppGoalPopupEnabled()) {
+            FootballGoalAlertBus.emitGoal(
+                GoalAlertEvent(
+                    id = "${entry.matchKey}_${match.homeScore}_${match.awayScore}_$nowMillis",
+                    match = match,
+                    scoringSideLabel = scoringSideLabel,
+                    headline = headline,
+                    detail = detail,
+                    timestampMs = nowMillis
+                )
             )
-        )
+        }
 
         runCatching {
             val homeBitmap = MatchupBitmapRenderer.loadCrestBitmapOfflineSafe(
@@ -465,6 +514,59 @@ object FootballMatchReminderScheduler {
                 scorerSummary = match.latestGoalText
             )
         }
+    }
+
+    fun triggerTestGoalAlert(
+        context: Context,
+        nowMillis: Long = System.currentTimeMillis()
+    ) {
+        val appContext = context.applicationContext
+        val store = FootballMatchReminderStore(appContext)
+        val sampleMatch = FootballMatch(
+            id = "test_goal_radar_${nowMillis}",
+            leagueCode = "uefa.champions",
+            leagueName = "UEFA Champions League",
+            homeName = "Arsenal",
+            homeShort = "ARS",
+            homeLogoUrl = "",
+            homeScore = "2",
+            awayName = "Real Madrid",
+            awayShort = "RMA",
+            awayLogoUrl = "",
+            awayScore = "1",
+            statusLabel = "65'",
+            clockLabel = "65'",
+            phase = MatchStatusPhase.LIVE,
+            venueName = "Emirates Stadium",
+            kickoffEpochMillis = nowMillis - 65L * 60_000L,
+            broadcastLabel = "SilverScreen Radar",
+            latestGoalText = "65' • Bukayo Saka"
+        )
+        val entry = MatchReminderEntry(
+            matchKey = sampleMatch.id,
+            matchId = sampleMatch.id,
+            leagueCode = sampleMatch.leagueCode,
+            leagueName = sampleMatch.leagueName,
+            homeName = sampleMatch.homeName,
+            homeShort = sampleMatch.homeShort,
+            homeLogoUrl = sampleMatch.homeLogoUrl,
+            awayName = sampleMatch.awayName,
+            awayShort = sampleMatch.awayShort,
+            awayLogoUrl = sampleMatch.awayLogoUrl,
+            kickoffEpochMillis = sampleMatch.kickoffEpochMillis,
+            venueName = sampleMatch.venueName,
+            broadcastLabel = sampleMatch.broadcastLabel
+        )
+        dispatchGoalUpdateNotification(
+            context = appContext,
+            store = store,
+            entry = entry,
+            match = sampleMatch,
+            scoringTeamName = "Arsenal",
+            scoringSideLabel = "ARS",
+            allowNetwork = false,
+            nowMillis = nowMillis
+        )
     }
 
     private fun buildAlarmPendingIntent(

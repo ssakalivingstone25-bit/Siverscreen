@@ -40,18 +40,20 @@ class LiveMatchChannelRepository(
         var verifyJob: Job? = null
 
         fun scheduleVerifyAndEmit(bypassCache: Boolean = false) {
+            val remoteIds = latestRemoteChannels.map { it.id }.toSet()
             val combined = if (latestRemoteChannels.isEmpty()) {
                 DEFAULT_SPORTS_CHANNELS
             } else {
-                val remoteIds = latestRemoteChannels.map { it.id }.toSet()
                 latestRemoteChannels + DEFAULT_SPORTS_CHANNELS.filterNot { it.id in remoteIds }
             }
             trySend(combined)
 
             verifyJob?.cancel()
             verifyJob = launch(Dispatchers.IO) {
-                val verified = streamVerifier.verifyMatchChannels(
-                    candidates = combined,
+                // Curator-added broadcast links are explicitly published in Curator Studio and must
+                // never be silently dropped by the background probe; verify only built-in defaults.
+                val verifiedDefaults = streamVerifier.verifyMatchChannels(
+                    candidates = DEFAULT_SPORTS_CHANNELS,
                     extraFallbacksProvider = { channel ->
                         getFallbackUrls(
                             channelId = channel.id,
@@ -61,7 +63,12 @@ class LiveMatchChannelRepository(
                     },
                     bypassCache = bypassCache
                 )
-                trySend(verified)
+                val merged = if (latestRemoteChannels.isEmpty()) {
+                    verifiedDefaults
+                } else {
+                    latestRemoteChannels + verifiedDefaults.filterNot { it.id in remoteIds }
+                }
+                trySend(merged)
             }
         }
 
@@ -245,6 +252,12 @@ class LiveMatchChannelRepository(
             titleOrName = title,
             currentStreamUrl = currentStreamUrl
         )
+
+        fun isCuratorBroadcast(channel: LiveMatchChannel): Boolean =
+            channel.publisherId != "system_public" &&
+                channel.publisherId != "system_public_uganda" &&
+                !channel.id.startsWith("free_", ignoreCase = true) &&
+                !channel.id.startsWith("ug_sports_", ignoreCase = true)
 
         fun isUgandaSportsChannel(channel: LiveMatchChannel): Boolean {
             if (channel.id.startsWith("ug_", ignoreCase = true)) return true

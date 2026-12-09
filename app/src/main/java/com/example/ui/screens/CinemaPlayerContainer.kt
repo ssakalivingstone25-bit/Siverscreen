@@ -113,9 +113,20 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.draw.clip
 import com.example.model.PublishedMovie
+import com.example.ui.components.SubtitleTrackOption
+import compose.icons.fontawesomeicons.solid.FileAlt
 import compose.icons.fontawesomeicons.solid.Times
 
 @Composable
@@ -214,8 +225,33 @@ fun CinemaPlayerContainer(
     var isScrubbing by remember { mutableStateOf(false) }
     var scrubPositionFraction by remember { mutableFloatStateOf(0f) }
     var showCastSheet by remember { mutableStateOf(false) }
+    var showSubtitleDialog by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val castState by SilverScreenCastManager.state.collectAsStateWithLifecycle()
+
+    val subtitlePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            var displayName: String? = null
+            runCatching {
+                context.contentResolver.query(
+                    uri,
+                    arrayOf(OpenableColumns.DISPLAY_NAME),
+                    null,
+                    null,
+                    null
+                )?.use { c ->
+                    if (c.moveToFirst()) {
+                        val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (idx >= 0) displayName = c.getString(idx)
+                    }
+                }
+            }
+            controller.attachExternalSubtitle(context, uri, displayName)
+            showSubtitleDialog = false
+        }
+    }
 
     val effectiveFullscreen = isFullscreen || isLandscape
     val isOffline = streamUrl.startsWith("file://") || streamUrl.startsWith("content://")
@@ -270,6 +306,7 @@ fun CinemaPlayerContainer(
                 retryLabel = "Retry",
                 accentColor = PrimaryGold,
                 onSurfaceTap = {},
+                enableSwipeGestures = false,
                 modifier = Modifier.fillMaxSize(),
                 overlayContent = {}
             )
@@ -288,7 +325,24 @@ fun CinemaPlayerContainer(
         )
     }
 
-
+    if (showSubtitleDialog) {
+        CinemaSubtitleSelectorDialog(
+            tracks = controller.availableSubtitleTracks,
+            subtitlesEnabled = controller.subtitlesEnabled,
+            selectedTrackId = controller.selectedSubtitleTrackId,
+            externalSubtitleLabel = controller.externalSubtitleLabel,
+            onSelectTrack = { opt ->
+                controller.selectSubtitleTrack(opt)
+                showSubtitleDialog = false
+            },
+            onPickSubtitleFile = {
+                subtitlePickerLauncher.launch(
+                    arrayOf("application/x-subrip", "text/vtt", "text/plain", "*/*")
+                )
+            },
+            onDismiss = { showSubtitleDialog = false }
+        )
+    }
 
     val videoViewport: @Composable (Modifier) -> Unit = { viewportMod ->
         SilverScreenVideoSurface(
@@ -302,7 +356,9 @@ fun CinemaPlayerContainer(
                 interactionTick++
             },
             modifier = viewportMod.trackPipVideoBounds(enabled = !isInPipMode),
-            isControlsOverlayVisible = controlsVisible
+            isControlsOverlayVisible = controlsVisible,
+            enableSwipeGestures = true,
+            isGestureLocked = isLocked
         ) {
             AnimatedVisibility(
                 visible = controlsVisible,
@@ -632,6 +688,15 @@ fun CinemaPlayerContainer(
                                         )
                                     }
                                     HudActionChip(
+                                        label = if (controller.subtitlesEnabled) "CC ON" else "CC",
+                                        onClick = {
+                                            showSubtitleDialog = true
+                                            interactionTick++
+                                        },
+                                        testTag = "player_cc_chip",
+                                        accentColor = if (controller.subtitlesEnabled) LiveGreen else PrimaryText
+                                    )
+                                    HudActionChip(
                                         label = "${controller.playbackSpeed}x",
                                         onClick = {
                                             controller.cyclePlaybackSpeed()
@@ -729,6 +794,17 @@ fun CinemaPlayerContainer(
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
+                        if (controller.isEnded) {
+                            LinearProgressIndicator(
+                                progress = { ((5 - upNextCountdownSec).coerceIn(0, 5)) / 5f },
+                                color = PrimaryGold,
+                                trackColor = ElevatedSurface,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(4.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                            )
+                        }
                         Button(
                             onClick = {
                                 latestSaveProgress(controller.durationMs.coerceAtLeast(1L), controller.durationMs.coerceAtLeast(1L))
@@ -1067,6 +1143,36 @@ fun CinemaPlayerContainer(
                             }
                         }
                         OutlinedButton(
+                            onClick = { showSubtitleDialog = true },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = ElevatedSurface,
+                                contentColor = if (controller.subtitlesEnabled) PrimaryGold else PrimaryText
+                            ),
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                            border = BorderStroke(
+                                1.dp,
+                                if (controller.subtitlesEnabled) PrimaryGold else CharcoalBorder
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("player_subtitles_button")
+                        ) {
+                            Icon(
+                                imageVector = FontAwesomeIcons.Solid.FileAlt,
+                                contentDescription = null,
+                                tint = if (controller.subtitlesEnabled) PrimaryGold else SecondaryText,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (controller.subtitlesEnabled) "CC: ON" else "Subtitles",
+                                color = if (controller.subtitlesEnabled) PrimaryGold else PrimaryText,
+                                maxLines = 1
+                            )
+                        }
+                        OutlinedButton(
                             onClick = { controller.toggleBackgroundPlay() },
                             shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.outlinedButtonColors(
@@ -1273,4 +1379,128 @@ internal fun HudActionChip(
             modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
         )
     }
+}
+
+@Composable
+private fun CinemaSubtitleSelectorDialog(
+    tracks: List<SubtitleTrackOption>,
+    subtitlesEnabled: Boolean,
+    selectedTrackId: String?,
+    externalSubtitleLabel: String?,
+    onSelectTrack: (SubtitleTrackOption?) -> Unit,
+    onPickSubtitleFile: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = ElevatedSurface,
+        titleContentColor = PrimaryText,
+        textContentColor = SecondaryText,
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = FontAwesomeIcons.Solid.FileAlt,
+                    contentDescription = null,
+                    tint = PrimaryGold,
+                    modifier = Modifier.size(17.dp)
+                )
+                Text(
+                    text = "Subtitles (.SRT / .VTT)",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!externalSubtitleLabel.isNullOrBlank()) {
+                    Text(
+                        text = "Loaded external: $externalSubtitleLabel",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = LiveGreen
+                    )
+                }
+                Surface(
+                    onClick = { onSelectTrack(null) },
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (!subtitlesEnabled) GoldContainer else CardSurface,
+                    border = BorderStroke(1.dp, if (!subtitlesEnabled) PrimaryGold else CharcoalBorder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("subtitle_option_off")
+                ) {
+                    Text(
+                        text = "Off (No Subtitles)",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = if (!subtitlesEnabled) FontWeight.Bold else FontWeight.Medium,
+                        color = if (!subtitlesEnabled) PrimaryGold else PrimaryText,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                    )
+                }
+                tracks.forEach { opt ->
+                    val isSelected = subtitlesEnabled && selectedTrackId == opt.id
+                    Surface(
+                        onClick = { onSelectTrack(opt) },
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (isSelected) GoldContainer else CardSurface,
+                        border = BorderStroke(1.dp, if (isSelected) PrimaryGold else CharcoalBorder),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("subtitle_option_${opt.id}")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = opt.label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isSelected) PrimaryGold else PrimaryText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (opt.isExternal) {
+                                Text(
+                                    text = "FILE",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = LiveGreen,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+                HorizontalDivider(color = CharcoalBorder)
+                Button(
+                    onClick = onPickSubtitleFile,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = PrimaryGold,
+                        contentColor = PrimaryBackground
+                    ),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
+                        .testTag("pick_subtitle_file_button")
+                ) {
+                    Icon(FontAwesomeIcons.Solid.FileAlt, contentDescription = null, modifier = Modifier.size(13.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Load .SRT / .VTT Subtitle File", fontWeight = FontWeight.Bold)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Done", color = PrimaryGold, fontWeight = FontWeight.Bold)
+            }
+        }
+    )
 }

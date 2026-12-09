@@ -109,6 +109,8 @@ import com.example.player.LocalVideoDeviceLoader
 import com.example.player.PipWindowHelper
 import com.example.player.RadioAudioManager
 import com.example.player.SilverScreenCastManager
+import com.example.data.remote.formatByteCount
+import com.example.ui.components.AppSettingsDialog
 import com.example.ui.components.AppUpdateDialog
 import com.example.ui.components.CastDeviceDialog
 import com.example.ui.components.FootballGoalPopupBanner
@@ -737,6 +739,7 @@ fun SilverScreenRoot(
                     footballRepository = footballRepository,
                     availableAppUpdate = availableAppUpdate,
                     downloads = downloads,
+                    offlineStorageBytes = remember(downloads) { downloadManager.getTotalOfflineStorageBytes() },
                     pendingBannerMessage = pendingBannerMessage,
                     pendingDeepLinkRoute = pendingDeepLinkRoute ?: pendingPostAuthRoute,
                     pendingFreeHubTab = pendingFreeHubTab,
@@ -760,6 +763,23 @@ fun SilverScreenRoot(
                     },
                     onProcessNightDownloads = {
                         downloadManager.processScheduledNightDownloads()
+                    },
+                    onPauseDownload = { movieId ->
+                        downloadManager.pauseOrCancelDownload(movieId)
+                        pendingBannerMessage = "Download paused."
+                    },
+                    onRetryDownload = { movieId ->
+                        val dlTitle = downloads[movieId]?.title ?: "Movie"
+                        val msg = formatDownloadResultMessage(dlTitle, downloadManager.retryDownload(movieId))
+                        pendingBannerMessage = msg
+                    },
+                    onClearCompletedDownloads = {
+                        val cleared = downloadManager.clearCompletedRecords()
+                        pendingBannerMessage = if (cleared > 0) {
+                            "Cleared $cleared completed download(s)."
+                        } else {
+                            "No completed downloads to clear."
+                        }
                     },
                     onRemoveDownload = { movieId ->
                         downloadManager.removeDownload(movieId)
@@ -1029,6 +1049,7 @@ private fun SilverScreenAppShell(
     footballRepository: FootballRepository,
     availableAppUpdate: AppUpdateInfo?,
     downloads: Map<String, MovieDownloadState>,
+    offlineStorageBytes: Long,
     pendingBannerMessage: String?,
     pendingDeepLinkRoute: String?,
     pendingFreeHubTab: PulseHubTab?,
@@ -1040,6 +1061,9 @@ private fun SilverScreenAppShell(
     onStartDownload: (PublishedMovie) -> String,
     onDownloadNowOverride: (String) -> Unit,
     onProcessNightDownloads: () -> Int,
+    onPauseDownload: (String) -> Unit,
+    onRetryDownload: (String) -> Unit,
+    onClearCompletedDownloads: () -> Unit,
     onRemoveDownload: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -1054,6 +1078,7 @@ private fun SilverScreenAppShell(
     var pulseHubTab by remember { mutableStateOf(PulseHubTab.HEADLINES) }
     var discoverTabMode by rememberSaveable { mutableStateOf(DiscoverTabMode.VJ_MOVIES) }
     var showParentalDialog by remember { mutableStateOf(false) }
+    var showAppSettingsDialog by remember { mutableStateOf(false) }
     var showCastDialog by remember { mutableStateOf(false) }
     var openAudioPlayerToken by remember { mutableStateOf(0) }
 
@@ -1210,6 +1235,7 @@ private fun SilverScreenAppShell(
     }
 
     val discoverUiState by discoverViewModel.uiState.collectAsStateWithLifecycle()
+    val shellFootballUiState by footballViewModel.uiState.collectAsStateWithLifecycle()
     val liveLobbyState by liveSessionViewModel.lobbyState.collectAsStateWithLifecycle()
     val activeStageState by liveSessionViewModel.activeStageState.collectAsStateWithLifecycle()
     val roomMinimized by liveSessionViewModel.roomMinimized.collectAsStateWithLifecycle()
@@ -1528,6 +1554,7 @@ private fun SilverScreenAppShell(
                             }
                         },
                         onOpenMembershipDetails = { onShowTrialPaywall("") },
+                        onOpenAppSettings = { showAppSettingsDialog = true },
                         onOpenParentalControls = { showParentalDialog = true },
                         onOpenCast = { showCastDialog = true },
                         onSignInClick = promptAccountSignIn,
@@ -1593,6 +1620,53 @@ private fun SilverScreenAppShell(
         ) { innerPadding ->
             if (showParentalDialog) {
                 ParentalControlSettingsDialog(onDismiss = { showParentalDialog = false })
+            }
+            if (showAppSettingsDialog) {
+                AppSettingsDialog(
+                    autoDataSaverOnMobileData = autoDataSaverOnMobileData,
+                    downloadScheduleMode = downloadScheduleMode,
+                    autoMatchAlertsEnabled = shellFootballUiState.autoMatchAlertsEnabled,
+                    offlineDownloadsBytes = offlineStorageBytes,
+                    onToggleAutoDataSaver = { enabled ->
+                        dataSaverStore.setAutoDataSaverOnMobileData(enabled)
+                        scope.launch {
+                            snackbarHostState.showSnackbar(
+                                if (enabled) "Mobile Data Saver enabled (360p start on cellular)"
+                                else "Mobile Data Saver turned off"
+                            )
+                        }
+                    },
+                    onSelectDownloadScheduleMode = { mode ->
+                        dataSaverStore.setDownloadScheduleMode(mode)
+                        if (mode != DownloadScheduleMode.NIGHT_BUNDLE_OR_WIFI) {
+                            onProcessNightDownloads()
+                        }
+                        scope.launch {
+                            snackbarHostState.showSnackbar("Download mode: ${mode.shortLabel}")
+                        }
+                    },
+                    onToggleAutoMatchAlerts = { footballViewModel.toggleAutoMatchAlerts() },
+                    onOpenFootballRadar = {
+                        showAppSettingsDialog = false
+                        pulseHubTab = PulseHubTab.FOOTBALL
+                        navigateToTopDestination(TopDestination.NEWS)
+                    },
+                    onOpenParentalControls = {
+                        showAppSettingsDialog = false
+                        showParentalDialog = true
+                    },
+                    onOpenDownloadsLibrary = {
+                        showAppSettingsDialog = false
+                        navigateToTopDestination(TopDestination.FAVORITES)
+                    },
+                    onCacheCleared = { freedBytes ->
+                        val sizeText = if (freedBytes > 0L) formatByteCount(freedBytes) else "0 B"
+                        scope.launch {
+                            snackbarHostState.showSnackbar("Cleared $sizeText of app cache.")
+                        }
+                    },
+                    onDismiss = { showAppSettingsDialog = false }
+                )
             }
             if (showCastDialog) {
                 CastDeviceDialog(
@@ -1670,6 +1744,7 @@ private fun SilverScreenAppShell(
                             onGoLiveFromScheduled = liveSessionViewModel::goLiveFromScheduled,
                             onSendLoungeMessage = liveSessionViewModel::sendLoungeMessage,
                             onCheerLoungeMessage = liveSessionViewModel::cheerLoungeMessage,
+                            onUploadTakeAsReplay = liveSessionViewModel::publishTakeAsCloudReplay,
                             onPlayLocalTake = { take ->
                                 if (RadioAudioManager.isAudioMediaUri(take.contentUri)) {
                                     RadioAudioManager.playOrToggleLocalAudio(
@@ -1803,53 +1878,10 @@ private fun SilverScreenAppShell(
                                 onOpenMembershipDetails = { onShowTrialPaywall("") },
                                 selectedMode = discoverTabMode,
                                 onSelectMode = { mode -> discoverTabMode = mode },
-                                liveLobbyState = liveLobbyState,
-                                currentUserId = uid,
-                                activeLiveSessionId = activeSession?.id,
-                                onSelectLiveFormatFilter = liveSessionViewModel::selectFormatFilter,
-                                onOpenStartLiveSessionSheet = { preferredFormat ->
-                                    if (isSignedIn) {
-                                        startLiveInitialFormat = preferredFormat ?: LiveSessionFormat.PODCAST_DESK
-                                        liveSessionViewModel.clearCreateSessionError()
-                                        showStartLiveSheet = true
-                                    } else {
-                                        promptAccountSignIn()
-                                    }
-                                },
-                                onEnterLiveSession = { session ->
-                                    liveSessionViewModel.enterExistingSession(session) {}
-                                },
-                                onDeleteLiveSession = { session ->
-                                    liveSessionViewModel.deleteSession(session)
-                                },
-                                onPlayLocalTake = { take ->
-                                    if (RadioAudioManager.isAudioMediaUri(take.contentUri)) {
-                                        RadioAudioManager.playOrToggleLocalAudio(
-                                            appContext,
-                                            com.example.model.LocalAudioItem(
-                                                id = "take_${take.id}",
-                                                title = take.title,
-                                                artist = "Studio Take",
-                                                contentUri = take.contentUri,
-                                                durationMs = take.durationMs,
-                                                sizeBytes = take.sizeBytes,
-                                                createdAtMs = take.createdAtMs,
-                                                sourceLabel = "Studio Audio"
-                                            )
-                                        )
-                                        navController.navigate(DetailRoutes.AUDIO_PLAYER) {
-                                            launchSingleTop = true
-                                        }
-                                    } else {
-                                        val dlState = MovieDownloadState(
-                                            movieId = take.id,
-                                            title = take.title,
-                                            localUri = take.contentUri,
-                                            phase = DownloadPhase.COMPLETED
-                                        )
-                                        navigateWithOptionalInterstitial(DetailRoutes.offlineMoviePlayer(dlState))
-                                    }
-                                },
+                                liveBroadcastChannels = shellFootballUiState.liveChannels,
+                                isCuratorAdmin = isCuratorAdmin,
+                                onWatchLiveBroadcastChannel = handleWatchLiveChannel,
+                                onRefreshLiveBroadcasts = footballViewModel::refresh,
                                 onRetry = discoverViewModel::retry
                             )
                         }
@@ -1907,6 +1939,13 @@ private fun SilverScreenAppShell(
                                 onRefreshFootball = footballViewModel::refresh,
                                 onWatchLiveChannel = handleWatchLiveChannel,
                                 onToggleAutoMatchAlerts = footballViewModel::toggleAutoMatchAlerts,
+                                onToggleAutoAlertLeague = footballViewModel::toggleAutoAlertLeague,
+                                onEnableAllTopLeagues = footballViewModel::enableAllTopLeagueAlerts,
+                                onSetGoalSoundEnabled = footballViewModel::setGoalSoundEnabled,
+                                onSetGoalVibrationEnabled = footballViewModel::setGoalVibrationEnabled,
+                                onSetInAppGoalPopupEnabled = footballViewModel::setInAppGoalPopupEnabled,
+                                onSendTestGoalAlert = footballViewModel::sendTestGoalAlert,
+                                onRefreshBatteryStatus = footballViewModel::refreshBatteryOptimizationStatus,
                                 onToggleMatchReminder = footballViewModel::toggleMatchReminder,
                                 onSelectMatch = { match ->
                                     footballViewModel.openMatchDetail(match)
@@ -2003,6 +2042,10 @@ private fun SilverScreenAppShell(
                                     }
                                 },
                                 onDownloadNowOverride = onDownloadNowOverride,
+                                onPauseDownload = onPauseDownload,
+                                onRetryDownload = onRetryDownload,
+                                onClearCompletedDownloads = onClearCompletedDownloads,
+                                offlineStorageBytes = offlineStorageBytes,
                                 onSignInClick = promptAccountSignIn,
                                 onOpenMovieDetail = { movie ->
                                     navigateWithOptionalInterstitial(DetailRoutes.movieDetail(movie))
@@ -2462,6 +2505,8 @@ private fun SilverScreenAppShell(
         val activeGoalPopup by FootballGoalAlertBus.activePopup.collectAsStateWithLifecycle()
         FootballGoalPopupBanner(
             goalAlert = activeGoalPopup,
+            soundEnabled = shellFootballUiState.goalSoundEnabled,
+            vibrationEnabled = shellFootballUiState.goalVibrationEnabled,
             onOpenMatch = { alert ->
                 FootballGoalAlertBus.dismissPopup(alert.id)
                 footballViewModel.openMatchDetail(alert.match)

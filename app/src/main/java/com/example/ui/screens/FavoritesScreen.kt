@@ -3,6 +3,8 @@ package com.example.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -122,6 +124,12 @@ import androidx.compose.ui.platform.LocalContext
 import com.example.util.PrivacyPolicyHelper
 import java.util.Locale
 
+import androidx.compose.material3.LinearProgressIndicator
+import com.example.data.remote.formatByteCount
+import com.example.ui.theme.ErrorRed
+import compose.icons.fontawesomeicons.solid.Pause
+import compose.icons.fontawesomeicons.solid.Redo
+
 @Composable
 fun FavoritesScreen(
     uiState: UiState<FavoritesUiModel>,
@@ -135,6 +143,10 @@ fun FavoritesScreen(
     onToggleAutoDataSaver: (Boolean) -> Unit = {},
     onSelectDownloadScheduleMode: (DownloadScheduleMode) -> Unit = {},
     onDownloadNowOverride: (String) -> Unit = {},
+    onPauseDownload: (String) -> Unit = {},
+    onRetryDownload: (String) -> Unit = {},
+    onClearCompletedDownloads: () -> Unit = {},
+    offlineStorageBytes: Long = 0L,
     onSignInClick: () -> Unit,
     onOpenMovieDetail: (PublishedMovie) -> Unit,
     onWatchMovie: (PublishedMovie) -> Unit,
@@ -149,6 +161,7 @@ fun FavoritesScreen(
     val context = LocalContext.current
     var selectedTab by remember { mutableIntStateOf(if (openAudioPlayerToken > 0) 1 else 0) }
     var downloadCategory by remember { mutableStateOf("audio") }
+    var selectedAudioFolder by remember { mutableStateOf("All") }
 
     LaunchedEffect(openAudioPlayerToken) {
         if (openAudioPlayerToken > 0) {
@@ -392,6 +405,8 @@ fun FavoritesScreen(
                                     onOpenFullAudioPlayer()
                                 },
                                 onDownloadNow = { onDownloadNowOverride(dl.movieId) },
+                                onPause = { onPauseDownload(dl.movieId) },
+                                onRetry = { onRetryDownload(dl.movieId) },
                                 onRemove = {
                                     if (isActive) RadioAudioManager.stop()
                                     onRemoveDownload(dl.movieId)
@@ -401,7 +416,50 @@ fun FavoritesScreen(
                     }
 
                     if (localAudioList.isNotEmpty()) {
-                        items(localAudioList, key = { "audio_${it.id}" }) { audio ->
+                        val audioFolders = listOf("All") + localAudioList
+                            .mapNotNull { it.folderName.trim().takeIf(String::isNotBlank) }
+                            .distinct()
+                        val effectiveAudioFolder = if (selectedAudioFolder in audioFolders) selectedAudioFolder else "All"
+                        val visibleAudioList = if (effectiveAudioFolder == "All") {
+                            localAudioList
+                        } else {
+                            localAudioList.filter { it.folderName.equals(effectiveAudioFolder, ignoreCase = true) }
+                        }
+
+                        if (audioFolders.size > 1) {
+                            item(key = "audio_folder_filter_row") {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    audioFolders.forEach { folder ->
+                                        val isSel = effectiveAudioFolder == folder
+                                        FilterChip(
+                                            selected = isSel,
+                                            onClick = { selectedAudioFolder = folder },
+                                            label = { Text(folder, fontSize = 12.sp) },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                containerColor = CardSurface,
+                                                labelColor = SecondaryText,
+                                                selectedContainerColor = LiveGreen,
+                                                selectedLabelColor = PrimaryBackground
+                                            ),
+                                            border = FilterChipDefaults.filterChipBorder(
+                                                enabled = true,
+                                                selected = isSel,
+                                                borderColor = CharcoalBorder,
+                                                selectedBorderColor = LiveGreen
+                                            ),
+                                            modifier = Modifier.testTag("favorites_audio_folder_${folder.lowercase()}")
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        items(visibleAudioList, key = { "audio_${it.id}" }) { audio ->
                             val isActive = radioState.activeLocalAudio?.id == audio.id
                             val isCurrentlyPlaying = isActive && radioState.isPlaying
                             LocalAudioTrackRowCard(
@@ -409,7 +467,7 @@ fun FavoritesScreen(
                                 isActive = isActive,
                                 isPlaying = isCurrentlyPlaying,
                                 onTogglePlay = {
-                                    RadioAudioManager.playOrToggleLocalAudio(context, audio, combinedAudioQueue)
+                                    RadioAudioManager.playOrToggleLocalAudio(context, audio, visibleAudioList)
                                     onOpenFullAudioPlayer()
                                 },
                                 onRemove = if (audio.id.startsWith("picked_")) {
@@ -522,6 +580,74 @@ fun FavoritesScreen(
                         )
                     }
 
+                    if (allDownloadList.isNotEmpty()) {
+                        item(key = "offline_storage_summary_card") {
+                            val completedCount = allDownloadList.count { it.phase == DownloadPhase.COMPLETED }
+                            val activeCount = allDownloadList.count {
+                                it.phase == DownloadPhase.DOWNLOADING || it.phase == DownloadPhase.QUEUED
+                            }
+                            val scheduledCount = allDownloadList.count { it.phase == DownloadPhase.SCHEDULED_NIGHT }
+                            val failedCount = allDownloadList.count { it.phase == DownloadPhase.FAILED }
+
+                            Card(
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = CardSurface),
+                                border = BorderStroke(1.dp, CharcoalBorder),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("offline_storage_summary_card")
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(14.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = "Downloads Manager • ${formatByteCount(offlineStorageBytes)}",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = PrimaryText
+                                        )
+                                        val summaryParts = listOfNotNull(
+                                            "$completedCount ready".takeIf { completedCount > 0 },
+                                            "$activeCount active".takeIf { activeCount > 0 },
+                                            "$scheduledCount night".takeIf { scheduledCount > 0 },
+                                            "$failedCount paused/failed".takeIf { failedCount > 0 }
+                                        ).joinToString(" • ").ifBlank { "${allDownloadList.size} items" }
+                                        Text(
+                                            text = summaryParts,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = SecondaryText
+                                        )
+                                    }
+                                    if (completedCount + failedCount > 0) {
+                                        OutlinedButton(
+                                            onClick = onClearCompletedDownloads,
+                                            border = BorderStroke(1.dp, SubtleGold),
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                            modifier = Modifier
+                                                .height(36.dp)
+                                                .testTag("clear_completed_downloads_button")
+                                        ) {
+                                            Text(
+                                                text = "Clear Done",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = PrimaryGold
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     if (videoDownloads.isEmpty() && localVideoList.isEmpty()) {
                         item(key = "empty_downloads") {
                             Card(
@@ -592,6 +718,8 @@ fun FavoritesScreen(
                                 isAudioPlaying = false,
                                 onPlay = { onPlayDownloadedMovie(dl) },
                                 onDownloadNow = { onDownloadNowOverride(dl.movieId) },
+                                onPause = { onPauseDownload(dl.movieId) },
+                                onRetry = { onRetryDownload(dl.movieId) },
                                 onRemove = { onRemoveDownload(dl.movieId) }
                             )
                         }
@@ -920,10 +1048,14 @@ private fun DownloadRowCard(
     isAudioPlaying: Boolean = false,
     onPlay: () -> Unit,
     onDownloadNow: () -> Unit,
+    onPause: () -> Unit = {},
+    onRetry: () -> Unit = {},
     onRemove: () -> Unit
 ) {
     val isNightScheduled = download.phase == DownloadPhase.SCHEDULED_NIGHT
     val isDone = download.phase == DownloadPhase.COMPLETED
+    val isDownloading = download.phase == DownloadPhase.DOWNLOADING
+    val isFailed = download.phase == DownloadPhase.FAILED
     val sizeEstimate = if (download.runtimeMinutes > 0L) {
         " • ${DataUsageEstimator.formatMovieEstimate(download.runtimeMinutes)}"
     } else {
@@ -931,107 +1063,153 @@ private fun DownloadRowCard(
     }
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant
-        ),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = CardSurface),
         border = BorderStroke(
             1.dp,
             when {
                 isDone -> EmeraldMatch.copy(alpha = 0.55f)
                 isNightScheduled -> AmberPrimary.copy(alpha = 0.55f)
-                else -> MaterialTheme.colorScheme.outlineVariant
+                isFailed -> ErrorRed.copy(alpha = 0.55f)
+                else -> CharcoalBorder
             }
         )
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Icon(
-                imageVector = when {
-                    isAudioTrack && isDone -> FontAwesomeIcons.Solid.Headphones
-                    isDone -> FontAwesomeIcons.Solid.CheckCircle
-                    isNightScheduled -> FontAwesomeIcons.Solid.Clock
-                    else -> FontAwesomeIcons.Solid.Download
-                },
-                contentDescription = null,
-                tint = when {
-                    isDone -> EmeraldMatch
-                    isNightScheduled -> AmberPrimary
-                    else -> MaterialTheme.colorScheme.primary
-                },
-                modifier = Modifier.size(20.dp)
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = download.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = when (download.phase) {
-                        DownloadPhase.COMPLETED -> if (isAudioTrack) {
-                            "Audio track ready • Offline Audio Player$sizeEstimate"
-                        } else {
-                            "Video ready to play offline$sizeEstimate"
-                        }
-                        DownloadPhase.DOWNLOADING -> "Downloading (${download.progressPercent}%)$sizeEstimate"
-                        DownloadPhase.QUEUED -> (download.errorMessage ?: "Queued...") + sizeEstimate
-                        DownloadPhase.SCHEDULED_NIGHT -> "Scheduled 12–6 AM / Wi-Fi$sizeEstimate"
-                        DownloadPhase.FAILED -> download.errorMessage ?: "Download failed"
-                        DownloadPhase.IDLE -> "Pending$sizeEstimate"
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Icon(
+                    imageVector = when {
+                        isAudioTrack && isDone -> FontAwesomeIcons.Solid.Headphones
+                        isDone -> FontAwesomeIcons.Solid.CheckCircle
+                        isNightScheduled -> FontAwesomeIcons.Solid.Clock
+                        else -> FontAwesomeIcons.Solid.Download
                     },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (isNightScheduled) AmberPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                    contentDescription = null,
+                    tint = when {
+                        isDone -> EmeraldMatch
+                        isNightScheduled -> AmberPrimary
+                        isFailed -> ErrorRed
+                        else -> MaterialTheme.colorScheme.primary
+                    },
+                    modifier = Modifier.size(20.dp)
                 )
-            }
-            if (isNightScheduled) {
-                OutlinedButton(
-                    onClick = onDownloadNow,
-                    contentPadding = PaddingValues(horizontal = 10.dp),
-                    border = BorderStroke(1.dp, AmberPrimary),
-                    modifier = Modifier
-                        .height(40.dp)
-                        .testTag("download_now_${download.movieId}")
-                ) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Now",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = AmberPrimary
+                        text = download.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = when (download.phase) {
+                            DownloadPhase.COMPLETED -> if (isAudioTrack) {
+                                "Audio track ready • Offline Audio Player$sizeEstimate"
+                            } else {
+                                "Video ready to play offline$sizeEstimate"
+                            }
+                            DownloadPhase.DOWNLOADING -> "Downloading (${download.progressPercent}%)$sizeEstimate"
+                            DownloadPhase.QUEUED -> (download.errorMessage ?: "Queued...") + sizeEstimate
+                            DownloadPhase.SCHEDULED_NIGHT -> "Scheduled 12–6 AM / Wi-Fi$sizeEstimate"
+                            DownloadPhase.FAILED -> download.errorMessage ?: "Download failed"
+                            DownloadPhase.IDLE -> "Pending$sizeEstimate"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = when {
+                            isNightScheduled -> AmberPrimary
+                            isFailed -> ErrorRed
+                            else -> SecondaryText
+                        }
                     )
                 }
-            }
-            if (download.phase == DownloadPhase.COMPLETED && !download.localUri.isNullOrBlank()) {
+                if (isNightScheduled) {
+                    OutlinedButton(
+                        onClick = onDownloadNow,
+                        contentPadding = PaddingValues(horizontal = 10.dp),
+                        border = BorderStroke(1.dp, AmberPrimary),
+                        modifier = Modifier
+                            .height(40.dp)
+                            .testTag("download_now_${download.movieId}")
+                    ) {
+                        Text(
+                            text = "Now",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = AmberPrimary
+                        )
+                    }
+                }
+                if (isDownloading || download.phase == DownloadPhase.QUEUED) {
+                    IconButton(
+                        onClick = onPause,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("pause_download_${download.movieId}")
+                    ) {
+                        Icon(
+                            imageVector = FontAwesomeIcons.Solid.Pause,
+                            contentDescription = "Pause download",
+                            tint = PrimaryGold,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+                if (isFailed) {
+                    IconButton(
+                        onClick = onRetry,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("retry_download_${download.movieId}")
+                    ) {
+                        Icon(
+                            imageVector = FontAwesomeIcons.Solid.Redo,
+                            contentDescription = "Retry download",
+                            tint = PrimaryGold,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+                if (download.phase == DownloadPhase.COMPLETED && !download.localUri.isNullOrBlank()) {
+                    IconButton(
+                        onClick = onPlay,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("play_download_${download.movieId}")
+                    ) {
+                        Icon(
+                            imageVector = if (isAudioTrack) FontAwesomeIcons.Solid.Headphones else FontAwesomeIcons.Solid.Play,
+                            contentDescription = if (isAudioTrack) "Play in Audio Player" else "Play video offline",
+                            tint = if (isAudioPlaying) AmberPrimary else EmeraldMatch,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
                 IconButton(
-                    onClick = onPlay,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("play_download_${download.movieId}")
+                    onClick = onRemove,
+                    modifier = Modifier.minimumInteractiveComponentSize()
                 ) {
                     Icon(
-                        imageVector = if (isAudioTrack) FontAwesomeIcons.Solid.Headphones else FontAwesomeIcons.Solid.Play,
-                        contentDescription = if (isAudioTrack) "Play in Audio Player" else "Play video offline",
-                        tint = if (isAudioPlaying) AmberPrimary else EmeraldMatch,
+                        imageVector = FontAwesomeIcons.Regular.TrashAlt,
+                        contentDescription = "Delete download",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(16.dp)
                     )
                 }
             }
-            IconButton(
-                onClick = onRemove,
-                modifier = Modifier.minimumInteractiveComponentSize()
-            ) {
-                Icon(
-                    imageVector = FontAwesomeIcons.Regular.TrashAlt,
-                    contentDescription = "Delete download",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp)
+            if (isDownloading) {
+                LinearProgressIndicator(
+                    progress = { (download.progressPercent / 100f).coerceIn(0f, 1f) },
+                    color = PrimaryGold,
+                    trackColor = ElevatedSurface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
                 )
             }
         }

@@ -121,7 +121,8 @@ class FootballLiveGoalService : Service() {
                     updatedNotification
                 )
 
-                delay(LIVE_POLL_INTERVAL_MS)
+                val delayMs = if (liveCount > 0) LIVE_POLL_INTERVAL_MS else IMMINENT_POLL_INTERVAL_MS
+                delay(delayMs)
             }
 
             runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
@@ -145,7 +146,8 @@ class FootballLiveGoalService : Service() {
         private const val TAG = "FootballLiveGoalSvc"
         private const val ACTION_START_LIVE_RADAR = "com.example.silverscreen.ACTION_START_LIVE_GOAL_RADAR"
         private const val ACTION_STOP_LIVE_RADAR = "com.example.silverscreen.ACTION_STOP_LIVE_GOAL_RADAR"
-        private const val LIVE_POLL_INTERVAL_MS = 20_000L
+        private const val LIVE_POLL_INTERVAL_MS = 4_000L
+        private const val IMMINENT_POLL_INTERVAL_MS = 12_000L
 
         fun startIfNeeded(context: Context, forceActiveWindowCheck: Boolean = true) {
             val appCtx = context.applicationContext

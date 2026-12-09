@@ -12,6 +12,7 @@ import com.example.data.remote.CompletedVideoUploadDraft
 import com.example.notifications.SilverScreenNotifications
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -126,6 +127,13 @@ import compose.icons.fontawesomeicons.solid.Video
 private const val CLOUDFLARE_R2_DASHBOARD_URL = "https://dash.cloudflare.com/?to=/:account/r2"
 private const val CLOUDFLARE_R2_TOKENS_URL = "https://dash.cloudflare.com/?to=/:account/r2/api-tokens"
 
+private enum class StudioCatalogFilter(val id: String, val label: String) {
+    ALL("all", "All"),
+    PUBLISHED("published", "Published"),
+    DRAFTS("drafts", "Drafts"),
+    SERIES("series", "Series")
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CuratorStudioScreen(
@@ -209,6 +217,7 @@ fun CuratorStudioScreen(
     var prefilledBackdropUrl by remember { mutableStateOf("") }
     var prefilledRuntimeSeconds by remember { mutableStateOf(0L) }
     var deleteCandidate by remember { mutableStateOf<PublishedMovie?>(null) }
+    var selectedCatalogFilter by remember { mutableStateOf(StudioCatalogFilter.ALL) }
     var notificationsGranted by remember {
         mutableStateOf(SilverScreenNotifications.hasNotificationPermission(context))
     }
@@ -323,7 +332,8 @@ fun CuratorStudioScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .windowInsetsPadding(WindowInsets.navigationBars),
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .testTag("studio_catalog_list"),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
@@ -523,7 +533,60 @@ fun CuratorStudioScreen(
                 )
             }
 
-            if (uiState.studioMovies.isEmpty()) {
+            if (uiState.studioMovies.isNotEmpty()) {
+                item(key = "studio_catalog_filter_tabs") {
+                    val distinctMovies = uiState.studioMovies.distinctBy { it.id }
+                    val counts = mapOf(
+                        StudioCatalogFilter.ALL to distinctMovies.size,
+                        StudioCatalogFilter.PUBLISHED to distinctMovies.count { it.isPublished },
+                        StudioCatalogFilter.DRAFTS to distinctMovies.count { !it.isPublished },
+                        StudioCatalogFilter.SERIES to distinctMovies.count { it.isSeries }
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        StudioCatalogFilter.entries.forEach { tab ->
+                            val selected = selectedCatalogFilter == tab
+                            val count = counts[tab] ?: 0
+                            FilterChip(
+                                selected = selected,
+                                onClick = { selectedCatalogFilter = tab },
+                                label = {
+                                    Text(
+                                        text = "${tab.label} ($count)",
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = CardSurface,
+                                    labelColor = SecondaryText,
+                                    selectedContainerColor = GoldContainer,
+                                    selectedLabelColor = PrimaryGold
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = selected,
+                                    borderColor = CharcoalBorder,
+                                    selectedBorderColor = PrimaryGold
+                                ),
+                                modifier = Modifier.testTag("studio_filter_chip_${tab.id}")
+                            )
+                        }
+                    }
+                }
+            }
+
+            val filteredStudioMovies = when (selectedCatalogFilter) {
+                StudioCatalogFilter.ALL -> uiState.studioMovies.distinctBy { it.id }
+                StudioCatalogFilter.PUBLISHED -> uiState.studioMovies.distinctBy { it.id }.filter { it.isPublished }
+                StudioCatalogFilter.DRAFTS -> uiState.studioMovies.distinctBy { it.id }.filter { !it.isPublished }
+                StudioCatalogFilter.SERIES -> uiState.studioMovies.distinctBy { it.id }.filter { it.isSeries }
+            }
+
+            if (filteredStudioMovies.isEmpty()) {
                 item(key = "studio_empty") {
                     Surface(
                         shape = RoundedCornerShape(18.dp),
@@ -543,12 +606,20 @@ fun CuratorStudioScreen(
                                 modifier = Modifier.size(30.dp)
                             )
                             Text(
-                                text = "No Movies Published Yet",
+                                text = if (uiState.studioMovies.isEmpty()) {
+                                    "No Movies Published Yet"
+                                } else {
+                                    "No ${selectedCatalogFilter.label} Titles"
+                                },
                                 style = MaterialTheme.typography.titleMedium,
                                 color = PrimaryText
                             )
                             Text(
-                                text = "Connect R2 and upload your first movie stream for viewers.",
+                                text = if (uiState.studioMovies.isEmpty()) {
+                                    "Connect R2 and upload your first movie stream for viewers."
+                                } else {
+                                    "Switch filters above or tap + to publish a new title."
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = SecondaryText
                             )
@@ -556,7 +627,7 @@ fun CuratorStudioScreen(
                     }
                 }
             } else {
-                items(uiState.studioMovies.distinctBy { it.id }, key = { it.id }) { movie ->
+                items(filteredStudioMovies, key = { it.id }) { movie ->
                     StudioMovieItemCard(
                         movie = movie,
                         onTestPlay = { onTestPlay(movie) },

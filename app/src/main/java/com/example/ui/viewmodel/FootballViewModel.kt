@@ -1,6 +1,8 @@
 package com.example.ui.viewmodel
 
 import android.content.Context
+import android.os.Build
+import android.os.PowerManager
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -61,6 +63,11 @@ data class FootballUiState(
     val isLoadingHighlights: Boolean = false,
     val highlightsError: String? = null,
     val autoMatchAlertsEnabled: Boolean = true,
+    val autoAlertLeagueCodes: Set<String> = FootballMatchReminderStore.DEFAULT_AUTO_LEAGUE_CODES,
+    val goalSoundEnabled: Boolean = true,
+    val goalVibrationEnabled: Boolean = true,
+    val inAppGoalPopupEnabled: Boolean = true,
+    val isIgnoringBatteryOptimizations: Boolean = false,
     val activeReminderMatchKeys: Set<String> = emptySet(),
     val armedOfflineReminderCount: Int = 0,
     val isLoading: Boolean = true,
@@ -90,6 +97,21 @@ class FootballViewModel(
     private val _highlightsError = MutableStateFlow<String?>(null)
     private val _autoMatchAlertsEnabled = MutableStateFlow(
         reminderStore?.isAutoLeagueAlertsEnabled() ?: true
+    )
+    private val _autoAlertLeagueCodes = MutableStateFlow(
+        reminderStore?.getAutoAlertLeagueCodes() ?: FootballMatchReminderStore.DEFAULT_AUTO_LEAGUE_CODES
+    )
+    private val _goalSoundEnabled = MutableStateFlow(
+        reminderStore?.isGoalSoundEnabled() ?: true
+    )
+    private val _goalVibrationEnabled = MutableStateFlow(
+        reminderStore?.isGoalVibrationEnabled() ?: true
+    )
+    private val _inAppGoalPopupEnabled = MutableStateFlow(
+        reminderStore?.isInAppGoalPopupEnabled() ?: true
+    )
+    private val _isIgnoringBatteryOptimizations = MutableStateFlow(
+        checkBatteryUnrestricted(appCtx)
     )
     private val _activeReminderKeys = MutableStateFlow<Set<String>>(emptySet())
     private val _armedOfflineCount = MutableStateFlow(0)
@@ -128,12 +150,34 @@ class FootballViewModel(
         _selectedSubTab
     ) { league, subTab -> league to subTab }
 
+    private val radarPrefsFlow = combine(
+        _autoAlertLeagueCodes,
+        _goalSoundEnabled,
+        _goalVibrationEnabled,
+        _inAppGoalPopupEnabled,
+        _isIgnoringBatteryOptimizations
+    ) { leagueCodes, sound, vibration, inAppPopup, unrestricted ->
+        GoalRadarPrefsSnapshot(
+            leagueCodes = leagueCodes,
+            soundEnabled = sound,
+            vibrationEnabled = vibration,
+            inAppPopupEnabled = inAppPopup,
+            isBatteryUnrestricted = unrestricted
+        )
+    }
+
     private val reminderStateFlow = combine(
         _autoMatchAlertsEnabled,
         _activeReminderKeys,
-        _armedOfflineCount
-    ) { autoEnabled, keys, armedCount ->
-        Triple(autoEnabled, keys, armedCount)
+        _armedOfflineCount,
+        radarPrefsFlow
+    ) { autoEnabled, keys, armedCount, radarPrefs ->
+        ReminderStateSnapshot(
+            autoEnabled = autoEnabled,
+            activeKeys = keys,
+            armedCount = armedCount,
+            radarPrefs = radarPrefs
+        )
     }
 
     private val statusFlow = combine(
@@ -183,7 +227,6 @@ class FootballViewModel(
         statusFlow
     ) { selection, feedData, reminderState, status ->
         val (league, subTab) = selection
-        val (autoEnabled, keys, armedCount) = reminderState
         val hSnap = feedData.highlightsSnapshot
         FootballUiState(
             selectedLeague = league,
@@ -195,9 +238,14 @@ class FootballViewModel(
             selectedHighlightFilter = hSnap.filter,
             isLoadingHighlights = hSnap.isLoading && hSnap.highlights.isEmpty(),
             highlightsError = if (hSnap.highlights.isEmpty()) hSnap.error else null,
-            autoMatchAlertsEnabled = autoEnabled,
-            activeReminderMatchKeys = keys,
-            armedOfflineReminderCount = armedCount,
+            autoMatchAlertsEnabled = reminderState.autoEnabled,
+            autoAlertLeagueCodes = reminderState.radarPrefs.leagueCodes,
+            goalSoundEnabled = reminderState.radarPrefs.soundEnabled,
+            goalVibrationEnabled = reminderState.radarPrefs.vibrationEnabled,
+            inAppGoalPopupEnabled = reminderState.radarPrefs.inAppPopupEnabled,
+            isIgnoringBatteryOptimizations = reminderState.radarPrefs.isBatteryUnrestricted,
+            activeReminderMatchKeys = reminderState.activeKeys,
+            armedOfflineReminderCount = reminderState.armedCount,
             isLoading = status.isLoading && feedData.matches.isEmpty() && feedData.channels.isEmpty(),
             isRefreshing = status.isRefreshing,
             lastUpdatedMillis = status.lastUpdatedMillis,
@@ -473,11 +521,65 @@ class FootballViewModel(
 
         _events.tryEmit(
             if (next) {
-                "Real-time goal alerts enabled (active even when closed)."
+                "Real-time 4s goal alerts enabled (active even when closed)."
             } else {
-                "Automatic UCL & Premier League alerts paused."
+                "Automatic competition goal alerts paused."
             }
         )
+    }
+
+    fun toggleAutoAlertLeague(apiCode: String) {
+        val store = reminderStore ?: return
+        val ctx = appCtx ?: return
+        val updated = store.toggleAutoAlertLeague(apiCode)
+        _autoAlertLeagueCodes.value = updated
+        viewModelScope.launch(Dispatchers.IO) {
+            FootballMatchReminderScheduler.pollActiveLeaguesForGoals(ctx, footballRepository)
+            refreshReminderSnapshot()
+            FootballLiveGoalService.startIfNeeded(ctx)
+        }
+    }
+
+    fun enableAllTopLeagueAlerts() {
+        val store = reminderStore ?: return
+        val ctx = appCtx ?: return
+        val allCodes = store.enableAllTopLeagues()
+        _autoAlertLeagueCodes.value = allCodes
+        _autoMatchAlertsEnabled.value = true
+        viewModelScope.launch(Dispatchers.IO) {
+            FootballMatchReminderScheduler.pollActiveLeaguesForGoals(ctx, footballRepository)
+            refreshReminderSnapshot()
+            FootballLiveGoalService.startIfNeeded(ctx)
+        }
+        _events.tryEmit("Real-time goal alerts enabled for all top leagues!")
+    }
+
+    fun setGoalSoundEnabled(enabled: Boolean) {
+        val store = reminderStore ?: return
+        store.setGoalSoundEnabled(enabled)
+        _goalSoundEnabled.value = enabled
+    }
+
+    fun setGoalVibrationEnabled(enabled: Boolean) {
+        val store = reminderStore ?: return
+        store.setGoalVibrationEnabled(enabled)
+        _goalVibrationEnabled.value = enabled
+    }
+
+    fun setInAppGoalPopupEnabled(enabled: Boolean) {
+        val store = reminderStore ?: return
+        store.setInAppGoalPopupEnabled(enabled)
+        _inAppGoalPopupEnabled.value = enabled
+    }
+
+    fun sendTestGoalAlert() {
+        val ctx = appCtx ?: return
+        FootballMatchReminderScheduler.triggerTestGoalAlert(ctx)
+        _events.tryEmit("Test goal pop-up fired!")
+    }
+
+    fun refreshBatteryOptimizationStatus() {
+        _isIgnoringBatteryOptimizations.value = checkBatteryUnrestricted(appCtx)
     }
 
     fun toggleMatchReminder(match: FootballMatch) {
@@ -537,13 +639,27 @@ class FootballViewModel(
                             _matches.value = matchingLeague
                             _lastUpdatedMillis.value = System.currentTimeMillis()
                         }
+                        val detailCurrent = _matchDetailState.value
+                        val detailMatch = detailCurrent.match
+                        if (detailMatch != null) {
+                            val fresher = synced.firstOrNull {
+                                FootballMatchReminderStore.stableMatchKey(it) ==
+                                    FootballMatchReminderStore.stableMatchKey(detailMatch)
+                            }
+                            if (fresher != null) {
+                                _matchDetailState.value = detailCurrent.copy(
+                                    match = fresher,
+                                    summary = detailCurrent.summary?.copy(match = fresher)
+                                )
+                            }
+                        }
                     }
                     refreshReminderSnapshot()
                     if (hasActiveLive && alertsWanted) {
                         FootballLiveGoalService.startIfNeeded(ctx)
                     }
                 }
-                delay(if (hasActiveLive) 18_000L else 60_000L)
+                delay(if (hasActiveLive) 4_000L else 20_000L)
             }
         }
     }
@@ -686,7 +802,28 @@ class FootballViewModel(
         val highlightsSnapshot: HighlightsSnapshot
     )
 
+    private data class GoalRadarPrefsSnapshot(
+        val leagueCodes: Set<String>,
+        val soundEnabled: Boolean,
+        val vibrationEnabled: Boolean,
+        val inAppPopupEnabled: Boolean,
+        val isBatteryUnrestricted: Boolean
+    )
+
+    private data class ReminderStateSnapshot(
+        val autoEnabled: Boolean,
+        val activeKeys: Set<String>,
+        val armedCount: Int,
+        val radarPrefs: GoalRadarPrefsSnapshot
+    )
+
     private companion object {
         const val TAG = "FootballVM"
+
+        fun checkBatteryUnrestricted(context: Context?): Boolean {
+            if (context == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
+            val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return false
+            return runCatching { pm.isIgnoringBatteryOptimizations(context.packageName) }.getOrDefault(false)
+        }
     }
 }

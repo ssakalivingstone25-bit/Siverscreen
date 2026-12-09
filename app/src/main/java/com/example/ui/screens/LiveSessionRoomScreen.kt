@@ -34,6 +34,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -111,6 +112,7 @@ import compose.icons.fontawesomeicons.solid.Camera
 import compose.icons.fontawesomeicons.solid.CheckCircle
 import compose.icons.fontawesomeicons.solid.ChevronDown
 import compose.icons.fontawesomeicons.solid.ChevronUp
+import compose.icons.fontawesomeicons.solid.CloudUploadAlt
 import compose.icons.fontawesomeicons.solid.Compress
 import compose.icons.fontawesomeicons.solid.Lock
 import compose.icons.fontawesomeicons.solid.Microphone
@@ -150,6 +152,7 @@ fun LiveSessionRoomScreen(
     onSendLoungeMessage: (String, WatchPartyReaction) -> Unit,
     onCheerLoungeMessage: (String) -> Unit,
     onPlayLocalTake: (LocalStudioRecording) -> Unit,
+    onUploadTakeAsReplay: (LocalStudioRecording) -> Unit = {},
     onPromptSignIn: () -> Unit,
     onSelectBoothFilter: (CameraBoothFilter) -> Unit = {},
     onFilterIntensityChange: (Float) -> Unit = {},
@@ -665,8 +668,11 @@ fun LiveSessionRoomScreen(
                         session = session,
                         isHost = stageState.isHost,
                         localTakes = stageState.localTakes,
+                        uploadingTakeId = stageState.uploadingTakeId,
+                        replayUploadProgress = stageState.replayUploadProgress,
                         onSelectAgendaChapter = onSelectAgendaChapter,
-                        onPlayLocalTake = onPlayLocalTake
+                        onPlayLocalTake = onPlayLocalTake,
+                        onUploadTakeAsReplay = onUploadTakeAsReplay
                     )
                 }
             }
@@ -1025,8 +1031,11 @@ private fun AgendaAndTakesPanel(
     session: LiveSession,
     isHost: Boolean,
     localTakes: List<LocalStudioRecording>,
+    uploadingTakeId: String?,
+    replayUploadProgress: Int,
     onSelectAgendaChapter: (Int) -> Unit,
-    onPlayLocalTake: (LocalStudioRecording) -> Unit
+    onPlayLocalTake: (LocalStudioRecording) -> Unit,
+    onUploadTakeAsReplay: (LocalStudioRecording) -> Unit
 ) {
     val takeContext = LocalContext.current
     LazyColumn(
@@ -1034,6 +1043,36 @@ private fun AgendaAndTakesPanel(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         contentPadding = PaddingValues(bottom = 8.dp)
     ) {
+        if (session.replayUrl.isNotBlank()) {
+            item(key = "cloud_replay_active_banner") {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = LiveGreenContainer,
+                    border = BorderStroke(1.dp, LiveGreen.copy(alpha = 0.65f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = FontAwesomeIcons.Solid.CheckCircle,
+                            contentDescription = null,
+                            tint = LiveGreen,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = "Cloud Replay Published — Audience can stream this stage replay anytime.",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = LiveGreen
+                        )
+                    }
+                }
+            }
+        }
+
         if (session.agendaItems.isNotEmpty()) {
             item(key = "agenda_section_title") {
                 Text(
@@ -1100,6 +1139,7 @@ private fun AgendaAndTakesPanel(
                 )
             }
             items(localTakes, key = { it.id }) { take ->
+                val isUploadingThis = uploadingTakeId == take.id
                 Surface(
                     onClick = { onPlayLocalTake(take) },
                     shape = RoundedCornerShape(10.dp),
@@ -1111,7 +1151,7 @@ private fun AgendaAndTakesPanel(
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(
                             imageVector = FontAwesomeIcons.Solid.Play,
@@ -1129,10 +1169,38 @@ private fun AgendaAndTakesPanel(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "${take.qualityLabel} • ${take.formattedDuration} • ${take.formattedSize}",
+                                text = if (isUploadingThis) {
+                                    "Uploading cloud replay... $replayUploadProgress%"
+                                } else {
+                                    "${take.qualityLabel} • ${take.formattedDuration} • ${take.formattedSize}"
+                                },
                                 style = MaterialTheme.typography.labelSmall,
-                                color = SecondaryText
+                                color = if (isUploadingThis) PrimaryGold else SecondaryText
                             )
+                        }
+                        if (isHost) {
+                            IconButton(
+                                onClick = { onUploadTakeAsReplay(take) },
+                                enabled = uploadingTakeId == null,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("room_upload_take_replay_${take.id}")
+                            ) {
+                                if (isUploadingThis) {
+                                    CircularProgressIndicator(
+                                        color = PrimaryGold,
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = FontAwesomeIcons.Solid.CloudUploadAlt,
+                                        contentDescription = "Publish replay to cloud",
+                                        tint = LiveGreen,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                            }
                         }
                         IconButton(
                             onClick = {

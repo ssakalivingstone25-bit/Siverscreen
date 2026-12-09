@@ -122,6 +122,22 @@ import compose.icons.fontawesomeicons.solid.VolumeUp
 import kotlin.math.abs
 import kotlin.math.sin
 
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.TextButton
+import com.example.model.AudioPlaylist
+import com.example.model.AudioSleepTimerOption
+import com.example.player.AudioPlaylistStore
+import com.example.ui.theme.GoldContainer
+import com.example.ui.theme.SubtleGold
+import compose.icons.fontawesomeicons.solid.Bookmark
+import compose.icons.fontawesomeicons.solid.ChevronDown
+import compose.icons.fontawesomeicons.solid.ChevronUp
+import compose.icons.fontawesomeicons.solid.Clock
+import compose.icons.fontawesomeicons.solid.TrashAlt
+
 @Composable
 fun AudioPlayerScreen(
     onBack: () -> Unit,
@@ -132,13 +148,23 @@ fun AudioPlayerScreen(
     val context = LocalContext.current
     val playbackState by RadioAudioManager.state.collectAsStateWithLifecycle()
     val deviceAudioList by LocalAudioDeviceLoader.localAudioList.collectAsStateWithLifecycle()
+    val savedPlaylists by AudioPlaylistStore.playlists.collectAsStateWithLifecycle()
     val activeAudio = playbackState.activeLocalAudio
     val activeQueue = remember(playbackState.audioQueue, deviceAudioList) {
         if (playbackState.audioQueue.isNotEmpty()) playbackState.audioQueue else deviceAudioList
     }
 
+    LaunchedEffect(Unit) {
+        RadioAudioManager.ensurePrefsLoaded(context)
+        AudioPlaylistStore.ensureLoaded(context)
+    }
+
     var showQueueSheet by remember { mutableStateOf(false) }
     var showEqPanel by remember { mutableStateOf(false) }
+    var showSleepTimerDialog by remember { mutableStateOf(false) }
+    var showPlaylistsDialog by remember { mutableStateOf(false) }
+    var showSavePlaylistDialog by remember { mutableStateOf(false) }
+    var selectedFolderFilter by remember { mutableStateOf("All") }
     var albumArtBitmap by remember(activeAudio?.contentUri) { mutableStateOf<Bitmap?>(null) }
 
     LaunchedEffect(activeAudio?.contentUri) {
@@ -159,6 +185,44 @@ fun AudioPlayerScreen(
                 RadioAudioManager.playOrToggleLocalAudio(context, first, LocalAudioDeviceLoader.localAudioList.value)
             }
         }
+    }
+
+    if (showSleepTimerDialog) {
+        AudioSleepTimerDialog(
+            currentOption = playbackState.sleepTimerOption,
+            remainingMs = playbackState.sleepTimerRemainingMs,
+            onSelectOption = { opt ->
+                RadioAudioManager.setSleepTimer(context, opt)
+                showSleepTimerDialog = false
+            },
+            onDismiss = { showSleepTimerDialog = false }
+        )
+    }
+
+    if (showSavePlaylistDialog) {
+        SaveAudioPlaylistDialog(
+            trackCount = activeQueue.size,
+            onSave = { name ->
+                AudioPlaylistStore.savePlaylist(context, name, activeQueue)
+                showSavePlaylistDialog = false
+            },
+            onDismiss = { showSavePlaylistDialog = false }
+        )
+    }
+
+    if (showPlaylistsDialog) {
+        SavedAudioPlaylistsDialog(
+            playlists = savedPlaylists,
+            onPlayPlaylist = { pl ->
+                RadioAudioManager.replaceQueueAndPlay(context, pl.tracks, 0)
+                showPlaylistsDialog = false
+                showQueueSheet = false
+            },
+            onDeletePlaylist = { plId ->
+                AudioPlaylistStore.deletePlaylist(context, plId)
+            },
+            onDismiss = { showPlaylistsDialog = false }
+        )
     }
 
     Box(
@@ -265,12 +329,21 @@ fun AudioPlayerScreen(
                     queue = activeQueue,
                     activeAudioId = activeAudio.id,
                     isPlaying = playbackState.isPlaying,
+                    selectedFolderFilter = selectedFolderFilter,
+                    playlistsCount = savedPlaylists.size,
+                    onSelectFolder = { selectedFolderFilter = it },
                     onPickMore = { audioPickerLauncher.launch(arrayOf("audio/*")) },
+                    onSavePlaylist = { showSavePlaylistDialog = true },
+                    onOpenPlaylists = { showPlaylistsDialog = true },
+                    onMoveTrack = { fromIdx, toIdx ->
+                        RadioAudioManager.moveQueueItem(fromIdx, toIdx)
+                    },
                     onSelectTrack = { track ->
                         RadioAudioManager.playOrToggleLocalAudio(context, track, activeQueue)
                     },
                     onRemoveTrack = { track ->
                         if (track.id == activeAudio.id) RadioAudioManager.stop()
+                        RadioAudioManager.removeFromQueue(track.id)
                         LocalAudioDeviceLoader.removeAudio(context, track.id)
                     },
                     modifier = Modifier
@@ -646,6 +719,40 @@ fun AudioPlayerScreen(
                             }
                         }
 
+                        Box(contentAlignment = Alignment.TopEnd) {
+                            IconButton(
+                                onClick = { showSleepTimerDialog = true },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("audio_player_sleep_button")
+                            ) {
+                                Icon(
+                                    imageVector = FontAwesomeIcons.Solid.Clock,
+                                    contentDescription = "Sleep timer",
+                                    tint = if (playbackState.sleepTimerOption != AudioSleepTimerOption.OFF) {
+                                        PrimaryGold
+                                    } else {
+                                        SecondaryText
+                                    },
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            if (playbackState.sleepTimerOption != AudioSleepTimerOption.OFF) {
+                                val badgeText = if (playbackState.sleepTimerOption.isEndOfTrack) {
+                                    "End"
+                                } else {
+                                    formatAudioTimeMs(playbackState.sleepTimerRemainingMs)
+                                }
+                                Text(
+                                    text = badgeText,
+                                    fontSize = 8.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = PrimaryGold,
+                                    modifier = Modifier.padding(top = 4.dp, end = 2.dp)
+                                )
+                            }
+                        }
+
                         IconButton(
                             onClick = { RadioAudioManager.toggleMute() },
                             modifier = Modifier
@@ -876,11 +983,26 @@ private fun AudioQueueSection(
     queue: List<LocalAudioItem>,
     activeAudioId: String,
     isPlaying: Boolean,
+    selectedFolderFilter: String,
+    playlistsCount: Int,
+    onSelectFolder: (String) -> Unit,
     onPickMore: () -> Unit,
+    onSavePlaylist: () -> Unit,
+    onOpenPlaylists: () -> Unit,
+    onMoveTrack: (fromIndex: Int, toIndex: Int) -> Unit,
     onSelectTrack: (LocalAudioItem) -> Unit,
     onRemoveTrack: (LocalAudioItem) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val folderNames = remember(queue) {
+        listOf("All") + queue.mapNotNull { it.folderName.trim().takeIf(String::isNotBlank) }.distinct()
+    }
+    val activeFolder = if (selectedFolderFilter in folderNames) selectedFolderFilter else "All"
+    val filteredQueue = remember(queue, activeFolder) {
+        if (activeFolder == "All") queue
+        else queue.filter { it.folderName.equals(activeFolder, ignoreCase = true) }
+    }
+
     Column(
         modifier = modifier.padding(top = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -891,7 +1013,7 @@ private fun AudioQueueSection(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Audio Queue (${queue.size})",
+                text = "Audio Queue (${filteredQueue.size})",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = PrimaryText
@@ -912,21 +1034,136 @@ private fun AudioQueueSection(
             }
         }
 
+        // Playlist actions row
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedButton(
+                onClick = onSavePlaylist,
+                enabled = queue.isNotEmpty(),
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, CharcoalBorder),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = CardSurface,
+                    contentColor = PrimaryText
+                ),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(42.dp)
+                    .testTag("audio_save_playlist_button")
+            ) {
+                Icon(FontAwesomeIcons.Solid.Bookmark, contentDescription = null, tint = PrimaryGold, modifier = Modifier.size(12.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Save Playlist", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+            OutlinedButton(
+                onClick = onOpenPlaylists,
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, if (playlistsCount > 0) SubtleGold else CharcoalBorder),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = if (playlistsCount > 0) GoldContainer else CardSurface,
+                    contentColor = PrimaryText
+                ),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(42.dp)
+                    .testTag("audio_playlists_button")
+            ) {
+                Icon(FontAwesomeIcons.Solid.ListUl, contentDescription = null, tint = PrimaryGold, modifier = Modifier.size(12.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Playlists ($playlistsCount)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+        }
+
+        // Folder / Bucket Filter Chips
+        if (folderNames.size > 1) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                folderNames.forEach { folder ->
+                    val selected = activeFolder == folder
+                    FilterChip(
+                        selected = selected,
+                        onClick = { onSelectFolder(folder) },
+                        label = { Text(folder, fontSize = 12.sp) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = CardSurface,
+                            labelColor = SecondaryText,
+                            selectedContainerColor = LiveGreen,
+                            selectedLabelColor = PrimaryBackground
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = selected,
+                            borderColor = CharcoalBorder,
+                            selectedBorderColor = LiveGreen
+                        ),
+                        modifier = Modifier.testTag("audio_folder_chip_${folder.lowercase()}")
+                    )
+                }
+            }
+        }
+
         LazyColumn(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            items(queue, key = { it.id }) { track ->
+            items(filteredQueue, key = { it.id }) { track ->
                 val isActive = track.id == activeAudioId
-                LocalAudioTrackRowCard(
-                    audio = track,
-                    isActive = isActive,
-                    isPlaying = isActive && isPlaying,
-                    onTogglePlay = { onSelectTrack(track) },
-                    onRemove = if (track.id.startsWith("picked_")) {
-                        { onRemoveTrack(track) }
-                    } else null
-                )
+                val realIdx = queue.indexOfFirst { it.id == track.id }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (activeFolder == "All" && queue.size > 1 && realIdx >= 0) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            IconButton(
+                                onClick = { onMoveTrack(realIdx, realIdx - 1) },
+                                enabled = realIdx > 0,
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .testTag("audio_move_up_${track.id}")
+                            ) {
+                                Icon(
+                                    imageVector = FontAwesomeIcons.Solid.ChevronUp,
+                                    contentDescription = "Move up",
+                                    tint = if (realIdx > 0) PrimaryGold else SecondaryText.copy(alpha = 0.35f),
+                                    modifier = Modifier.size(11.dp)
+                                )
+                            }
+                            IconButton(
+                                onClick = { onMoveTrack(realIdx, realIdx + 1) },
+                                enabled = realIdx < queue.lastIndex,
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .testTag("audio_move_down_${track.id}")
+                            ) {
+                                Icon(
+                                    imageVector = FontAwesomeIcons.Solid.ChevronDown,
+                                    contentDescription = "Move down",
+                                    tint = if (realIdx < queue.lastIndex) PrimaryGold else SecondaryText.copy(alpha = 0.35f),
+                                    modifier = Modifier.size(11.dp)
+                                )
+                            }
+                        }
+                    }
+                    Box(modifier = Modifier.weight(1f)) {
+                        LocalAudioTrackRowCard(
+                            audio = track,
+                            isActive = isActive,
+                            isPlaying = isActive && isPlaying,
+                            onTogglePlay = { onSelectTrack(track) },
+                            onRemove = { onRemoveTrack(track) }
+                        )
+                    }
+                }
             }
         }
     }
@@ -986,4 +1223,246 @@ private fun EmptyAudioStudioState(
             }
         }
     }
+}
+
+@Composable
+private fun AudioSleepTimerDialog(
+    currentOption: AudioSleepTimerOption,
+    remainingMs: Long,
+    onSelectOption: (AudioSleepTimerOption) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = ElevatedSurface,
+        titleContentColor = PrimaryText,
+        textContentColor = SecondaryText,
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = FontAwesomeIcons.Solid.Clock,
+                    contentDescription = null,
+                    tint = PrimaryGold,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = "Audio Sleep Timer",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val statusText = when {
+                    currentOption == AudioSleepTimerOption.OFF -> "Automatically pause audio after a set duration."
+                    currentOption.isEndOfTrack -> "Active: Will pause automatically when this track finishes."
+                    else -> "Active: ${formatAudioTimeMs(remainingMs)} remaining"
+                }
+                Text(
+                    text = statusText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (currentOption != AudioSleepTimerOption.OFF) PrimaryGold else SecondaryText
+                )
+                HorizontalDivider(color = CharcoalBorder)
+                AudioSleepTimerOption.entries.forEach { opt ->
+                    val selected = currentOption == opt
+                    Surface(
+                        onClick = { onSelectOption(opt) },
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (selected) GoldContainer else CardSurface,
+                        border = BorderStroke(1.dp, if (selected) PrimaryGold else CharcoalBorder),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("sleep_timer_option_${opt.id}")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = opt.label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (selected) PrimaryGold else PrimaryText
+                            )
+                            if (selected) {
+                                Text(
+                                    text = "ACTIVE",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = PrimaryGold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close", color = PrimaryGold, fontWeight = FontWeight.Bold)
+            }
+        }
+    )
+}
+
+@Composable
+private fun SaveAudioPlaylistDialog(
+    trackCount: Int,
+    onSave: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var playlistName by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = ElevatedSurface,
+        titleContentColor = PrimaryText,
+        textContentColor = SecondaryText,
+        title = {
+            Text(
+                text = "Save Queue as Playlist",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Save all $trackCount track(s) in the current queue as a reusable named playlist.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SecondaryText
+                )
+                OutlinedTextField(
+                    value = playlistName,
+                    onValueChange = { playlistName = it },
+                    placeholder = { Text("e.g. Late Night Chill") },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = LiveGreen,
+                        unfocusedBorderColor = CharcoalBorder,
+                        focusedTextColor = PrimaryText,
+                        unfocusedTextColor = PrimaryText
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("audio_playlist_name_input")
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(playlistName) },
+                enabled = playlistName.trim().isNotBlank() && trackCount > 0,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = LiveGreen,
+                    contentColor = PrimaryBackground
+                ),
+                modifier = Modifier.testTag("audio_playlist_save_confirm")
+            ) {
+                Text("Save", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = SecondaryText)
+            }
+        }
+    )
+}
+
+@Composable
+private fun SavedAudioPlaylistsDialog(
+    playlists: List<AudioPlaylist>,
+    onPlayPlaylist: (AudioPlaylist) -> Unit,
+    onDeletePlaylist: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = ElevatedSurface,
+        titleContentColor = PrimaryText,
+        textContentColor = SecondaryText,
+        title = {
+            Text(
+                text = "Saved Audio Playlists",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            if (playlists.isEmpty()) {
+                Text(
+                    text = "No saved playlists yet. Open Queue and tap Save Playlist to create one.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SecondaryText
+                )
+            } else {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    playlists.forEach { pl ->
+                        Surface(
+                            onClick = { onPlayPlaylist(pl) },
+                            shape = RoundedCornerShape(12.dp),
+                            color = CardSurface,
+                            border = BorderStroke(1.dp, CharcoalBorder),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("saved_playlist_${pl.id}")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = pl.name,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = PrimaryText,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "${pl.tracks.size} track(s) • Tap to play",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = LiveGreen
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { onDeletePlaylist(pl.id) },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("delete_playlist_${pl.id}")
+                                ) {
+                                    Icon(
+                                        imageVector = FontAwesomeIcons.Solid.TrashAlt,
+                                        contentDescription = "Delete playlist",
+                                        tint = SecondaryText,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close", color = PrimaryGold, fontWeight = FontWeight.Bold)
+            }
+        }
+    )
 }

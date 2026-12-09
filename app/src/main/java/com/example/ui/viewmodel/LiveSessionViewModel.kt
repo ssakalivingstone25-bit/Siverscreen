@@ -1,10 +1,14 @@
 package com.example.ui.viewmodel
 
 import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.camera.view.PreviewView
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.remote.CloudflareR2Client
+import com.example.data.remote.R2CredentialsStore
 import com.example.data.repository.LiveSessionRepository
 import com.example.data.repository.WatchPartyRepository
 import com.example.model.CameraBoothFilter
@@ -61,7 +65,9 @@ data class ActiveLiveStageUiState(
     val loungeMessages: List<WatchPartyMessage> = emptyList(),
     val isSendingMessage: Boolean = false,
     val localTakes: List<LocalStudioRecording> = emptyList(),
-    val floatingBursts: List<FloatingEmojiBurst> = emptyList()
+    val floatingBursts: List<FloatingEmojiBurst> = emptyList(),
+    val uploadingTakeId: String? = null,
+    val replayUploadProgress: Int = 0
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -74,7 +80,9 @@ class LiveSessionViewModel(
     private val currentUserPhotoUrl: String
 ) : ViewModel() {
 
-    val mediaEngine = LiveSessionMediaEngine(appContext)
+    private val appCtx = appContext.applicationContext
+    private val r2CredentialsStore = R2CredentialsStore(appCtx)
+    val mediaEngine = LiveSessionMediaEngine(appCtx)
     private val isSignedIn = currentUserId.isNotBlank()
 
     private val selectedFormatFilter = MutableStateFlow<LiveSessionFormat?>(null)
@@ -87,6 +95,8 @@ class LiveSessionViewModel(
     private val _isCreatingSession = MutableStateFlow(false)
     private val _createSessionError = MutableStateFlow<String?>(null)
     private val floatingBurstsFlow = MutableStateFlow<List<FloatingEmojiBurst>>(emptyList())
+    private val uploadingTakeIdFlow = MutableStateFlow<String?>(null)
+    private val replayUploadProgressFlow = MutableStateFlow(0)
     private var burstSeq = 0L
 
     val isCreatingSession: StateFlow<Boolean> = _isCreatingSession
@@ -159,13 +169,20 @@ class LiveSessionViewModel(
         StageChatHw(hw, msgs, sending, bursts)
     }
 
+    private data class StageUploadStatus(val takeId: String?, val progress: Int)
+
+    private val stageUploadStatusFlow = combine(uploadingTakeIdFlow, replayUploadProgressFlow) { tid, pct ->
+        StageUploadStatus(tid, pct)
+    }
+
     val activeStageState: StateFlow<ActiveLiveStageUiState> = combine(
-        activeSessionFlow,
-        activeParticipantsFlow,
+        combine(activeSessionFlow, activeParticipantsFlow) { s, p -> s to p },
         stageControlsFlow,
         stageChatHwFlow,
-        mediaEngine.localRecordings
-    ) { session, participants, controls, chatHw, takes ->
+        mediaEngine.localRecordings,
+        stageUploadStatusFlow
+    ) { sessionPair, controls, chatHw, takes, uploadStatus ->
+        val (session, participants) = sessionPair
         val self = participants.firstOrNull { it.userId == currentUserId }
         val isHost = session != null && session.hostId == currentUserId && isSignedIn
         val isCoHost = self?.role == StageRole.CO_HOST
@@ -186,7 +203,9 @@ class LiveSessionViewModel(
             loungeMessages = chatHw.msgs,
             isSendingMessage = chatHw.sending,
             localTakes = takes,
-            floatingBursts = chatHw.bursts
+            floatingBursts = chatHw.bursts,
+            uploadingTakeId = uploadStatus.takeId,
+            replayUploadProgress = uploadStatus.progress
         )
     }.stateIn(
         scope = viewModelScope,
@@ -641,6 +660,77 @@ class LiveSessionViewModel(
     fun refreshLocalTakes() {
         viewModelScope.launch {
             mediaEngine.refreshLocalRecordings()
+        }
+    }
+
+    fun publishTakeAsCloudReplay(take: LocalStudioRecording) {
+        val current = activeStageState.value
+        val session = current.session ?: return
+        if (!current.isHost || !isSignedIn) {
+            _events.tryEmit("Only the session host can publish cloud replays.")
+            return
+        }
+        if (uploadingTakeIdFlow.value != null) {
+            _events.tryEmit("A replay upload is already in progress.")
+            return
+        }
+        val r2Config = r2CredentialsStore.loadConfig()
+        if (r2Config == null || !r2Config.isComplete) {
+            _events.tryEmit("Connect your Cloudflare R2 storage in Curator Studio first to upload cloud replays.")
+            return
+        }
+        val rawUri = take.contentUri.trim()
+        if (rawUri.isBlank()) return
+        val uri = Uri.parse(rawUri)
+        val mimeType = appCtx.contentResolver.getType(uri) ?: "video/mp4"
+        val ext = when {
+            mimeType.contains("webm", ignoreCase = true) -> "webm"
+            mimeType.contains("audio", ignoreCase = true) -> "m4a"
+            else -> "mp4"
+        }
+        var totalBytes = take.sizeBytes.coerceAtLeast(0L)
+        if (totalBytes <= 0L) {
+            runCatching {
+                appCtx.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c ->
+                    if (c.moveToFirst()) {
+                        val idx = c.getColumnIndex(OpenableColumns.SIZE)
+                        if (idx >= 0 && !c.isNull(idx)) totalBytes = c.getLong(idx)
+                    }
+                }
+            }
+        }
+        val safeTitleSlug = take.title.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').ifBlank { "take" }
+        val objectKey = "live-replays/${session.id}_${safeTitleSlug}_${take.id}.$ext"
+
+        uploadingTakeIdFlow.value = take.id
+        replayUploadProgressFlow.value = 0
+
+        viewModelScope.launch {
+            CloudflareR2Client.uploadStream(
+                config = r2Config,
+                objectKey = objectKey,
+                contentType = mimeType,
+                totalBytes = totalBytes,
+                openInputStream = { appCtx.contentResolver.openInputStream(uri) },
+                onProgress = { uploaded, total, _, _ ->
+                    val pct = if (total > 0L) ((uploaded * 100L) / total).toInt().coerceIn(0, 99) else 0
+                    replayUploadProgressFlow.value = pct
+                }
+            ).onSuccess { publicUrl ->
+                liveSessionRepository.updateHostStageState(
+                    sessionId = session.id,
+                    replayUrl = publicUrl
+                ).onSuccess {
+                    replayUploadProgressFlow.value = 100
+                    _events.tryEmit("Cloud replay published! Audience can stream \"${take.title}\" now.")
+                }.onFailure { err ->
+                    _events.tryEmit(err.localizedMessage ?: "Uploaded to R2, but failed saving replay URL.")
+                }
+            }.onFailure { err ->
+                _events.tryEmit(err.localizedMessage ?: "Unable to upload replay to Cloudflare R2.")
+            }
+            uploadingTakeIdFlow.value = null
+            replayUploadProgressFlow.value = 0
         }
     }
 

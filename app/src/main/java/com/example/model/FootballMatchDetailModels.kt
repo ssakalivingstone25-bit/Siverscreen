@@ -414,6 +414,28 @@ object FootballMatchSummaryParser {
             awayName = resolvedMatch.awayName
         )
 
+        val latestGoalEvent = keyEvents.lastOrNull {
+            it.type == MatchEventType.GOAL ||
+                it.type == MatchEventType.PENALTY_GOAL ||
+                it.type == MatchEventType.OWN_GOAL
+        }
+        val latestSummaryGoalText = latestGoalEvent?.let { ev ->
+            val teamTag = when (ev.type) {
+                MatchEventType.PENALTY_GOAL -> " (P)"
+                MatchEventType.OWN_GOAL -> " (OG)"
+                else -> ""
+            }
+            listOf(ev.minuteLabel, "${ev.primaryPlayer}$teamTag")
+                .filter { it.isNotBlank() && it != "•" }
+                .joinToString(" • ")
+        }.orEmpty()
+        if (latestSummaryGoalText.isNotBlank()) {
+            resolvedMatch = resolvedMatch.copy(
+                latestGoalText = latestSummaryGoalText,
+                latestGoalTeamId = if (latestGoalEvent?.isHomeTeam == true) homeTeamId else awayTeamId
+            )
+        }
+
         val teamStats = parseTeamStats(
             root = root,
             homeTeamId = homeTeamId,

@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import okhttp3.CacheControl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.concurrent.TimeUnit
@@ -50,9 +51,10 @@ class FootballRepository(
 
         return withContext(Dispatchers.IO) {
             runCatching {
-                val scoreboardUrl =
+                val scoreboardUrl = buildCacheBustedUrl(
                     "https://site.api.espn.com/apis/site/v2/sports/soccer/${league.apiCode}/scoreboard"
-                val scoreboardJson = executeGet(scoreboardUrl)
+                )
+                val scoreboardJson = executeGet(scoreboardUrl, bypassNetworkCache = true)
                 val matches = FootballScoreParser.parseScoreboard(
                     rawJson = scoreboardJson,
                     leagueCode = league.apiCode,
@@ -63,7 +65,9 @@ class FootballRepository(
                     runCatching {
                         val standingsUrl =
                             "https://site.api.espn.com/apis/v2/sports/soccer/${league.apiCode}/standings"
-                        FootballScoreParser.parseStandings(executeGet(standingsUrl))
+                        FootballScoreParser.parseStandings(
+                            executeGet(standingsUrl, bypassNetworkCache = forceRefresh)
+                        )
                     }.getOrDefault(emptyList())
                 } else {
                     emptyList()
@@ -86,9 +90,12 @@ class FootballRepository(
     }
 
     /**
-     * Lightweight real-time scoreboard fetch used for background & foreground goal radar polling.
+     * Lightweight real-time scoreboard fetch with CDN/proxy cache bypass for instant goal radar polling.
      */
-    suspend fun getScoreboardByLeagueCode(leagueCode: String): Result<List<FootballMatch>> {
+    suspend fun getScoreboardByLeagueCode(
+        leagueCode: String,
+        bypassNetworkCache: Boolean = true
+    ): Result<List<FootballMatch>> {
         val cleanCode = leagueCode.trim().ifBlank { FootballLeagueOption.TOP_MATCHES.apiCode }
         val fallbackLabel = FootballLeagueOption.entries
             .firstOrNull { it.apiCode.equals(cleanCode, ignoreCase = true) }
@@ -96,15 +103,47 @@ class FootballRepository(
             ?: cleanCode.uppercase()
         return withContext(Dispatchers.IO) {
             runCatching {
-                val scoreboardUrl =
+                val baseUrl =
                     "https://site.api.espn.com/apis/site/v2/sports/soccer/$cleanCode/scoreboard"
-                val scoreboardJson = executeGet(scoreboardUrl)
+                val targetUrl = if (bypassNetworkCache) buildCacheBustedUrl(baseUrl) else baseUrl
+                val scoreboardJson = executeGet(targetUrl, bypassNetworkCache = bypassNetworkCache)
                 FootballScoreParser.parseScoreboard(
                     rawJson = scoreboardJson,
                     leagueCode = cleanCode,
                     fallbackLeagueName = fallbackLabel
                 )
             }
+        }
+    }
+
+    /**
+     * Fast direct single-match live event fetch (/summary?event={id}) with CDN cache bypass.
+     * Event endpoints propagate goals seconds before league-wide scoreboard aggregators.
+     */
+    suspend fun getLiveMatchFastUpdate(match: FootballMatch): FootballMatch? {
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val resolvedLeague = FootballMatchDetailHelpers.resolveLeagueCodeForMatch(match)
+                val primaryUrl = buildCacheBustedUrl(
+                    "https://site.api.espn.com/apis/site/v2/sports/soccer/$resolvedLeague/summary?event=${match.id}"
+                )
+                val summaryJson = runCatching {
+                    executeGet(primaryUrl, bypassNetworkCache = true)
+                }.getOrElse {
+                    if (resolvedLeague != "all") {
+                        val fallbackUrl = buildCacheBustedUrl(
+                            "https://site.api.espn.com/apis/site/v2/sports/soccer/all/summary?event=${match.id}"
+                        )
+                        executeGet(fallbackUrl, bypassNetworkCache = true)
+                    } else {
+                        throw it
+                    }
+                }
+                FootballMatchSummaryParser.parseMatchSummary(
+                    rawJson = summaryJson,
+                    fallbackMatch = match
+                ).match
+            }.getOrNull()
         }
     }
 
@@ -128,15 +167,18 @@ class FootballRepository(
         return withContext(Dispatchers.IO) {
             runCatching {
                 val resolvedLeague = FootballMatchDetailHelpers.resolveLeagueCodeForMatch(match)
+                val bypassLive = forceRefresh || match.phase == MatchStatusPhase.LIVE
                 val summaryJson = runCatching {
-                    val primaryUrl =
+                    val base =
                         "https://site.api.espn.com/apis/site/v2/sports/soccer/$resolvedLeague/summary?event=${match.id}"
-                    executeGet(primaryUrl)
+                    val url = if (bypassLive) buildCacheBustedUrl(base) else base
+                    executeGet(url, bypassNetworkCache = bypassLive)
                 }.getOrElse {
                     if (resolvedLeague != "all") {
-                        val fallbackUrl =
+                        val base =
                             "https://site.api.espn.com/apis/site/v2/sports/soccer/all/summary?event=${match.id}"
-                        executeGet(fallbackUrl)
+                        val url = if (bypassLive) buildCacheBustedUrl(base) else base
+                        executeGet(url, bypassNetworkCache = bypassLive)
                     } else {
                         throw it
                     }
@@ -153,7 +195,9 @@ class FootballRepository(
                             runCatching {
                                 val standingsUrl =
                                     "https://site.api.espn.com/apis/v2/sports/soccer/${standingsOption.apiCode}/standings"
-                                FootballScoreParser.parseStandings(executeGet(standingsUrl))
+                                FootballScoreParser.parseStandings(
+                                    executeGet(standingsUrl, bypassNetworkCache = forceRefresh)
+                                )
                             }.getOrDefault(cachedStandings)
                         }
                     }
@@ -179,14 +223,24 @@ class FootballRepository(
         }
     }
 
-    private fun executeGet(url: String): String {
-        val request = Request.Builder()
+    private fun buildCacheBustedUrl(baseUrl: String): String {
+        val separator = if ('?' in baseUrl) '&' else '?'
+        return "$baseUrl${separator}_t=${System.currentTimeMillis()}"
+    }
+
+    private fun executeGet(url: String, bypassNetworkCache: Boolean = true): String {
+        val builder = Request.Builder()
             .url(url)
             .header("User-Agent", "SilverScreen-Android/1.0")
             .header("Accept", "application/json")
             .get()
-            .build()
-        httpClient.newCall(request).execute().use { response ->
+        if (bypassNetworkCache) {
+            builder
+                .cacheControl(CacheControl.FORCE_NETWORK)
+                .header("Cache-Control", "no-cache, no-store, max-age=0, must-revalidate")
+                .header("Pragma", "no-cache")
+        }
+        httpClient.newCall(builder.build()).execute().use { response ->
             if (!response.isSuccessful) {
                 throw IllegalStateException("Match center unavailable (${response.code})")
             }
@@ -195,13 +249,15 @@ class FootballRepository(
     }
 
     companion object {
-        private const val LIVE_CACHE_TTL_MS = 45_000L
-        private const val MATCH_LIVE_CACHE_TTL_MS = 20_000L
-        private const val MATCH_STATIC_CACHE_TTL_MS = 60_000L
+        private const val LIVE_CACHE_TTL_MS = 4_000L
+        private const val MATCH_LIVE_CACHE_TTL_MS = 3_000L
+        private const val MATCH_STATIC_CACHE_TTL_MS = 45_000L
 
         fun defaultFootballHttpClient(): OkHttpClient = OkHttpClient.Builder()
-            .connectTimeout(12, TimeUnit.SECONDS)
-            .readTimeout(15, TimeUnit.SECONDS)
+            .cache(null)
+            .retryOnConnectionFailure(true)
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(10, TimeUnit.SECONDS)
             .build()
     }
 }

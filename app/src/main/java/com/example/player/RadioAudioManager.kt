@@ -24,6 +24,7 @@ import com.example.data.download.MovieDownloadState
 import com.example.data.repository.LiveRadioRepository
 import com.example.model.AudioEqPreset
 import com.example.model.AudioRepeatMode
+import com.example.model.AudioSleepTimerOption
 import com.example.model.LocalAudioItem
 import com.example.model.LowBandwidthAbrConfig
 import com.example.model.PublishedMovie
@@ -55,6 +56,8 @@ data class RadioPlaybackState(
     val isShuffleEnabled: Boolean = false,
     val playbackSpeed: Float = 1.0f,
     val eqPreset: AudioEqPreset = AudioEqPreset.FLAT,
+    val sleepTimerOption: AudioSleepTimerOption = AudioSleepTimerOption.OFF,
+    val sleepTimerRemainingMs: Long = 0L,
     val errorMessage: String? = null
 ) {
     val isRepeatOne: Boolean
@@ -64,6 +67,10 @@ data class RadioPlaybackState(
 @OptIn(UnstableApi::class)
 object RadioAudioManager {
 
+    private const val AUDIO_PREFS_NAME = "silverscreen_audio_prefs"
+    private const val KEY_SHUFFLE_ENABLED = "audio_shuffle_enabled"
+    private const val KEY_REPEAT_MODE = "audio_repeat_mode"
+
     private var appContext: Context? = null
     private var exoPlayer: ExoPlayer? = null
     private var equalizer: Equalizer? = null
@@ -72,6 +79,9 @@ object RadioAudioManager {
     private val failedUrlsForActiveStation = HashSet<String>()
     private val managerScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var positionPollingJob: Job? = null
+    private var sleepTimerJob: Job? = null
+    @Volatile
+    private var prefsLoaded = false
 
     private val _state = MutableStateFlow(RadioPlaybackState())
     val state: StateFlow<RadioPlaybackState> = _state.asStateFlow()
@@ -140,6 +150,7 @@ object RadioAudioManager {
     ) {
         val ctx = context.applicationContext
         appContext = ctx
+        ensurePrefsLoaded(ctx)
         val current = _state.value
 
         val resolvedQueue = if (queue.any { it.id == audio.id || it.contentUri == audio.contentUri }) {
@@ -172,6 +183,8 @@ object RadioAudioManager {
             isShuffleEnabled = current.isShuffleEnabled,
             playbackSpeed = current.playbackSpeed,
             eqPreset = current.eqPreset,
+            sleepTimerOption = current.sleepTimerOption,
+            sleepTimerRemainingMs = current.sleepTimerRemainingMs,
             errorMessage = null
         )
 
@@ -179,7 +192,7 @@ object RadioAudioManager {
 
         val playableUri = toPlayableUri(cleanUri)
         runCatching {
-            player.repeatMode = if (current.repeatMode == AudioRepeatMode.ONE) {
+            player.repeatMode = if (current.repeatMode == AudioRepeatMode.ONE && !current.sleepTimerOption.isEndOfTrack) {
                 Player.REPEAT_MODE_ONE
             } else {
                 Player.REPEAT_MODE_OFF
@@ -234,10 +247,12 @@ object RadioAudioManager {
             isMuted = current.isMuted,
             positionMs = 0L,
             durationMs = 0L,
-            repeatMode = AudioRepeatMode.OFF,
-            isShuffleEnabled = false,
+            repeatMode = current.repeatMode,
+            isShuffleEnabled = current.isShuffleEnabled,
             playbackSpeed = 1.0f,
             eqPreset = current.eqPreset,
+            sleepTimerOption = current.sleepTimerOption,
+            sleepTimerRemainingMs = current.sleepTimerRemainingMs,
             errorMessage = null
         )
 
@@ -322,6 +337,32 @@ object RadioAudioManager {
         seekTo(playerPos + deltaMs)
     }
 
+    fun ensurePrefsLoaded(context: Context) {
+        val ctx = context.applicationContext
+        appContext = ctx
+        if (prefsLoaded) return
+        val prefs = ctx.getSharedPreferences(AUDIO_PREFS_NAME, Context.MODE_PRIVATE)
+        val savedShuffle = prefs.getBoolean(KEY_SHUFFLE_ENABLED, false)
+        val savedRepeatName = prefs.getString(KEY_REPEAT_MODE, AudioRepeatMode.OFF.name)
+        val savedRepeat = runCatching { AudioRepeatMode.valueOf(savedRepeatName ?: AudioRepeatMode.OFF.name) }
+            .getOrDefault(AudioRepeatMode.OFF)
+        prefsLoaded = true
+        _state.value = _state.value.copy(
+            isShuffleEnabled = savedShuffle,
+            repeatMode = savedRepeat
+        )
+    }
+
+    private fun persistPlaybackModes() {
+        val ctx = appContext ?: return
+        val current = _state.value
+        ctx.getSharedPreferences(AUDIO_PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_SHUFFLE_ENABLED, current.isShuffleEnabled)
+            .putString(KEY_REPEAT_MODE, current.repeatMode.name)
+            .apply()
+    }
+
     fun cycleRepeatMode() {
         val next = when (_state.value.repeatMode) {
             AudioRepeatMode.OFF -> AudioRepeatMode.ALL
@@ -329,13 +370,14 @@ object RadioAudioManager {
             AudioRepeatMode.ONE -> AudioRepeatMode.OFF
         }
         runCatching {
-            exoPlayer?.repeatMode = if (next == AudioRepeatMode.ONE) {
+            exoPlayer?.repeatMode = if (next == AudioRepeatMode.ONE && !_state.value.sleepTimerOption.isEndOfTrack) {
                 Player.REPEAT_MODE_ONE
             } else {
                 Player.REPEAT_MODE_OFF
             }
         }
         _state.value = _state.value.copy(repeatMode = next)
+        persistPlaybackModes()
     }
 
     fun toggleRepeatOne() {
@@ -345,17 +387,102 @@ object RadioAudioManager {
             AudioRepeatMode.ONE
         }
         runCatching {
-            exoPlayer?.repeatMode = if (next == AudioRepeatMode.ONE) {
+            exoPlayer?.repeatMode = if (next == AudioRepeatMode.ONE && !_state.value.sleepTimerOption.isEndOfTrack) {
                 Player.REPEAT_MODE_ONE
             } else {
                 Player.REPEAT_MODE_OFF
             }
         }
         _state.value = _state.value.copy(repeatMode = next)
+        persistPlaybackModes()
     }
 
     fun toggleShuffle() {
         _state.value = _state.value.copy(isShuffleEnabled = !_state.value.isShuffleEnabled)
+        persistPlaybackModes()
+    }
+
+    fun setSleepTimer(context: Context? = appContext, option: AudioSleepTimerOption) {
+        if (context != null) appContext = context.applicationContext
+        sleepTimerJob?.cancel()
+        sleepTimerJob = null
+
+        if (option == AudioSleepTimerOption.OFF) {
+            _state.value = _state.value.copy(
+                sleepTimerOption = AudioSleepTimerOption.OFF,
+                sleepTimerRemainingMs = 0L
+            )
+            runCatching {
+                exoPlayer?.repeatMode = if (_state.value.repeatMode == AudioRepeatMode.ONE) {
+                    Player.REPEAT_MODE_ONE
+                } else {
+                    Player.REPEAT_MODE_OFF
+                }
+            }
+            return
+        }
+
+        if (option.isEndOfTrack) {
+            runCatching { exoPlayer?.repeatMode = Player.REPEAT_MODE_OFF }
+            _state.value = _state.value.copy(
+                sleepTimerOption = option,
+                sleepTimerRemainingMs = -1L
+            )
+            return
+        }
+
+        val initialMs = option.durationMs ?: 0L
+        _state.value = _state.value.copy(
+            sleepTimerOption = option,
+            sleepTimerRemainingMs = initialMs
+        )
+        sleepTimerJob = managerScope.launch {
+            var remaining = initialMs
+            while (isActive && remaining > 0L) {
+                delay(1_000L)
+                remaining = (remaining - 1_000L).coerceAtLeast(0L)
+                _state.value = _state.value.copy(sleepTimerRemainingMs = remaining)
+            }
+            if (isActive && remaining <= 0L) {
+                pauseForSleepTimer()
+            }
+        }
+    }
+
+    fun cancelSleepTimer() {
+        setSleepTimer(appContext, AudioSleepTimerOption.OFF)
+    }
+
+    private fun pauseForSleepTimer() {
+        sleepTimerJob?.cancel()
+        sleepTimerJob = null
+        runCatching { exoPlayer?.pause() }
+        appContext?.let { PlaybackBackgroundService.stop(it) }
+        _state.value = _state.value.copy(
+            isPlaying = false,
+            sleepTimerOption = AudioSleepTimerOption.OFF,
+            sleepTimerRemainingMs = 0L
+        )
+    }
+
+    fun moveQueueItem(fromIndex: Int, toIndex: Int) {
+        val currentQueue = effectiveQueue(emptyList()).toMutableList()
+        if (fromIndex !in currentQueue.indices || toIndex !in currentQueue.indices || fromIndex == toIndex) return
+        val item = currentQueue.removeAt(fromIndex)
+        currentQueue.add(toIndex, item)
+        _state.value = _state.value.copy(audioQueue = currentQueue)
+    }
+
+    fun removeFromQueue(trackId: String) {
+        val currentQueue = effectiveQueue(emptyList()).filterNot { it.id == trackId }
+        _state.value = _state.value.copy(audioQueue = currentQueue)
+    }
+
+    fun replaceQueueAndPlay(context: Context, tracks: List<LocalAudioItem>, startIndex: Int = 0) {
+        val clean = tracks.distinctBy { it.contentUri }
+        if (clean.isEmpty()) return
+        val first = clean.getOrElse(startIndex.coerceIn(0, clean.lastIndex)) { clean.first() }
+        playOrToggleLocalAudio(context, first, clean)
     }
 
     fun setPlaybackSpeed(speed: Float) {
@@ -426,6 +553,8 @@ object RadioAudioManager {
 
     fun stop() {
         stopPositionPolling()
+        sleepTimerJob?.cancel()
+        sleepTimerJob = null
         releaseAudioEffects()
         val ctx = appContext
         val currentPlayer = exoPlayer
@@ -440,6 +569,17 @@ object RadioAudioManager {
             ActivePlaybackBridge.unregisterPlayer()
         }
         ctx?.let { PlaybackBackgroundService.stop(it) }
+        val preservedShuffle = _state.value.isShuffleEnabled
+        val preservedRepeat = _state.value.repeatMode
+        _state.value = RadioPlaybackState(
+            isShuffleEnabled = preservedShuffle,
+            repeatMode = preservedRepeat
+        )
+    }
+
+    internal fun resetForTests() {
+        stop()
+        prefsLoaded = false
         _state.value = RadioPlaybackState()
     }
 
@@ -622,7 +762,16 @@ object RadioAudioManager {
             )
 
             if (playbackState == Player.STATE_ENDED && current.activeLocalAudio != null) {
-                if (current.repeatMode != AudioRepeatMode.ONE) {
+                if (current.sleepTimerOption.isEndOfTrack) {
+                    _state.value = _state.value.copy(
+                        isPlaying = false,
+                        isBuffering = false,
+                        positionMs = resolvedDur,
+                        sleepTimerOption = AudioSleepTimerOption.OFF,
+                        sleepTimerRemainingMs = 0L
+                    )
+                    appContext?.let { PlaybackBackgroundService.stop(it) }
+                } else if (current.repeatMode != AudioRepeatMode.ONE) {
                     val queue = effectiveQueue(emptyList())
                     val idx = queue.indexOfFirst { it.id == current.activeLocalAudio.id }
                     val ctx = appContext
