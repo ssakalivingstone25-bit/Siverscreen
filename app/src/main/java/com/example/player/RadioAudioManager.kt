@@ -1,8 +1,6 @@
 package com.example.player
 
 import android.content.Context
-import android.media.audiofx.BassBoost
-import android.media.audiofx.Equalizer
 import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
@@ -15,7 +13,10 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
@@ -25,8 +26,10 @@ import com.example.data.repository.LiveRadioRepository
 import com.example.model.AudioEqPreset
 import com.example.model.AudioRepeatMode
 import com.example.model.AudioSleepTimerOption
+import com.example.model.AudioTelemetrySnapshot
 import com.example.model.LocalAudioItem
 import com.example.model.LowBandwidthAbrConfig
+import com.example.model.ProAudioDspSettings
 import com.example.model.PublishedMovie
 import com.example.model.RadioStation
 import kotlinx.coroutines.CoroutineScope
@@ -56,6 +59,7 @@ data class RadioPlaybackState(
     val isShuffleEnabled: Boolean = false,
     val playbackSpeed: Float = 1.0f,
     val eqPreset: AudioEqPreset = AudioEqPreset.FLAT,
+    val dspSettings: ProAudioDspSettings = ProAudioDspSettings(),
     val sleepTimerOption: AudioSleepTimerOption = AudioSleepTimerOption.OFF,
     val sleepTimerRemainingMs: Long = 0L,
     val errorMessage: String? = null
@@ -67,15 +71,16 @@ data class RadioPlaybackState(
 @OptIn(UnstableApi::class)
 object RadioAudioManager {
 
+    enum class DjIsolatorBand { LOW, MID, HIGH }
+
     private const val AUDIO_PREFS_NAME = "silverscreen_audio_prefs"
     private const val KEY_SHUFFLE_ENABLED = "audio_shuffle_enabled"
     private const val KEY_REPEAT_MODE = "audio_repeat_mode"
 
     private var appContext: Context? = null
     private var exoPlayer: ExoPlayer? = null
-    private var equalizer: Equalizer? = null
-    private var bassBoost: BassBoost? = null
-    private var attachedAudioSessionId: Int = C.AUDIO_SESSION_ID_UNSET
+    private val dspProcessor = SilverScreenDspAudioProcessor()
+    private val externalDspProcessors = mutableSetOf<SilverScreenDspAudioProcessor>()
     private val failedUrlsForActiveStation = HashSet<String>()
     private val managerScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var positionPollingJob: Job? = null
@@ -183,6 +188,7 @@ object RadioAudioManager {
             isShuffleEnabled = current.isShuffleEnabled,
             playbackSpeed = current.playbackSpeed,
             eqPreset = current.eqPreset,
+            dspSettings = current.dspSettings,
             sleepTimerOption = current.sleepTimerOption,
             sleepTimerRemainingMs = current.sleepTimerRemainingMs,
             errorMessage = null
@@ -251,6 +257,7 @@ object RadioAudioManager {
             isShuffleEnabled = current.isShuffleEnabled,
             playbackSpeed = 1.0f,
             eqPreset = current.eqPreset,
+            dspSettings = current.dspSettings,
             sleepTimerOption = current.sleepTimerOption,
             sleepTimerRemainingMs = current.sleepTimerRemainingMs,
             errorMessage = null
@@ -346,10 +353,15 @@ object RadioAudioManager {
         val savedRepeatName = prefs.getString(KEY_REPEAT_MODE, AudioRepeatMode.OFF.name)
         val savedRepeat = runCatching { AudioRepeatMode.valueOf(savedRepeatName ?: AudioRepeatMode.OFF.name) }
             .getOrDefault(AudioRepeatMode.OFF)
+        val savedDsp = ProAudioDspStore.load(ctx)
+        dspProcessor.updateSettings(savedDsp)
+        externalDspProcessors.forEach { it.updateSettings(savedDsp) }
         prefsLoaded = true
         _state.value = _state.value.copy(
             isShuffleEnabled = savedShuffle,
-            repeatMode = savedRepeat
+            repeatMode = savedRepeat,
+            eqPreset = savedDsp.preset,
+            dspSettings = savedDsp
         )
     }
 
@@ -499,13 +511,137 @@ object RadioAudioManager {
     }
 
     fun selectEqPreset(preset: AudioEqPreset) {
-        _state.value = _state.value.copy(eqPreset = preset)
-        val sessionId = runCatching { exoPlayer?.audioSessionId }.getOrDefault(C.AUDIO_SESSION_ID_UNSET)
-            ?: C.AUDIO_SESSION_ID_UNSET
-        if (sessionId != C.AUDIO_SESSION_ID_UNSET) {
-            applyAudioEffects(sessionId, preset)
+        val next = ProAudioDspSettings.forPreset(preset, _state.value.dspSettings)
+        updateDspSettings(next, persist = true)
+    }
+
+    fun updateDspSettings(settings: ProAudioDspSettings, persist: Boolean = true) {
+        val clean = settings.normalized()
+        dspProcessor.updateSettings(clean)
+        externalDspProcessors.forEach { it.updateSettings(clean) }
+        _state.value = _state.value.copy(
+            eqPreset = clean.preset,
+            dspSettings = clean
+        )
+        if (persist) {
+            appContext?.let { ProAudioDspStore.save(it, clean) }
         }
     }
+
+    fun setEqBandGain(bandIndex: Int, gainDb: Float) {
+        val current = _state.value.dspSettings
+        if (bandIndex !in 0..9) return
+        val updatedBands = current.bandGainsDb.toMutableList().apply {
+            while (size < 10) add(0f)
+            this[bandIndex] = gainDb.coerceIn(-12f, 12f)
+        }
+        updateDspSettings(
+            current.copy(
+                dspEnabled = true,
+                preset = AudioEqPreset.CUSTOM,
+                bandGainsDb = updatedBands
+            )
+        )
+    }
+
+    fun setSubBassDb(db: Float) {
+        val current = _state.value.dspSettings
+        updateDspSettings(current.copy(dspEnabled = true, preset = AudioEqPreset.CUSTOM, subBassDb = db.coerceIn(0f, 12f)))
+    }
+
+    fun setBassPunch(amount: Float) {
+        val current = _state.value.dspSettings
+        updateDspSettings(current.copy(dspEnabled = true, preset = AudioEqPreset.CUSTOM, bassPunch = amount.coerceIn(0f, 1f)))
+    }
+
+    fun setMudCutDb(db: Float) {
+        val current = _state.value.dspSettings
+        updateDspSettings(current.copy(dspEnabled = true, preset = AudioEqPreset.CUSTOM, mudCutDb = db.coerceIn(-6f, 0f)))
+    }
+
+    fun setClarityExciter(amount: Float) {
+        val current = _state.value.dspSettings
+        updateDspSettings(current.copy(dspEnabled = true, preset = AudioEqPreset.CUSTOM, clarityExciter = amount.coerceIn(0f, 1f)))
+    }
+
+    fun setStereoWidth(width: Float) {
+        val current = _state.value.dspSettings
+        updateDspSettings(current.copy(dspEnabled = true, preset = AudioEqPreset.CUSTOM, stereoWidth = width.coerceIn(0f, 1.8f)))
+    }
+
+    fun setPreampDb(db: Float) {
+        val current = _state.value.dspSettings
+        updateDspSettings(current.copy(dspEnabled = true, preampDb = db.coerceIn(-6f, 9f)))
+    }
+
+    fun setDjIsolatorTrim(
+        lowDb: Float = _state.value.dspSettings.djLowTrimDb,
+        midDb: Float = _state.value.dspSettings.djMidTrimDb,
+        highDb: Float = _state.value.dspSettings.djHighTrimDb
+    ) {
+        val current = _state.value.dspSettings
+        updateDspSettings(
+            current.copy(
+                dspEnabled = true,
+                djLowTrimDb = lowDb.coerceIn(-24f, 6f),
+                djMidTrimDb = midDb.coerceIn(-24f, 6f),
+                djHighTrimDb = highDb.coerceIn(-24f, 6f)
+            ),
+            persist = false
+        )
+    }
+
+    fun toggleDjKill(band: DjIsolatorBand) {
+        val current = _state.value.dspSettings
+        val updated = when (band) {
+            DjIsolatorBand.LOW -> current.copy(dspEnabled = true, djLowKill = !current.djLowKill)
+            DjIsolatorBand.MID -> current.copy(dspEnabled = true, djMidKill = !current.djMidKill)
+            DjIsolatorBand.HIGH -> current.copy(dspEnabled = true, djHighKill = !current.djHighKill)
+        }
+        updateDspSettings(updated, persist = false)
+    }
+
+    fun toggleDspBypass() {
+        val current = _state.value.dspSettings
+        updateDspSettings(current.copy(dspEnabled = !current.dspEnabled))
+    }
+
+    fun toggleLimiter() {
+        val current = _state.value.dspSettings
+        updateDspSettings(current.copy(limiterEnabled = !current.limiterEnabled))
+    }
+
+    fun toggleSubsonicFilter() {
+        val current = _state.value.dspSettings
+        updateDspSettings(current.copy(subsonicFilterEnabled = !current.subsonicFilterEnabled))
+    }
+
+    fun toggleMonoSafeMode() {
+        val current = _state.value.dspSettings
+        updateDspSettings(current.copy(monoSafeMode = !current.monoSafeMode))
+    }
+
+    fun resetDspFlat() {
+        updateDspSettings(ProAudioDspSettings.forPreset(AudioEqPreset.FLAT), persist = true)
+    }
+
+    fun attachExternalDspProcessor(processor: SilverScreenDspAudioProcessor) {
+        externalDspProcessors.add(processor)
+        processor.updateSettings(_state.value.dspSettings)
+    }
+
+    fun detachExternalDspProcessor(processor: SilverScreenDspAudioProcessor) {
+        externalDspProcessors.remove(processor)
+    }
+
+    fun getLiveTelemetry(): AudioTelemetrySnapshot {
+        val primary = dspProcessor.getTelemetry()
+        if (primary.isSignalActive) return primary
+        return externalDspProcessors.firstOrNull { it.getTelemetry().isSignalActive }?.getTelemetry()
+            ?: primary
+    }
+
+    fun getAudioDspProcessorForTests(): SilverScreenDspAudioProcessor = dspProcessor
 
     fun playNextLocalAudio(
         context: Context,
@@ -580,6 +716,9 @@ object RadioAudioManager {
     internal fun resetForTests() {
         stop()
         prefsLoaded = false
+        dspProcessor.updateSettings(ProAudioDspSettings())
+        dspProcessor.reset()
+        externalDspProcessors.clear()
         _state.value = RadioPlaybackState()
     }
 
@@ -592,43 +731,13 @@ object RadioAudioManager {
     }
 
     private fun applyAudioEffects(audioSessionId: Int, preset: AudioEqPreset) {
-        if (audioSessionId == C.AUDIO_SESSION_ID_UNSET || audioSessionId == 0) return
-        runCatching {
-            if (attachedAudioSessionId != audioSessionId) {
-                releaseAudioEffects()
-                attachedAudioSessionId = audioSessionId
-                equalizer = runCatching { Equalizer(0, audioSessionId) }.getOrNull()
-                bassBoost = runCatching { BassBoost(0, audioSessionId) }.getOrNull()
-            }
-            equalizer?.let { eq ->
-                val active = preset != AudioEqPreset.FLAT
-                eq.enabled = active
-                val bands = eq.numberOfBands.toInt()
-                val range = eq.bandLevelRange
-                val minLevel = range[0].toInt()
-                val maxLevel = range[1].toInt()
-                for (b in 0 until bands) {
-                    val offsetDb = preset.bandOffsetsDb.getOrElse(b) { 0 }
-                    val targetMillibels = (offsetDb * 100).coerceIn(minLevel, maxLevel).toShort()
-                    eq.setBandLevel(b.toShort(), if (active) targetMillibels else 0.toShort())
-                }
-            }
-            bassBoost?.let { bb ->
-                val enabled = preset.bassBoostStrength > 0
-                bb.enabled = enabled
-                if (enabled && bb.strengthSupported) {
-                    bb.setStrength(preset.bassBoostStrength.coerceIn(0.toShort(), 1000.toShort()))
-                }
-            }
-        }
+        // Real-time studio DSP runs directly inside SilverScreenDspAudioProcessor on the PCM stream.
+        // Do NOT stack coarse OEM Android Equalizer/BassBoost on top or bass becomes muddy.
+        dspProcessor.updateSettings(_state.value.dspSettings)
     }
 
     private fun releaseAudioEffects() {
-        runCatching { equalizer?.release() }
-        runCatching { bassBoost?.release() }
-        equalizer = null
-        bassBoost = null
-        attachedAudioSessionId = C.AUDIO_SESSION_ID_UNSET
+        dspProcessor.reset()
     }
 
     private fun toPlayableUri(rawUri: String): Uri {
@@ -719,7 +828,22 @@ object RadioAudioManager {
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
 
-        return ExoPlayer.Builder(context)
+        dspProcessor.updateSettings(_state.value.dspSettings)
+        val renderersFactory = object : DefaultRenderersFactory(context) {
+            override fun buildAudioSink(
+                ctx: Context,
+                enableFloatOutput: Boolean,
+                enableAudioTrackPlaybackParams: Boolean
+            ): AudioSink {
+                return DefaultAudioSink.Builder(ctx)
+                    .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .setAudioProcessors(arrayOf(dspProcessor))
+                    .build()
+            }
+        }
+
+        return ExoPlayer.Builder(context, renderersFactory)
             .setBandwidthMeter(bandwidthMeter)
             .setTrackSelector(trackSelector)
             .setLoadControl(loadControl)

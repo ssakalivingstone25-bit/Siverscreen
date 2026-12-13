@@ -167,11 +167,16 @@ fun DedicatedAudioPlayerCard(
                             }
                         }
                         Column(modifier = Modifier.weight(1f)) {
+                            val headerLabel = if (playbackState.dspSettings.hasActiveProcessing) {
+                                "PRO AUDIO • ${playbackState.dspSettings.preset.label.uppercase()}"
+                            } else {
+                                "AUDIO PLAYER • ${audio.sourceLabel.uppercase()}"
+                            }
                             Text(
-                                text = "AUDIO PLAYER • ${audio.sourceLabel.uppercase()}",
+                                text = headerLabel,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = LiveGreen,
+                                color = if (playbackState.dspSettings.hasActiveProcessing) PrimaryGold else LiveGreen,
                                 letterSpacing = 0.8.sp,
                                 maxLines = 1
                             )

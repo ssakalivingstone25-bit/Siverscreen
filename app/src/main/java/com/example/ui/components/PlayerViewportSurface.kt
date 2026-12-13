@@ -87,11 +87,15 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
+import com.example.player.SilverScreenDspAudioProcessor
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -168,11 +172,18 @@ class PlayerPlaybackController(
 
     internal var autoRetryCount = 0
 
+    internal var dspProcessorRef: SilverScreenDspAudioProcessor? = null
+
     @Volatile
     internal var isReleased = false
 
     fun markReleased() {
         isReleased = true
+        dspProcessorRef?.let {
+            RadioAudioManager.detachExternalDspProcessor(it)
+            it.reset()
+        }
+        dspProcessorRef = null
     }
 
     fun togglePlayPause() {
@@ -538,8 +549,25 @@ fun rememberSilverScreenPlayerController(
             .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
             .build()
 
+        val videoDspProcessor = SilverScreenDspAudioProcessor(
+            initialSettings = RadioAudioManager.state.value.dspSettings
+        )
+        val renderersFactory = object : DefaultRenderersFactory(context) {
+            override fun buildAudioSink(
+                ctx: Context,
+                enableFloatOutput: Boolean,
+                enableAudioTrackPlaybackParams: Boolean
+            ): AudioSink {
+                return DefaultAudioSink.Builder(ctx)
+                    .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .setAudioProcessors(arrayOf(videoDspProcessor))
+                    .build()
+            }
+        }
+
         var initialSetupError: String? = null
-        val player = ExoPlayer.Builder(context)
+        val player = ExoPlayer.Builder(context, renderersFactory)
             .setBandwidthMeter(bandwidthMeter)
             .setTrackSelector(trackSelector)
             .setLoadControl(loadControl)
@@ -566,6 +594,7 @@ fun rememberSilverScreenPlayerController(
                 }
             }
 
+        RadioAudioManager.attachExternalDspProcessor(videoDspProcessor)
         PlayerPlaybackController(
             exoPlayer = player,
             trackSelector = trackSelector,
@@ -573,6 +602,7 @@ fun rememberSilverScreenPlayerController(
             isLiveStream = isLiveStream
         ).apply {
             qualityPreset = defaultPreset
+            dspProcessorRef = videoDspProcessor
             autoDataSaverApplied = shouldAutoDataSaver
             if (initialSetupError != null) {
                 isBuffering = false

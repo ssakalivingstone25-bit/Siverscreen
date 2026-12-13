@@ -85,11 +85,15 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.model.AudioEqPreset
 import com.example.model.AudioRepeatMode
+import com.example.model.AudioTelemetrySnapshot
 import com.example.model.LocalAudioItem
 import com.example.model.formatAudioTimeMs
 import com.example.player.LocalAudioDeviceLoader
 import com.example.player.RadioAudioManager
 import com.example.ui.components.LocalAudioTrackRowCard
+import com.example.ui.components.ProTelemetrySpectrumAnalyzer
+import com.example.ui.components.SilverScreenSoundLabConsole
+import com.example.ui.components.rememberLiveAudioTelemetry
 import com.example.ui.theme.CardSurface
 import com.example.ui.theme.CharcoalBorder
 import com.example.ui.theme.ElevatedSurface
@@ -166,6 +170,7 @@ fun AudioPlayerScreen(
     var showSavePlaylistDialog by remember { mutableStateOf(false) }
     var selectedFolderFilter by remember { mutableStateOf("All") }
     var albumArtBitmap by remember(activeAudio?.contentUri) { mutableStateOf<Bitmap?>(null) }
+    val liveTelemetry = rememberLiveAudioTelemetry(isPlaying = playbackState.isPlaying)
 
     LaunchedEffect(activeAudio?.contentUri) {
         val uri = activeAudio?.contentUri.orEmpty()
@@ -270,16 +275,23 @@ fun AudioPlayerScreen(
 
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = "SILVERSCREEN AUDIO",
+                        text = "SILVERSCREEN PRO AUDIO",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = LiveGreen,
                         letterSpacing = 1.6.sp
                     )
+                    val subtitleLabel = when {
+                        playbackState.dspSettings.hasActiveProcessing ->
+                            "${playbackState.dspSettings.preset.label} • SoundLab DSP"
+                        else -> activeAudio?.sourceLabel ?: "Hi-Fi Studio Engine"
+                    }
                     Text(
-                        text = activeAudio?.sourceLabel ?: "Hi-Fi Audio Player",
+                        text = subtitleLabel,
                         style = MaterialTheme.typography.labelMedium,
-                        color = SecondaryText
+                        color = if (playbackState.dspSettings.hasActiveProcessing) PrimaryGold else SecondaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
@@ -360,12 +372,13 @@ fun AudioPlayerScreen(
                 ) {
                     Spacer(modifier = Modifier.height(4.dp))
 
-                    // Vinyl / Embedded Album Artwork Showcase
+                    // Vinyl / Embedded Album Artwork Showcase + Real-Time Bass-Reactive Halo
                     AudioArtworkTurntable(
                         albumArt = albumArtBitmap,
                         isPlaying = playbackState.isPlaying,
                         eqPreset = playbackState.eqPreset,
-                        positionMs = playbackState.positionMs
+                        positionMs = playbackState.positionMs,
+                        telemetry = liveTelemetry
                     )
 
                     // Track Metadata + Audio Badges
@@ -457,54 +470,69 @@ fun AudioPlayerScreen(
                         }
                     }
 
-                    // Equalizer & DSP Preset Drawer
-                    AnimatedVisibility(visible = showEqPanel) {
-                        Card(
-                            shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = CardSurface),
-                            border = BorderStroke(1.dp, LiveGreen.copy(alpha = 0.55f)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = "Audio Equalizer & Bass DSP",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = PrimaryText
-                                )
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    AudioEqPreset.entries.forEach { preset ->
-                                        val selected = playbackState.eqPreset == preset
-                                        FilterChip(
-                                            selected = selected,
-                                            onClick = { RadioAudioManager.selectEqPreset(preset) },
-                                            label = { Text(preset.label, fontSize = 12.sp) },
-                                            colors = FilterChipDefaults.filterChipColors(
-                                                containerColor = ElevatedSurface,
-                                                labelColor = SecondaryText,
-                                                selectedContainerColor = LiveGreen,
-                                                selectedLabelColor = PrimaryBackground
-                                            ),
-                                            border = FilterChipDefaults.filterChipBorder(
-                                                enabled = true,
-                                                selected = selected,
-                                                borderColor = CharcoalBorder,
-                                                selectedBorderColor = LiveGreen
-                                            ),
-                                            modifier = Modifier.testTag("eq_preset_${preset.id}")
-                                        )
-                                    }
-                                }
+                    // One-Tap DJ / Ceremony Sound Profile Strip
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val quickProfiles = listOf(
+                            AudioEqPreset.DJ_CLUB,
+                            AudioEqPreset.CEREMONY_PA,
+                            AudioEqPreset.OUTDOOR_WEDDING,
+                            AudioEqPreset.AFROBEAT,
+                            AudioEqPreset.BASS_BOOST,
+                            AudioEqPreset.VOCAL,
+                            AudioEqPreset.STUDIO_MASTER,
+                            AudioEqPreset.FLAT
+                        )
+                        quickProfiles.forEach { preset ->
+                            val selected = playbackState.eqPreset == preset && playbackState.dspSettings.dspEnabled
+                            val accent = if (preset == AudioEqPreset.DJ_CLUB || preset == AudioEqPreset.CEREMONY_PA) {
+                                PrimaryGold
+                            } else {
+                                LiveGreen
                             }
+                            FilterChip(
+                                selected = selected,
+                                onClick = { RadioAudioManager.selectEqPreset(preset) },
+                                label = {
+                                    Text(
+                                        text = preset.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = CardSurface,
+                                    labelColor = PrimaryText,
+                                    selectedContainerColor = accent,
+                                    selectedLabelColor = PrimaryBackground
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = selected,
+                                    borderColor = CharcoalBorder,
+                                    selectedBorderColor = accent
+                                ),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("quick_eq_chip_${preset.id}")
+                            )
                         }
+                    }
+
+                    // Full Pro SoundLab Mastering DSP Console (Master / 10-Band EQ / DJ Deck)
+                    AnimatedVisibility(visible = showEqPanel) {
+                        SilverScreenSoundLabConsole(
+                            settings = playbackState.dspSettings,
+                            telemetry = liveTelemetry,
+                            playbackSpeed = playbackState.playbackSpeed,
+                            showTempoControls = true
+                        )
                     }
 
                     if (!playbackState.errorMessage.isNullOrBlank()) {
@@ -850,27 +878,20 @@ private fun AudioArtworkTurntable(
     albumArt: Bitmap?,
     isPlaying: Boolean,
     eqPreset: AudioEqPreset,
-    positionMs: Long
+    positionMs: Long,
+    telemetry: AudioTelemetrySnapshot
 ) {
     val infiniteTransition = rememberInfiniteTransition(label = "turntable")
     val spinDegrees by infiniteTransition.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 18_000, easing = LinearEasing),
+            animation = tween(durationMillis = 16_000, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "disc_spin"
     )
-    val spectrumPhase by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 6.283185f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1400, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "spectrum"
-    )
+    val subPulse = if (telemetry.isSignalActive) telemetry.subBassEnergy else if (isPlaying) 0.25f else 0.04f
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -879,13 +900,17 @@ private fun AudioArtworkTurntable(
         Box(
             modifier = Modifier
                 .fillMaxWidth(0.68f)
-                .widthIn(max = 215.dp)
+                .widthIn(max = 220.dp)
                 .aspectRatio(1f)
-                .clip(RoundedCornerShape(24.dp))
+                .clip(RoundedCornerShape(26.dp))
                 .background(
                     Brush.radialGradient(
                         colors = listOf(
-                            LiveGreen.copy(alpha = if (isPlaying) 0.30f else 0.14f),
+                            if (subPulse > 0.55f) {
+                                PrimaryGold.copy(alpha = (0.20f + subPulse * 0.22f).coerceAtMost(0.45f))
+                            } else {
+                                LiveGreen.copy(alpha = if (isPlaying) (0.18f + subPulse * 0.24f).coerceAtMost(0.44f) else 0.12f)
+                            },
                             CardSurface,
                             SecondaryBackground
                         )
@@ -901,80 +926,72 @@ private fun AudioArtworkTurntable(
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
-                // Studio Vinyl Disc Artwork
+                // Studio Turntable Vinyl Disc with Bass-Reactive Gold/Emerald Halo
                 Box(
                     modifier = Modifier
-                        .size(175.dp)
+                        .size(182.dp)
                         .rotate(if (isPlaying) spinDegrees else 0f),
                     contentAlignment = Alignment.Center
                 ) {
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         val center = Offset(size.width / 2f, size.height / 2f)
                         val maxR = size.minDimension / 2f
-                        drawCircle(color = CardSurface, radius = maxR, center = center)
+                        // Reactive subwoofer ring pulsing with live sub-bass energy
+                        val pulseRadius = maxR * (0.93f + subPulse * 0.06f)
+                        drawCircle(
+                            color = (if (subPulse > 0.55f) PrimaryGold else LiveGreen)
+                                .copy(alpha = (0.18f + subPulse * 0.35f).coerceAtMost(0.55f)),
+                            radius = pulseRadius,
+                            center = center,
+                            style = Stroke(width = (2.5f + subPulse * 3.5f).dp.toPx())
+                        )
+                        drawCircle(color = CardSurface, radius = maxR * 0.90f, center = center)
                         for (i in 1..6) {
                             drawCircle(
-                                color = CharcoalBorder.copy(alpha = 0.7f),
-                                radius = maxR * (0.42f + i * 0.085f),
+                                color = CharcoalBorder.copy(alpha = 0.72f),
+                                radius = maxR * (0.39f + i * 0.078f),
                                 center = center,
-                                style = Stroke(width = 1.5f)
+                                style = Stroke(width = 1.4f)
                             )
                         }
+                        // Signature gold strobe accent ring
                         drawCircle(
-                            color = LiveGreen.copy(alpha = 0.9f),
-                            radius = maxR * 0.32f,
+                            color = PrimaryGold.copy(alpha = 0.42f),
+                            radius = maxR * 0.33f,
+                            center = center,
+                            style = Stroke(width = 2.dp.toPx())
+                        )
+                        drawCircle(
+                            color = LiveGreen.copy(alpha = 0.94f),
+                            radius = maxR * 0.29f,
                             center = center
                         )
                         drawCircle(
                             color = PrimaryBackground,
-                            radius = maxR * 0.09f,
+                            radius = maxR * 0.085f,
                             center = center
                         )
                     }
                     Icon(
                         imageVector = FontAwesomeIcons.Solid.Music,
                         contentDescription = null,
-                        tint = PrimaryBackground.copy(alpha = 0.72f),
+                        tint = PrimaryBackground.copy(alpha = 0.78f),
                         modifier = Modifier
-                            .size(22.dp)
+                            .size(21.dp)
                             .padding(bottom = 2.dp)
                     )
                 }
             }
         }
 
-        // Studio Spectrum Visualizer Bars
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth(0.84f)
-                .height(34.dp)
-        ) {
-            val barCount = 24
-            val gap = 4.dp.toPx()
-            val barWidth = ((size.width - gap * (barCount - 1)) / barCount).coerceAtLeast(2f)
-            val eqScale = when (eqPreset) {
-                AudioEqPreset.BASS_BOOST -> 1.15f
-                AudioEqPreset.AFROBEAT -> 1.1f
-                else -> 1.0f
-            }
-            for (i in 0 until barCount) {
-                val wave = if (isPlaying) {
-                    val phaseShift = i * 0.45f + spectrumPhase + (positionMs % 5000L) * 0.001f
-                    (0.28f + 0.68f * abs(sin(phaseShift))) * eqScale
-                } else {
-                    0.18f
-                }
-                val h = (size.height * wave.coerceIn(0.14f, 1f))
-                val x = i * (barWidth + gap)
-                val top = (size.height - h) / 2f
-                drawRoundRect(
-                    color = if (i % 4 == 0) PrimaryGold else LiveGreen,
-                    topLeft = Offset(x, top),
-                    size = Size(barWidth, h),
-                    cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
-                )
-            }
-        }
+        // Real-Time 16-Band Peak-Hold Spectrum Analyzer
+        ProTelemetrySpectrumAnalyzer(
+            telemetry = telemetry,
+            isPlaying = isPlaying,
+            eqPreset = eqPreset,
+            positionMs = positionMs,
+            modifier = Modifier.fillMaxWidth(0.92f)
+        )
     }
 }
 

@@ -66,8 +66,10 @@ import com.example.data.local.DataUsageEstimator
 import com.example.model.PlayerMode
 import com.example.model.formatMediaTimestamp
 import com.example.player.PipWindowHelper
+import com.example.player.RadioAudioManager
 import com.example.player.SilverScreenCastManager
 import com.example.ui.components.CastDeviceDialog
+import com.example.ui.components.SilverScreenSoundLabSheet
 import com.example.ui.components.SilverScreenVideoSurface
 import com.example.ui.components.SystemImmersiveFullscreenEffect
 import com.example.ui.components.findPlayerActivity
@@ -226,6 +228,8 @@ fun CinemaPlayerContainer(
     var scrubPositionFraction by remember { mutableFloatStateOf(0f) }
     var showCastSheet by remember { mutableStateOf(false) }
     var showSubtitleDialog by remember { mutableStateOf(false) }
+    var showSoundLabSheet by remember { mutableStateOf(false) }
+    val audioDspState by RadioAudioManager.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val castState by SilverScreenCastManager.state.collectAsStateWithLifecycle()
 
@@ -341,6 +345,14 @@ fun CinemaPlayerContainer(
                 )
             },
             onDismiss = { showSubtitleDialog = false }
+        )
+    }
+
+    if (showSoundLabSheet) {
+        SilverScreenSoundLabSheet(
+            isPlaying = controller.isPlaying,
+            playbackSpeed = controller.playbackSpeed,
+            onDismiss = { showSoundLabSheet = false }
         )
     }
 
@@ -687,6 +699,15 @@ fun CinemaPlayerContainer(
                                             accentColor = PrimaryGold
                                         )
                                     }
+                                    HudActionChip(
+                                        label = if (audioDspState.dspSettings.hasActiveProcessing) "DSP" else "Sound",
+                                        onClick = {
+                                            showSoundLabSheet = true
+                                            interactionTick++
+                                        },
+                                        testTag = "player_soundlab_chip",
+                                        accentColor = if (audioDspState.dspSettings.hasActiveProcessing) PrimaryGold else PrimaryText
+                                    )
                                     HudActionChip(
                                         label = if (controller.subtitlesEnabled) "CC ON" else "CC",
                                         onClick = {

@@ -12,14 +12,20 @@ enum class AudioRepeatMode(val label: String) {
 enum class AudioEqPreset(
     val id: String,
     val label: String,
+    val shortDescription: String,
     val bassBoostStrength: Short,
     val bandOffsetsDb: List<Int>
 ) {
-    FLAT("flat", "Flat", 0, listOf(0, 0, 0, 0, 0)),
-    BASS_BOOST("bass", "Bass Boost", 750, listOf(6, 4, 0, 1, 2)),
-    AFROBEAT("afrobeat", "Afrobeat", 600, listOf(5, 3, 2, 4, 4)),
-    VOCAL("vocal", "Vocal Clarity", 150, listOf(-2, 1, 5, 4, 2)),
-    CINEMA("cinema", "Cinema Deep", 650, listOf(4, 2, 1, 3, 5))
+    FLAT("flat", "Flat", "Neutral reference", 0, listOf(0, 0, 0, 0, 0)),
+    DJ_CLUB("dj_club", "DJ Club Sub", "Tight club sub & hats", 950, listOf(6, 3, -1, 2, 4)),
+    CEREMONY_PA("ceremony_pa", "Ceremony PA", "Anti-clip hall & lawn", 800, listOf(5, 2, 1, 3, 3)),
+    OUTDOOR_WEDDING("outdoor_live", "Outdoor Live", "Wide throw & punch", 820, listOf(5, 2, 2, 3, 4)),
+    AFROBEAT("afrobeat", "Afrobeat", "Kick snap & warm mids", 650, listOf(5, 3, 2, 4, 4)),
+    BASS_BOOST("bass", "Bass Boost", "Deep bass, zero mud", 850, listOf(6, 4, -1, 1, 2)),
+    VOCAL("vocal", "Vocal Clarity", "Crisp MC & speech", 150, listOf(-2, -1, 5, 4, 2)),
+    CINEMA("cinema", "Cinema Deep", "Theater stage & LFE", 750, listOf(5, 2, 1, 3, 5)),
+    STUDIO_MASTER("studio", "Studio Master", "Balanced hi-fi air", 450, listOf(2, 1, 0, 1, 3)),
+    CUSTOM("custom", "Custom", "Your tuned SoundLab", 0, listOf(0, 0, 0, 0, 0))
 }
 
 enum class AudioSleepTimerOption(
