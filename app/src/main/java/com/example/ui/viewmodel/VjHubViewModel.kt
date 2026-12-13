@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.repository.FavoritesRepository
 import com.example.data.repository.MovieRatingsRepository
+import com.example.data.repository.MovieStatsRepository
 import com.example.data.repository.PublishedMovieRepository
 import com.example.model.MovieRatingStats
 import com.example.model.PublishedMovie
@@ -36,7 +37,8 @@ data class VjHubUiModel(
     val selectedVjName: String?,
     val ratingStatsByMovieId: Map<String, MovieRatingStats>,
     val favoriteMovieIds: Set<String>,
-    val seriesSummariesByMovieId: Map<String, SeriesSummary> = emptyMap()
+    val seriesSummariesByMovieId: Map<String, SeriesSummary> = emptyMap(),
+    val viewCountsByMovieId: Map<String, Long> = emptyMap()
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -44,7 +46,8 @@ class VjHubViewModel(
     private val publishedMovieRepository: PublishedMovieRepository,
     private val movieRatingsRepository: MovieRatingsRepository,
     private val favoritesRepository: FavoritesRepository,
-    private val currentUserId: String
+    private val currentUserId: String,
+    private val movieStatsRepository: MovieStatsRepository = MovieStatsRepository(null)
 ) : ViewModel() {
 
     private val selectedVjName = MutableStateFlow<String?>(null)
@@ -80,13 +83,20 @@ class VjHubViewModel(
             emit(emptyList())
         }
 
+    private fun safeViewCountsFlow() = movieStatsRepository.observeAllViewCounts()
+        .catch { error ->
+            if (error is CancellationException) throw error
+            emit(emptyMap())
+        }
+
     val uiState: StateFlow<UiState<VjHubUiModel>> = retryTick.flatMapLatest {
         combine(
             safePublishedMoviesFlow(),
             safeRatingsFlow(),
             safeFavoritesFlow(),
-            selectedVjName
-        ) { liveMovies, rawRatings, favorites, requestedVj ->
+            selectedVjName,
+            safeViewCountsFlow()
+        ) { liveMovies, rawRatings, favorites, requestedVj, viewCounts ->
             val ratingStats = MovieRatingsRepository.aggregateRatings(rawRatings, currentUserId)
             val favIds = favorites.map { it.movieId.ifBlank { it.id } }.toSet()
             val summaryMap = HashMap<String, SeriesSummary>()
@@ -112,7 +122,8 @@ class VjHubViewModel(
                     selectedVjName = activeName,
                     ratingStatsByMovieId = ratingStats,
                     favoriteMovieIds = favIds,
-                    seriesSummariesByMovieId = summaryMap
+                    seriesSummariesByMovieId = summaryMap,
+                    viewCountsByMovieId = viewCounts
                 )
             )
         }

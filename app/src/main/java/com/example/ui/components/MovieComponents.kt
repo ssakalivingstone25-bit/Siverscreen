@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
 import com.example.R
 import com.example.model.MovieRatingStats
+import com.example.model.MovieStats
 import com.example.model.PublishedMovie
 import com.example.model.SeriesSummary
 import com.example.ui.theme.CardSurface
@@ -58,6 +59,7 @@ import com.example.ui.theme.EditorialSerifFontFamily
 import com.example.ui.theme.ElevatedSurface
 import com.example.ui.theme.ErrorContainer
 import com.example.ui.theme.ErrorRed
+import com.example.ui.theme.LiveGreen
 import com.example.ui.theme.PrimaryBackground
 import com.example.ui.theme.PrimaryGold
 import com.example.ui.theme.PrimaryText
@@ -66,6 +68,7 @@ import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Regular
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.regular.Heart
+import compose.icons.fontawesomeicons.solid.Eye
 import compose.icons.fontawesomeicons.solid.Film
 import compose.icons.fontawesomeicons.solid.Heart
 import compose.icons.fontawesomeicons.solid.MicrophoneAlt
@@ -91,20 +94,40 @@ fun SectionHeader(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.headlineSmall,
-                color = PrimaryText,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(3.5.dp)
+                        .height(18.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    com.example.ui.theme.PrimaryGold,
+                                    com.example.ui.theme.LiveGreen
+                                )
+                            )
+                        )
+                )
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = PrimaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = SecondaryText,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 11.5.dp)
                 )
             }
         }
@@ -123,7 +146,8 @@ fun PublishedMoviePosterCard(
     onMovieClick: (PublishedMovie) -> Unit,
     onToggleFavorite: (PublishedMovie, Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    seriesSummary: SeriesSummary? = null
+    seriesSummary: SeriesSummary? = null,
+    viewCount: Long = 0L
 ) {
     val posterUrl = movie.effectivePosterUrl
     val hasRatings = (ratingStats?.ratingCount ?: 0) > 0
@@ -167,11 +191,9 @@ fun PublishedMoviePosterCard(
                         .fillMaxSize()
                         .background(
                             Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.Transparent,
-                                    Color.Transparent,
-                                    PrimaryBackground.copy(alpha = 0.78f)
-                                )
+                                0.0f to Color.Transparent,
+                                0.62f to Color.Transparent,
+                                1.0f to PrimaryBackground.copy(alpha = 0.72f)
                             )
                         )
                 )
@@ -261,18 +283,13 @@ fun PublishedMoviePosterCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(horizontal = 10.dp, vertical = 9.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                if (movie.isSeries) {
-                    SilverScreenBadge(
-                        text = seriesSummary?.compactBadge ?: movie.formattedSeasonEpisode,
-                        style = SilverScreenBadgeStyle.SERIES
-                    )
-                }
                 Text(
                     text = movie.title,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
                     color = PrimaryText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -282,26 +299,25 @@ fun PublishedMoviePosterCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = ElevatedSurface,
-                        border = BorderStroke(0.5.dp, CharcoalBorder)
-                    ) {
-                        Text(
-                            text = movie.releaseYear.ifBlank { "HD" },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = PrimaryGold,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
                     Text(
-                        text = movie.formattedRuntime,
-                        style = MaterialTheme.typography.labelMedium,
+                        text = listOfNotNull(
+                            movie.releaseYear.takeIf { it.isNotBlank() },
+                            movie.formattedRuntime.takeIf { it.isNotBlank() }
+                        ).joinToString(" • ").ifBlank { "HD" },
+                        style = MaterialTheme.typography.labelSmall,
                         color = SecondaryText,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
+                    if (viewCount > 0L) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        ViewerCountPill(
+                            viewCount = viewCount,
+                            compact = true,
+                            modifier = Modifier.testTag("poster_view_count_${movie.id}")
+                        )
+                    }
                 }
             }
         }
@@ -466,6 +482,45 @@ fun ErrorStateCard(
                     modifier = Modifier.testTag("retry_movies_button")
                 )
             }
+        }
+    }
+}
+
+@Composable
+fun ViewerCountPill(
+    viewCount: Long,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
+) {
+    val formatted = MovieStats.formatViewCount(viewCount)
+    val countDesc = if (viewCount == 1L) "1 viewer" else "$formatted viewers"
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(7.dp),
+        color = PrimaryBackground.copy(alpha = 0.88f),
+        border = BorderStroke(1.dp, LiveGreen.copy(alpha = 0.45f))
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.padding(
+                horizontal = if (compact) 6.dp else 8.dp,
+                vertical = if (compact) 3.dp else 4.dp
+            )
+        ) {
+            Icon(
+                imageVector = FontAwesomeIcons.Solid.Eye,
+                contentDescription = countDesc,
+                tint = LiveGreen,
+                modifier = Modifier.size(if (compact) 10.dp else 11.dp)
+            )
+            Text(
+                text = formatted,
+                style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
+                color = PrimaryText,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
         }
     }
 }

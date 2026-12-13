@@ -35,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -47,6 +48,7 @@ import com.example.R
 import com.example.data.download.DownloadPhase
 import com.example.data.download.MovieDownloadState
 import com.example.model.MovieRatingStats
+import com.example.model.MovieStats
 import com.example.model.PublishedMovie
 import com.example.model.SeriesSummary
 import com.example.model.UiState
@@ -57,6 +59,8 @@ import com.example.ui.components.SilverScreenBadge
 import com.example.ui.components.SilverScreenBadgeStyle
 import com.example.ui.components.SilverScreenEmptyStateCard
 import com.example.ui.components.SilverScreenPageHeader
+import com.example.ui.components.ViewerCountPill
+import com.example.ui.components.WrappingFlowRow
 import com.example.ui.theme.CardSurface
 import com.example.ui.theme.CharcoalBorder
 import com.example.ui.theme.ElevatedSurface
@@ -177,6 +181,102 @@ fun VjHubScreen(
                                 )
                             }
                         }
+
+                        val ratedStats = selectedGroup.movies
+                            .mapNotNull { data.ratingStatsByMovieId[it.id] }
+                            .filter { it.ratingCount > 0 }
+                        val totalRatings = ratedStats.sumOf { it.ratingCount }
+                        val weightedAvg = if (totalRatings > 0) {
+                            ratedStats.sumOf { it.averageRating * it.ratingCount } / totalRatings
+                        } else null
+                        val seriesCount = selectedGroup.movies.count { it.isSeries }
+                        val totalViews = selectedGroup.movies.sumOf { data.viewCountsByMovieId[it.id] ?: 0L }
+
+                        Card(
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(containerColor = CardSurface),
+                            border = BorderStroke(1.dp, PrimaryGold.copy(alpha = 0.55f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(2.5.dp)
+                                        .background(
+                                            Brush.horizontalGradient(
+                                                colors = listOf(PrimaryGold, LiveGreen)
+                                            )
+                                        )
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(
+                                            Brush.horizontalGradient(
+                                                colors = listOf(
+                                                    GoldContainer.copy(alpha = 0.58f),
+                                                    CardSurface
+                                                )
+                                            )
+                                        )
+                                        .padding(16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                ) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = GoldContainer,
+                                        border = BorderStroke(1.5.dp, PrimaryGold),
+                                        modifier = Modifier.size(54.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = FontAwesomeIcons.Solid.MicrophoneAlt,
+                                                contentDescription = selectedGroup.vjName,
+                                                tint = PrimaryGold,
+                                                modifier = Modifier.size(22.dp)
+                                            )
+                                        }
+                                    }
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        SilverScreenBadge(
+                                            text = "CREATOR CATALOG",
+                                            style = SilverScreenBadgeStyle.LIVE
+                                        )
+                                        Text(
+                                            text = selectedGroup.vjName,
+                                            style = MaterialTheme.typography.headlineSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = PrimaryText,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        val metaParts = buildList {
+                                            add("${selectedGroup.movies.size} ${if (selectedGroup.movies.size == 1) "Title" else "Titles"}")
+                                            if (seriesCount > 0) add("$seriesCount Series")
+                                            if (totalViews > 0L) add("${MovieStats.formatViewCount(totalViews)} views")
+                                            if (weightedAvg != null) {
+                                                add(String.format(Locale.US, "★ %.1f (%d)", weightedAvg, totalRatings))
+                                            }
+                                        }
+                                        Text(
+                                            text = metaParts.joinToString(" • "),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = LiveGreen,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -189,6 +289,7 @@ fun VjHubScreen(
                         movie = movie,
                         seriesSummary = seriesSummary,
                         ratingStats = ratingStats,
+                        viewCount = data.viewCountsByMovieId[movie.id] ?: 0L,
                         isFavorite = isFav,
                         downloadState = dlState,
                         onOpenDetails = { onOpenMovieDetail(movie) },
@@ -268,6 +369,7 @@ private fun VjMovieRowCard(
     movie: PublishedMovie,
     seriesSummary: SeriesSummary?,
     ratingStats: MovieRatingStats?,
+    viewCount: Long,
     isFavorite: Boolean,
     downloadState: MovieDownloadState?,
     onOpenDetails: () -> Unit,
@@ -358,42 +460,51 @@ private fun VjMovieRowCard(
                     )
                 }
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                WrappingFlowRow(
+                    horizontalSpacing = 6.dp,
+                    verticalSpacing = 5.dp
+                ) {
                     Text(
-                        text = movie.releaseYear.ifBlank { "Feature" },
+                        text = buildString {
+                            append(movie.releaseYear.ifBlank { "Feature" })
+                            if (seriesSummary == null && movie.runtimeMinutes > 0L) {
+                                append(" • ${movie.formattedRuntime}")
+                            }
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = SecondaryText
                     )
-                    if (seriesSummary == null && movie.runtimeMinutes > 0L) {
-                        Text(
-                            text = " • ${movie.formattedRuntime}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = SecondaryText
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
                     if (hasRatings) {
-                        Icon(
-                            imageVector = FontAwesomeIcons.Solid.Star,
-                            contentDescription = null,
-                            tint = PrimaryGold,
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = String.format(
-                                Locale.US,
-                                "%.1f (%d)",
-                                ratingStats?.averageRating ?: 0.0,
-                                ratingStats?.ratingCount ?: 0
-                            ),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = PrimaryText
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = FontAwesomeIcons.Solid.Star,
+                                contentDescription = null,
+                                tint = PrimaryGold,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Text(
+                                text = String.format(
+                                    Locale.US,
+                                    "%.1f (%d)",
+                                    ratingStats?.averageRating ?: 0.0,
+                                    ratingStats?.ratingCount ?: 0
+                                ),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = PrimaryText
+                            )
+                        }
                     } else {
                         SilverScreenBadge(
                             text = "HD",
                             style = SilverScreenBadgeStyle.HD
+                        )
+                    }
+                    if (viewCount > 0L) {
+                        ViewerCountPill(
+                            viewCount = viewCount,
+                            compact = true,
+                            modifier = Modifier.testTag("vj_view_count_${movie.id}")
                         )
                     }
                 }

@@ -15,6 +15,8 @@ object WhatsAppSupportHelper {
     private const val TAG = "WhatsAppSupportHelper"
     private const val SUPPORT_WHATSAPP_E164_DIGITS = "256789368436"
     private const val DEFAULT_HELP_MESSAGE = "Hello SilverScreen Support, I need help with the app."
+    private const val PUBLISH_CONTENT_MESSAGE =
+        "Hello SilverScreen, I would like to pay to feature my movie, comedy skit, music, or video content on the app."
 
     fun buildWhatsAppNativeUri(message: String = DEFAULT_HELP_MESSAGE): Uri {
         val encoded = Uri.encode(message.trim().ifBlank { DEFAULT_HELP_MESSAGE })
@@ -24,6 +26,10 @@ object WhatsAppSupportHelper {
     fun buildWhatsAppWebUrl(message: String = DEFAULT_HELP_MESSAGE): String {
         val encoded = Uri.encode(message.trim().ifBlank { DEFAULT_HELP_MESSAGE })
         return "https://wa.me/$SUPPORT_WHATSAPP_E164_DIGITS?text=$encoded"
+    }
+
+    fun openPublishInquiryChat(context: Context) {
+        openSupportChat(context, PUBLISH_CONTENT_MESSAGE)
     }
 
     fun openSupportChat(

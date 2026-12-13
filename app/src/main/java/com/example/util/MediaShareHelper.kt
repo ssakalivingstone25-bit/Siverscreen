@@ -78,4 +78,36 @@ object MediaShareHelper {
             Log.w(TAG, "Unable to open share chooser for $title", err)
         }.getOrDefault(false)
     }
+
+    fun sharePublishedTitle(
+        context: Context,
+        title: String,
+        vjName: String = "",
+        overview: String = "",
+        viewCount: Long = 0L
+    ): Boolean {
+        val lines = buildList {
+            add("Watch \"$title\" on SilverScreen!")
+            if (vjName.isNotBlank()) add("Narrated by $vjName")
+            if (viewCount > 0L) add("${com.example.model.MovieStats.formatViewCount(viewCount)} viewers watching now")
+            val snippet = overview.trim().take(160)
+            if (snippet.isNotBlank()) add(snippet)
+            add("Download or open SilverScreen to stream in HD & offline.")
+        }
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, title)
+            putExtra(Intent.EXTRA_TEXT, lines.joinToString("\n\n"))
+        }
+        return runCatching {
+            val chooser = Intent.createChooser(shareIntent, "Share \"$title\"")
+            if (context !is Activity) {
+                chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(chooser)
+            true
+        }.onFailure { err ->
+            Log.w(TAG, "Unable to share title $title", err)
+        }.getOrDefault(false)
+    }
 }

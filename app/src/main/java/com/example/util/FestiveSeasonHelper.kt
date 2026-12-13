@@ -9,7 +9,7 @@ enum class FestiveSeason(
 ) {
     CHRISTMAS_NEW_YEAR(
         title = "December Holiday Lineup",
-        subtitle = "Unwind with festive VJ movies, holiday comedies, and year-end live football.",
+        subtitle = "Unwind with festive movies, holiday comedies, and year-end live football.",
         badgeLabel = "December Festive"
     ),
     EASTER(

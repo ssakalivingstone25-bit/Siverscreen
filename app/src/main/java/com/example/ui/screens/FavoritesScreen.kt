@@ -677,9 +677,9 @@ fun FavoritesScreen(
                                     )
                                     Text(
                                         text = if (isSignedIn) {
-                                            "Tap Pick Video above to open local video files, or download VJ movies from Discover."
+                                            "Tap Pick Video above to open local video files, or download movies from Discover."
                                         } else {
-                                            "Tap Pick Video above to play local videos offline, or sign in to download VJ movies."
+                                            "Tap Pick Video above to play local videos offline, or sign in to download movies."
                                         },
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,

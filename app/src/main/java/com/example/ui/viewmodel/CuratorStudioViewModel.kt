@@ -80,7 +80,8 @@ data class CuratorStudioUiModel(
     val streamCheckState: StreamCheckState = StreamCheckState.Idle,
     val r2State: R2StudioState = R2StudioState(),
     val appUpdateInfo: com.example.model.AppUpdateInfo? = null,
-    val isPublishingUpdate: Boolean = false
+    val isPublishingUpdate: Boolean = false,
+    val viewCountsByMovieId: Map<String, Long> = emptyMap()
 )
 
 class CuratorStudioViewModel(
@@ -88,7 +89,8 @@ class CuratorStudioViewModel(
     private val publishedMovieRepository: PublishedMovieRepository,
     private val liveMatchChannelRepository: LiveMatchChannelRepository,
     private val appUpdateRepository: com.example.data.repository.AppUpdateRepository,
-    private val publisherId: String
+    private val publisherId: String,
+    private val movieStatsRepository: com.example.data.repository.MovieStatsRepository = com.example.data.repository.MovieStatsRepository(null)
 ) : ViewModel() {
 
     private val context = appContext.applicationContext
@@ -208,20 +210,28 @@ class CuratorStudioViewModel(
             emit(null)
         }
 
+    private val viewCountsSafeFlow = movieStatsRepository.observeAllViewCounts()
+        .catch { error ->
+            if (error is CancellationException) throw error
+            emit(emptyMap())
+        }
+
     private val updateFlow = combine(
         updateInfoSafeFlow,
         isPublishingUpdate,
-        liveChannelsSafeFlow
-    ) { upd, pub, channels -> Triple(upd, pub, channels) }
+        liveChannelsSafeFlow,
+        viewCountsSafeFlow
+    ) { upd, pub, channels, viewCounts -> Pair(Triple(upd, pub, channels), viewCounts) }
 
     val uiState: StateFlow<CuratorStudioUiModel> = combine(
         baseStateFlow,
         updateFlow
-    ) { base, updateTriple ->
+    ) { base, (updateTriple, viewCounts) ->
         base.copy(
             appUpdateInfo = updateTriple.first,
             isPublishingUpdate = updateTriple.second,
-            liveChannels = updateTriple.third
+            liveChannels = updateTriple.third,
+            viewCountsByMovieId = viewCounts
         )
     }.stateIn(
         scope = viewModelScope,

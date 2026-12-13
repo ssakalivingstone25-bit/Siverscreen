@@ -67,7 +67,7 @@ fun FestiveSplashAnimationOverlay(
     var visible by remember { mutableStateOf(true) }
 
     LaunchedEffect(Unit) {
-        delay(2_200L)
+        delay(1_100L)
         visible = false
         delay(320L)
         onAnimationFinished()

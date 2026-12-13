@@ -300,3 +300,38 @@ data class AppUpdateInfo(
     }
 }
 
+@Keep
+@IgnoreExtraProperties
+data class MovieStats(
+    @DocumentId val id: String = "",
+    val movieId: String = "",
+    val viewCount: Long = 0L,
+    @get:PropertyName("isPublic")
+    @PropertyName("isPublic")
+    val isPublic: Boolean = true,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    companion object {
+        fun createPayload(movieId: String): Map<String, Any> = mapOf(
+            "movieId" to movieId,
+            "viewCount" to 1L,
+            "isPublic" to true,
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+
+        fun formatViewCount(count: Long): String {
+            val safe = count.coerceAtLeast(0L)
+            return when {
+                safe >= 1_000_000L -> {
+                    val m = safe / 100_000L
+                    if (m % 10L == 0L) "${m / 10L}M" else "${m / 10L}.${m % 10L}M"
+                }
+                safe >= 1_000L -> {
+                    val k = safe / 100L
+                    if (k % 10L == 0L) "${k / 10L}K" else "${k / 10L}.${k % 10L}K"
+                }
+                else -> safe.toString()
+            }
+        }
+    }
+}

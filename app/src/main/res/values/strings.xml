@@ -27,6 +27,8 @@
     <string name="terms_of_service_subtitle">Read our service, trial, ads &amp; streaming terms</string>
     <string name="action_whatsapp_support">WhatsApp Support</string>
     <string name="cd_whatsapp_support">Chat with SilverScreen Support on WhatsApp</string>
+    <string name="action_whatsapp_publish_content">Post Your Content (WhatsApp)</string>
+    <string name="subtitle_whatsapp_publish_content">Feature movies, comedy skits, music &amp; videos</string>
     <string name="search_placeholder">Search movies, VJs, genres...</string>
     <string name="cd_flip_camera">Flip camera lens</string>
     <string name="cd_mic_toggle">Toggle microphone</string>

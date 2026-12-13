@@ -68,6 +68,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -84,9 +85,11 @@ import com.example.data.remote.R2UploadTarget
 import com.example.data.remote.StreamCheckState
 import com.example.data.remote.StreamUrlValidator
 import com.example.model.LiveMatchChannel
+import com.example.model.MovieStats
 import com.example.model.PublishedMovie
 import com.example.model.SeriesGrouping
 import com.example.ui.components.PosterFallback
+import com.example.ui.components.ViewerCountPill
 import com.example.ui.theme.CardSurface
 import com.example.ui.theme.CharcoalBorder
 import com.example.ui.theme.ElevatedSurface
@@ -292,7 +295,8 @@ fun CuratorStudioScreen(
                             Text(
                                 text = "${uiState.studioMovies.count { it.isPublished }} live • ${uiState.studioMovies.size} total",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = SecondaryText
+                                fontWeight = FontWeight.SemiBold,
+                                color = LiveGreen
                             )
                         }
                     }
@@ -338,65 +342,209 @@ fun CuratorStudioScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item(key = "studio_banner") {
+                val liveCount = uiState.studioMovies.count { it.isPublished }
+                val draftCount = uiState.studioMovies.count { !it.isPublished }
+                val seriesCount = uiState.studioMovies.count { it.isSeries }
+                val totalStudioViews = uiState.studioMovies
+                    .distinctBy { it.id }
+                    .sumOf { uiState.viewCountsByMovieId[it.id] ?: 0L }
                 Card(
                     shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = CardSurface),
-                    border = BorderStroke(1.dp, SubtleGold)
+                    border = BorderStroke(1.dp, PrimaryGold.copy(alpha = 0.58f))
                 ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = FontAwesomeIcons.Solid.BroadcastTower,
-                                contentDescription = null,
-                                tint = PrimaryGold,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = "Publish Watchable Movies",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = PrimaryText
-                            )
-                        }
-                        Text(
-                            text = "Upload movies directly from your device. Auto-detects runtime and generates gorgeous posters & backdrops instantly.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = SecondaryText
-                        )
-                        Button(
-                            onClick = {
-                                editingMovie = null
-                                prefilledSeriesTemplate = null
-                                prefilledTitle = ""
-                                prefilledStreamUrl = ""
-                                prefilledPosterUrl = ""
-                                prefilledBackdropUrl = ""
-                                prefilledRuntimeSeconds = 0L
-                                onResetStreamCheck()
-                                onResetR2UploadState()
-                                showEditor = true
-                            },
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = PrimaryGold,
-                                contentColor = PrimaryBackground
-                            ),
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Box(
                             modifier = Modifier
-                                .height(48.dp)
-                                .testTag("studio_publish_cta")
+                                .fillMaxWidth()
+                                .height(3.dp)
+                                .background(
+                                    Brush.horizontalGradient(
+                                        colors = listOf(PrimaryGold, LiveGreen)
+                                    )
+                                )
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    Brush.horizontalGradient(
+                                        colors = listOf(
+                                            GoldContainer.copy(alpha = 0.52f),
+                                            CardSurface
+                                        )
+                                    )
+                                )
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Icon(
-                                imageVector = FontAwesomeIcons.Solid.Plus,
-                                contentDescription = null,
-                                modifier = Modifier.size(14.dp)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = FontAwesomeIcons.Solid.BroadcastTower,
+                                    contentDescription = null,
+                                    tint = PrimaryGold,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "Creator Distribution Studio",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = PrimaryText
+                                )
+                            }
+                            Text(
+                                text = "Publish HD films, series, and live broadcasts straight to SilverScreen viewers with auto-detected runtime and instant artwork.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = SecondaryText
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Add & Publish Movie", fontWeight = FontWeight.SemiBold)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = LiveGreenContainer.copy(alpha = 0.72f),
+                                    border = BorderStroke(1.dp, LiveGreen.copy(alpha = 0.55f)),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Text(
+                                            text = liveCount.toString(),
+                                            style = MaterialTheme.typography.titleLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = LiveGreen
+                                        )
+                                        Text(
+                                            text = "Live",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = PrimaryText
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = GoldContainer.copy(alpha = 0.85f),
+                                    border = BorderStroke(1.dp, SubtleGold),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Text(
+                                            text = draftCount.toString(),
+                                            style = MaterialTheme.typography.titleLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = PrimaryGold
+                                        )
+                                        Text(
+                                            text = "Drafts",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = PrimaryText
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = ElevatedSurface,
+                                    border = BorderStroke(1.dp, CharcoalBorder),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Text(
+                                            text = seriesCount.toString(),
+                                            style = MaterialTheme.typography.titleLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = PrimaryText
+                                        )
+                                        Text(
+                                            text = "Series",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = SecondaryText
+                                        )
+                                    }
+                                }
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = LiveGreenContainer.copy(alpha = 0.45f),
+                                border = BorderStroke(1.dp, LiveGreen.copy(alpha = 0.42f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("studio_total_views_banner")
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = FontAwesomeIcons.Solid.Eye,
+                                            contentDescription = "Total live views",
+                                            tint = LiveGreen,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Text(
+                                            text = "Total Live Views",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = PrimaryText
+                                        )
+                                    }
+                                    Text(
+                                        text = MovieStats.formatViewCount(totalStudioViews),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = LiveGreen
+                                    )
+                                }
+                            }
+                            Button(
+                                onClick = {
+                                    editingMovie = null
+                                    prefilledSeriesTemplate = null
+                                    prefilledTitle = ""
+                                    prefilledStreamUrl = ""
+                                    prefilledPosterUrl = ""
+                                    prefilledBackdropUrl = ""
+                                    prefilledRuntimeSeconds = 0L
+                                    onResetStreamCheck()
+                                    onResetR2UploadState()
+                                    showEditor = true
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = PrimaryGold,
+                                    contentColor = PrimaryBackground
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("studio_publish_cta")
+                            ) {
+                                Icon(
+                                    imageVector = FontAwesomeIcons.Solid.Plus,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Add & Publish Movie", fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }
@@ -627,9 +775,13 @@ fun CuratorStudioScreen(
                     }
                 }
             } else {
-                items(filteredStudioMovies, key = { it.id }) { movie ->
+                items(
+                    items = filteredStudioMovies.distinctBy { it.id.ifBlank { "${it.title}_${it.streamUrl}" } },
+                    key = { it.id.ifBlank { "${it.title}_${it.streamUrl}" } }
+                ) { movie ->
                     StudioMovieItemCard(
                         movie = movie,
+                        viewCount = uiState.viewCountsByMovieId[movie.id] ?: 0L,
                         onTestPlay = { onTestPlay(movie) },
                         onEdit = {
                             editingMovie = movie
@@ -878,6 +1030,7 @@ fun CuratorStudioScreen(
 @Composable
 private fun StudioMovieItemCard(
     movie: PublishedMovie,
+    viewCount: Long = 0L,
     onTestPlay: () -> Unit,
     onEdit: () -> Unit,
     onAddNextEpisode: () -> Unit,
@@ -943,6 +1096,12 @@ private fun StudioMovieItemCard(
                             fontWeight = FontWeight.Medium
                         )
                     }
+
+                    ViewerCountPill(
+                        viewCount = viewCount,
+                        compact = true,
+                        modifier = Modifier.testTag("studio_view_count_${movie.id}")
+                    )
 
                     if (movie.isSeries) {
                         Surface(

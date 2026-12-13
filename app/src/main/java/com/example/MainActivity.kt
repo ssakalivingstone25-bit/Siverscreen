@@ -76,6 +76,7 @@ import com.example.data.repository.LiveNewsBroadcastRepository
 import com.example.data.repository.LiveRadioRepository
 import com.example.data.repository.MembershipRepository
 import com.example.data.repository.MovieRatingsRepository
+import com.example.data.repository.MovieStatsRepository
 import com.example.data.repository.NewsRepository
 import com.example.data.repository.PublishedMovieRepository
 import com.example.data.repository.WatchPartyRepository
@@ -439,12 +440,12 @@ fun SilverScreenRoot(
                 FirebaseFirestore.getInstance()
             }
         }.getOrElse {
-            runCatching { FirebaseFirestore.getInstance() }.getOrNull()
-                ?: FirebaseFirestore.getInstance()
+            FirebaseFirestore.getInstance()
         }
     }
     val publishedMovieRepository = remember(firestore) { PublishedMovieRepository(firestore) }
     val movieRatingsRepository = remember(firestore) { MovieRatingsRepository(firestore) }
+    val movieStatsRepository = remember(firestore) { MovieStatsRepository(firestore) }
     val favoritesRepository = remember(firestore) { FavoritesRepository(firestore) }
     val appUpdateRepository = remember(firestore) { AppUpdateRepository(firestore) }
     val liveMatchChannelRepository = remember(firestore) { LiveMatchChannelRepository(firestore) }
@@ -728,6 +729,7 @@ fun SilverScreenRoot(
                     credentialManager = credentialManager,
                     publishedMovieRepository = publishedMovieRepository,
                     movieRatingsRepository = movieRatingsRepository,
+                    movieStatsRepository = movieStatsRepository,
                     favoritesRepository = favoritesRepository,
                     appUpdateRepository = appUpdateRepository,
                     liveMatchChannelRepository = liveMatchChannelRepository,
@@ -1038,6 +1040,7 @@ private fun SilverScreenAppShell(
     credentialManager: CredentialManager,
     publishedMovieRepository: PublishedMovieRepository,
     movieRatingsRepository: MovieRatingsRepository,
+    movieStatsRepository: MovieStatsRepository,
     favoritesRepository: FavoritesRepository,
     appUpdateRepository: AppUpdateRepository,
     liveMatchChannelRepository: LiveMatchChannelRepository,
@@ -1091,7 +1094,8 @@ private fun SilverScreenAppShell(
                     movieRatingsRepository = movieRatingsRepository,
                     favoritesRepository = favoritesRepository,
                     currentUserId = uid,
-                    currentUserEmail = userEmail
+                    currentUserEmail = userEmail,
+                    movieStatsRepository = movieStatsRepository
                 )
             }
         }
@@ -1119,7 +1123,8 @@ private fun SilverScreenAppShell(
                     publishedMovieRepository = publishedMovieRepository,
                     movieRatingsRepository = movieRatingsRepository,
                     favoritesRepository = favoritesRepository,
-                    currentUserId = uid
+                    currentUserId = uid,
+                    movieStatsRepository = movieStatsRepository
                 )
             }
         }
@@ -1448,6 +1453,11 @@ private fun SilverScreenAppShell(
     }
 
     val handleWatchMovie: (PublishedMovie) -> Unit = { movie ->
+        if (movie.id.isNotBlank()) {
+            scope.launch(Dispatchers.IO) {
+                movieStatsRepository.recordView(movie.id)
+            }
+        }
         if (RadioAudioManager.isAudioMediaUri(movie.streamUrl)) {
             RadioAudioManager.playOnlineAudioTrack(appContext, movie)
             runCatching {
@@ -1529,7 +1539,8 @@ private fun SilverScreenAppShell(
             floatingActionButton = {
                 if (!isFullBleedScreen) {
                     WhatsAppSupportWidget(
-                        onClick = { WhatsAppSupportHelper.openSupportChat(context) }
+                        onClick = { WhatsAppSupportHelper.openSupportChat(context) },
+                        onPublishInquiryClick = { WhatsAppSupportHelper.openPublishInquiryChat(context) }
                     )
                 }
             },
@@ -1801,6 +1812,11 @@ private fun SilverScreenAppShell(
                                         (entry.movieId.isNotBlank() && movie.id == entry.movieId) ||
                                             movie.streamUrl == entry.streamUrl
                                     } ?: entry.toPublishedMovie()
+                                    if (resolvedMovie.id.isNotBlank()) {
+                                        scope.launch(Dispatchers.IO) {
+                                            movieStatsRepository.recordView(resolvedMovie.id)
+                                        }
+                                    }
                                     requirePremiumAccess(
                                         resolvedMovie.title.ifBlank { "Continue Watching" },
                                         PendingPremiumAction.WatchMovie(resolvedMovie, entry.positionMs)
@@ -2095,7 +2111,8 @@ private fun SilverScreenAppShell(
                                             movieRatingsRepository = movieRatingsRepository,
                                             favoritesRepository = favoritesRepository,
                                             currentUserId = uid,
-                                            watchPartyRepository = watchPartyRepository
+                                            watchPartyRepository = watchPartyRepository,
+                                            movieStatsRepository = movieStatsRepository
                                         )
                                     }
                                 }
@@ -2168,7 +2185,8 @@ private fun SilverScreenAppShell(
                                             publishedMovieRepository = publishedMovieRepository,
                                             liveMatchChannelRepository = liveMatchChannelRepository,
                                             appUpdateRepository = appUpdateRepository,
-                                            publisherId = uid
+                                            publisherId = uid,
+                                            movieStatsRepository = movieStatsRepository
                                         )
                                     }
                                 }

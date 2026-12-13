@@ -84,6 +84,8 @@ import com.example.ui.components.SilverScreenModeTab
 import com.example.ui.components.SilverScreenModeTabs
 import com.example.ui.components.SilverScreenPrimaryButton
 import com.example.ui.components.TrialStatusBannerCard
+import com.example.ui.components.ViewerCountPill
+import com.example.ui.components.WrappingFlowRow
 import com.example.ui.theme.CardSurface
 import com.example.ui.theme.CharcoalBorder
 import com.example.ui.theme.ElevatedSurface
@@ -166,7 +168,7 @@ fun DiscoverScreen(
         listOf(
             SilverScreenModeTab(
                 id = DiscoverTabMode.VJ_MOVIES.id,
-                label = "VJ Movies",
+                label = "Movies",
                 icon = FontAwesomeIcons.Solid.Film,
                 badgeText = if (vjCount > 0) vjCount.toString() else null,
                 testTag = "discover_mode_vj_movies"
@@ -348,7 +350,7 @@ fun DiscoverScreen(
                                     contentPadding = PaddingValues(horizontal = 16.dp),
                                     pageSpacing = 12.dp
                                 ) { page ->
-                                    val movie = data.featuredMovies[page]
+                                    val movie = data.featuredMovies.getOrNull(page) ?: return@HorizontalPager
                                     val isFav = movie.id in data.favoriteMovieIds
                                     val dlState = downloads[movie.id]
                                     val stats = data.ratingStatsByMovieId[movie.id]
@@ -357,6 +359,7 @@ fun DiscoverScreen(
                                         movie = movie,
                                         seriesSummary = seriesSummary,
                                         ratingStats = stats,
+                                        viewCount = data.viewCountsByMovieId[movie.id] ?: 0L,
                                         isFavorite = isFav,
                                         downloadState = dlState,
                                         onCardClick = { onOpenMovieDetail(movie) },
@@ -383,11 +386,11 @@ fun DiscoverScreen(
                                             Box(
                                                 modifier = Modifier
                                                     .padding(horizontal = 3.dp)
-                                                    .height(6.dp)
-                                                    .width(if (selected) 22.dp else 6.dp)
+                                                    .height(5.dp)
+                                                    .width(if (selected) 26.dp else 7.dp)
                                                     .clip(CircleShape)
                                                     .background(
-                                                        if (selected) PrimaryGold else CharcoalBorder
+                                                        if (selected) PrimaryGold else LiveGreen.copy(alpha = 0.35f)
                                                     )
                                             )
                                         }
@@ -405,6 +408,15 @@ fun DiscoverScreen(
                                 onRemove = onRemoveContinueWatching
                             )
                         }
+                    }
+
+                    item(key = "discover_pulse_shortcuts") {
+                        PulseQuickAccessRow(
+                            onOpenFootballHub = onOpenFootballHub,
+                            onOpenNews = onOpenNews,
+                            onOpenRadio = onOpenRadioHub,
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        )
                     }
 
                     if (data.availableGenres.isNotEmpty()) {
@@ -486,6 +498,7 @@ fun DiscoverScreen(
                                 movies = data.filteredMovies,
                                 seriesSummariesByMovieId = data.seriesSummariesByMovieId,
                                 ratingStatsByMovieId = data.ratingStatsByMovieId,
+                                viewCountsByMovieId = data.viewCountsByMovieId,
                                 favoriteMovieIds = data.favoriteMovieIds,
                                 onMovieClick = onOpenMovieDetail,
                                 onToggleFavorite = onToggleFavorite
@@ -495,8 +508,8 @@ fun DiscoverScreen(
                         item(key = "recently_uploaded_shelf") {
                             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 SectionHeader(
-                                    title = "Recently Uploaded",
-                                    subtitle = "Watch online free or download for offline playback"
+                                    title = "Trending & New Releases",
+                                    subtitle = "Stream HD online or download for offline viewing"
                                 )
                                 LazyRow(
                                     contentPadding = PaddingValues(horizontal = 16.dp),
@@ -509,6 +522,7 @@ fun DiscoverScreen(
                                             movie = movie,
                                             seriesSummary = data.seriesSummariesByMovieId[movie.id],
                                             ratingStats = data.ratingStatsByMovieId[movie.id],
+                                            viewCount = data.viewCountsByMovieId[movie.id] ?: 0L,
                                             isFavorite = isFav,
                                             downloadState = dlState,
                                             onWatchNow = { onWatchMovie(movie) },
@@ -530,11 +544,12 @@ fun DiscoverScreen(
                         if (data.topRatedMovies.isNotEmpty()) {
                             item(key = "top_rated_shelf") {
                                 PublishedPosterShelf(
-                                    title = "Top Rated by Viewers",
-                                    subtitle = "Live ratings from SilverScreen viewers",
+                                    title = "Top Rated Movies",
+                                    subtitle = "Highest rated by SilverScreen viewers",
                                     movies = data.topRatedMovies,
                                     seriesSummariesByMovieId = data.seriesSummariesByMovieId,
                                     ratingStatsByMovieId = data.ratingStatsByMovieId,
+                                    viewCountsByMovieId = data.viewCountsByMovieId,
                                     favoriteMovieIds = data.favoriteMovieIds,
                                     onMovieClick = onOpenMovieDetail,
                                     onToggleFavorite = onToggleFavorite
@@ -546,8 +561,8 @@ fun DiscoverScreen(
                             item(key = "vj_narrators_strip") {
                                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     SectionHeader(
-                                        title = "Featured VJs",
-                                        subtitle = "Browse films by narrator"
+                                        title = "Featured Narrators",
+                                        subtitle = "Explore movies by narrator"
                                     )
                                     LazyRow(
                                         contentPadding = PaddingValues(horizontal = 16.dp),
@@ -567,14 +582,14 @@ fun DiscoverScreen(
                                                     .testTag("discover_vj_chip_$vjName")
                                             ) {
                                                 Row(
-                                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
                                                     verticalAlignment = Alignment.CenterVertically,
                                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                                 ) {
                                                     Surface(
                                                         shape = CircleShape,
                                                         color = GoldContainer,
-                                                        border = BorderStroke(1.dp, SubtleGold.copy(alpha = 0.7f)),
+                                                        border = BorderStroke(1.dp, PrimaryGold.copy(alpha = 0.7f)),
                                                         modifier = Modifier.size(36.dp)
                                                     ) {
                                                         Box(contentAlignment = Alignment.Center) {
@@ -590,12 +605,14 @@ fun DiscoverScreen(
                                                         Text(
                                                             text = vjName,
                                                             style = MaterialTheme.typography.titleSmall,
+                                                            fontWeight = FontWeight.Bold,
                                                             color = PrimaryText
                                                         )
                                                         Text(
                                                             text = "$count ${if (count == 1) "Movie" else "Movies"}",
                                                             style = MaterialTheme.typography.labelSmall,
-                                                            color = PrimaryGold
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            color = LiveGreen
                                                         )
                                                     }
                                                 }
@@ -610,25 +627,17 @@ fun DiscoverScreen(
                             item(key = "genre_shelf_${shelf.genre.id}") {
                                 PublishedPosterShelf(
                                     title = shelf.genre.name,
-                                    subtitle = "${shelf.movies.size} uploaded ${if (shelf.movies.size == 1) "title" else "titles"}",
+                                    subtitle = "${shelf.movies.size} ${if (shelf.movies.size == 1) "movie" else "movies"} ready to watch",
                                     movies = shelf.movies,
                                     seriesSummariesByMovieId = data.seriesSummariesByMovieId,
                                     ratingStatsByMovieId = data.ratingStatsByMovieId,
+                                    viewCountsByMovieId = data.viewCountsByMovieId,
                                     favoriteMovieIds = data.favoriteMovieIds,
                                     onMovieClick = onOpenMovieDetail,
                                     onToggleFavorite = onToggleFavorite
                                 )
                             }
                         }
-                    }
-
-                    item(key = "discover_pulse_shortcuts") {
-                        PulseQuickAccessRow(
-                            onOpenFootballHub = onOpenFootballHub,
-                            onOpenNews = onOpenNews,
-                            onOpenRadio = onOpenRadioHub,
-                            modifier = Modifier.padding(horizontal = 16.dp)
-                        )
                     }
                 }
             }
@@ -830,49 +839,43 @@ private fun PulseQuickAccessRow(
     onOpenRadio: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        SectionHeader(
-            title = "Live Hub",
-            subtitle = "Matches, daily news & Uganda FM"
+        PulseShortcutTile(
+            title = "Football",
+            subtitle = "Live Scores",
+            accent = LiveGreen,
+            tintContainer = LiveGreenContainer,
+            icon = FontAwesomeIcons.Solid.Futbol,
+            onClick = onOpenFootballHub,
+            modifier = Modifier
+                .weight(1f)
+                .testTag("discover_football_hub_card")
         )
-        Row(
-            modifier = modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            PulseShortcutTile(
-                title = "Football",
-                subtitle = "Scores & Clips",
-                accent = LiveGreen,
-                icon = FontAwesomeIcons.Solid.Futbol,
-                onClick = onOpenFootballHub,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("discover_football_hub_card")
-            )
-            PulseShortcutTile(
-                title = "News",
-                subtitle = "Headlines & TV",
-                accent = PrimaryGold,
-                icon = FontAwesomeIcons.Solid.Newspaper,
-                onClick = onOpenNews,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("discover_daily_news_card")
-            )
-            PulseShortcutTile(
-                title = "Radio FM",
-                subtitle = "Live Audio",
-                accent = PrimaryGold,
-                icon = FontAwesomeIcons.Solid.BroadcastTower,
-                onClick = onOpenRadio,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("discover_uganda_radio_card")
-            )
-        }
+        PulseShortcutTile(
+            title = "News",
+            subtitle = "TV & Press",
+            accent = PrimaryGold,
+            tintContainer = GoldContainer,
+            icon = FontAwesomeIcons.Solid.Newspaper,
+            onClick = onOpenNews,
+            modifier = Modifier
+                .weight(1f)
+                .testTag("discover_daily_news_card")
+        )
+        PulseShortcutTile(
+            title = "Radio FM",
+            subtitle = "Uganda Live",
+            accent = LiveGreen,
+            tintContainer = LiveGreenContainer,
+            icon = FontAwesomeIcons.Solid.BroadcastTower,
+            onClick = onOpenRadio,
+            modifier = Modifier
+                .weight(1f)
+                .testTag("discover_uganda_radio_card")
+        )
     }
 }
 
@@ -881,6 +884,7 @@ private fun PulseShortcutTile(
     title: String,
     subtitle: String,
     accent: Color,
+    tintContainer: Color,
     icon: ImageVector,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -888,48 +892,50 @@ private fun PulseShortcutTile(
     Card(
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = CardSurface),
-        border = BorderStroke(1.dp, CharcoalBorder),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.38f)),
         modifier = modifier
             .minimumInteractiveComponentSize()
             .clickable { onClick() }
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+                .padding(horizontal = 10.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = ElevatedSurface,
-                border = BorderStroke(1.dp, CharcoalBorder),
-                modifier = Modifier.size(36.dp)
+                shape = RoundedCornerShape(9.dp),
+                color = tintContainer,
+                border = BorderStroke(1.dp, accent.copy(alpha = 0.5f)),
+                modifier = Modifier.size(32.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = icon,
                         contentDescription = title,
                         tint = accent,
-                        modifier = Modifier.size(15.dp)
+                        modifier = Modifier.size(13.dp)
                     )
                 }
             }
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = PrimaryText,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.labelSmall,
-                color = SecondaryText,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = PrimaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = accent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
@@ -1114,79 +1120,91 @@ private fun CuratorStudioBannerCard(
     Card(
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = CardSurface),
-        border = BorderStroke(1.dp, SubtleGold),
+        border = BorderStroke(1.dp, PrimaryGold.copy(alpha = 0.52f)),
         modifier = modifier
             .fillMaxWidth()
             .testTag("discover_curator_studio_card")
             .clickable { onOpenStudio() }
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.horizontalGradient(
-                        colors = listOf(
-                            GoldContainer.copy(alpha = 0.55f),
-                            CardSurface
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.5.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(PrimaryGold, LiveGreen)
                         )
                     )
-                )
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = GoldContainer,
-                border = BorderStroke(1.dp, SubtleGold),
-                modifier = Modifier.size(42.dp)
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(
+                                GoldContainer.copy(alpha = 0.65f),
+                                CardSurface
+                            )
+                        )
+                    )
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = FontAwesomeIcons.Solid.Video,
-                        contentDescription = null,
-                        tint = PrimaryGold,
-                        modifier = Modifier.size(18.dp)
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = GoldContainer,
+                    border = BorderStroke(1.dp, PrimaryGold.copy(alpha = 0.65f)),
+                    modifier = Modifier.size(42.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = FontAwesomeIcons.Solid.Video,
+                            contentDescription = null,
+                            tint = PrimaryGold,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = "Curator Studio",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = PrimaryText
+                    )
+                    Text(
+                        text = if (publishedCount == 0) {
+                            "Publish & distribute your first film or live stream"
+                        } else {
+                            "$publishedCount live ${if (publishedCount == 1) "title" else "titles"} • Distribute & manage"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SecondaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text(
-                    text = "Curator Studio",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = PrimaryText
-                )
-                Text(
-                    text = if (publishedCount == 0) {
-                        "Upload & manage your first movie stream"
-                    } else {
-                        "$publishedCount live ${if (publishedCount == 1) "film" else "films"} • Upload & manage"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = SecondaryText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Button(
-                onClick = onOpenStudio,
-                shape = RoundedCornerShape(10.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = PrimaryGold,
-                    contentColor = PrimaryBackground
-                ),
-                contentPadding = PaddingValues(horizontal = 14.dp),
-                modifier = Modifier.height(42.dp)
-            ) {
-                Text(
-                    text = "Studio",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold
-                )
+                Button(
+                    onClick = onOpenStudio,
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = PrimaryGold,
+                        contentColor = PrimaryBackground
+                    ),
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    modifier = Modifier.height(48.dp)
+                ) {
+                    Text(
+                        text = "Studio",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
         }
     }
@@ -1197,6 +1215,7 @@ private fun FeaturedMovieHeroBanner(
     movie: PublishedMovie,
     seriesSummary: SeriesSummary?,
     ratingStats: MovieRatingStats?,
+    viewCount: Long,
     isFavorite: Boolean,
     downloadState: MovieDownloadState?,
     onCardClick: () -> Unit,
@@ -1211,12 +1230,12 @@ private fun FeaturedMovieHeroBanner(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .height(304.dp)
+            .height(332.dp)
             .testTag("hero_movie_${movie.id}")
             .clickable { onCardClick() },
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = CardSurface),
-        border = BorderStroke(1.dp, SubtleGold)
+        border = BorderStroke(1.2.dp, PrimaryGold.copy(alpha = 0.65f))
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             val imageUrl = movie.effectiveBackdropUrl
@@ -1233,35 +1252,33 @@ private fun FeaturedMovieHeroBanner(
                 PosterFallback(movie.title)
             }
 
+            // Crisp bottom-only scrim so the movie artwork stays clear and unobstructed
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(
-                                PrimaryBackground.copy(alpha = 0.16f),
-                                PrimaryBackground.copy(alpha = 0.56f),
-                                PrimaryBackground.copy(alpha = 0.96f)
-                            )
+                            0.0f to PrimaryBackground.copy(alpha = 0.25f),
+                            0.28f to Color.Transparent,
+                            0.55f to PrimaryBackground.copy(alpha = 0.42f),
+                            0.80f to PrimaryBackground.copy(alpha = 0.88f),
+                            1.0f to PrimaryBackground.copy(alpha = 0.98f)
                         )
                     )
             )
 
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val glowCenter = Offset(size.width * 0.18f, size.height * 0.72f)
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            PrimaryGold.copy(alpha = 0.14f),
-                            Color.Transparent
-                        ),
-                        center = glowCenter,
-                        radius = size.maxDimension * 0.52f
-                    ),
-                    center = glowCenter,
-                    radius = size.maxDimension * 0.52f
-                )
-            }
+            // Signature yellow-to-green accent line along bottom edge
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(2.5.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(PrimaryGold, LiveGreen)
+                        )
+                    )
+            )
 
             Row(
                 modifier = Modifier
@@ -1277,24 +1294,71 @@ private fun FeaturedMovieHeroBanner(
                     leadingIcon = FontAwesomeIcons.Solid.BroadcastTower
                 )
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                IconButton(
+                    onClick = onToggleFavorite,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("hero_favorite_${movie.id}")
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
+                        shape = CircleShape,
+                        color = PrimaryBackground.copy(alpha = 0.88f),
+                        border = BorderStroke(
+                            1.dp,
+                            if (isFavorite) PrimaryGold.copy(alpha = 0.6f) else CharcoalBorder
+                        ),
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (isFavorite) FontAwesomeIcons.Solid.Heart else FontAwesomeIcons.Regular.Heart,
+                                contentDescription = if (isFavorite) "Remove from Favorites" else "Add to Favorites",
+                                tint = if (isFavorite) PrimaryGold else PrimaryText,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 16.dp)
+            ) {
+                WrappingFlowRow(
+                    horizontalSpacing = 8.dp,
+                    verticalSpacing = 6.dp
+                ) {
+                    SilverScreenBadge(
+                        text = "FEATURED",
+                        style = SilverScreenBadgeStyle.PREMIERE
+                    )
+                    val metaPill = listOfNotNull(
+                        movie.releaseYear.takeIf { it.isNotBlank() },
+                        if (!movie.isSeries && seriesSummary == null && movie.runtimeMinutes > 0L) movie.formattedRuntime else null
+                    ).joinToString(" • ")
+                    if (metaPill.isNotBlank()) {
+                        SilverScreenBadge(
+                            text = metaPill,
+                            style = SilverScreenBadgeStyle.HD
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(7.dp),
                         color = PrimaryBackground.copy(alpha = 0.88f),
                         border = BorderStroke(1.dp, CharcoalBorder)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                         ) {
                             Icon(
                                 imageVector = FontAwesomeIcons.Solid.Star,
                                 contentDescription = null,
                                 tint = PrimaryGold,
-                                modifier = Modifier.size(11.dp)
+                                modifier = Modifier.size(10.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
@@ -1308,58 +1372,17 @@ private fun FeaturedMovieHeroBanner(
                                 } else {
                                     "New"
                                 },
-                                style = MaterialTheme.typography.labelMedium,
-                                color = PrimaryText
+                                style = MaterialTheme.typography.labelSmall,
+                                color = PrimaryText,
+                                fontWeight = FontWeight.Bold
                             )
                         }
                     }
-
-                    IconButton(
-                        onClick = onToggleFavorite,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("hero_favorite_${movie.id}")
-                    ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = PrimaryBackground.copy(alpha = 0.88f),
-                            border = BorderStroke(
-                                1.dp,
-                                if (isFavorite) PrimaryGold.copy(alpha = 0.6f) else CharcoalBorder
-                            ),
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = if (isFavorite) FontAwesomeIcons.Solid.Heart else FontAwesomeIcons.Regular.Heart,
-                                    contentDescription = if (isFavorite) "Remove from Favorites" else "Add to Favorites",
-                                    tint = if (isFavorite) PrimaryGold else PrimaryText,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth()
-                    .padding(16.dp)
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    SilverScreenBadge(
-                        text = "FEATURED PREMIERE",
-                        style = SilverScreenBadgeStyle.FEATURED
-                    )
-                    if (seriesSummary != null) {
-                        SilverScreenBadge(
-                            text = seriesSummary.formattedBadge,
-                            style = SilverScreenBadgeStyle.SERIES
+                    if (viewCount > 0L) {
+                        ViewerCountPill(
+                            viewCount = viewCount,
+                            compact = true,
+                            modifier = Modifier.testTag("hero_view_count_${movie.id}")
                         )
                     }
                 }
@@ -1367,22 +1390,23 @@ private fun FeaturedMovieHeroBanner(
                 Text(
                     text = movie.title,
                     style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
                     color = PrimaryText,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 if (movie.overview.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(3.dp))
                     Text(
                         text = movie.overview,
                         style = MaterialTheme.typography.bodySmall,
                         color = SecondaryText,
-                        maxLines = 2,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                Spacer(modifier = Modifier.height(14.dp))
-                if (seriesSummary != null) {
+                Spacer(modifier = Modifier.height(12.dp))
+                if (seriesSummary != null || movie.isSeries) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -1410,10 +1434,10 @@ private fun FeaturedMovieHeroBanner(
 
                         OutlinedButton(
                             onClick = onWatchOnline,
-                            border = BorderStroke(1.dp, SubtleGold),
+                            border = BorderStroke(1.dp, LiveGreen.copy(alpha = 0.75f)),
                             colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = SecondaryBackground.copy(alpha = 0.85f),
-                                contentColor = PrimaryGold
+                                containerColor = LiveGreenContainer.copy(alpha = 0.9f),
+                                contentColor = LiveGreenText
                             ),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
@@ -1424,10 +1448,11 @@ private fun FeaturedMovieHeroBanner(
                             Icon(
                                 imageVector = FontAwesomeIcons.Solid.Play,
                                 contentDescription = null,
+                                tint = LiveGreen,
                                 modifier = Modifier.size(12.dp)
                             )
                             Spacer(modifier = Modifier.width(7.dp))
-                            Text("Watch S${movie.seasonNumber} E${movie.episodeNumber}", maxLines = 1)
+                            Text("Play", fontWeight = FontWeight.Bold, maxLines = 1)
                         }
                     }
                 } else {
@@ -1504,6 +1529,7 @@ private fun PublishedMovieWatchCard(
     movie: PublishedMovie,
     seriesSummary: SeriesSummary?,
     ratingStats: MovieRatingStats?,
+    viewCount: Long,
     isFavorite: Boolean,
     downloadState: MovieDownloadState?,
     onWatchNow: () -> Unit,
@@ -1548,10 +1574,9 @@ private fun PublishedMovieWatchCard(
                         .fillMaxSize()
                         .background(
                             Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.Transparent,
-                                    PrimaryBackground.copy(alpha = 0.62f)
-                                )
+                                0.0f to Color.Transparent,
+                                0.6f to Color.Transparent,
+                                1.0f to PrimaryBackground.copy(alpha = 0.68f)
                             )
                         )
                 )
@@ -1560,7 +1585,7 @@ private fun PublishedMovieWatchCard(
                     Surface(
                         shape = RoundedCornerShape(7.dp),
                         color = PrimaryBackground.copy(alpha = 0.9f),
-                        border = BorderStroke(1.dp, CharcoalBorder),
+                        border = BorderStroke(1.dp, PrimaryGold.copy(alpha = 0.5f)),
                         modifier = Modifier
                             .align(Alignment.TopStart)
                             .padding(10.dp)
@@ -1635,13 +1660,6 @@ private fun PublishedMovieWatchCard(
                 modifier = Modifier.padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (seriesSummary != null) {
-                    SilverScreenBadge(
-                        text = seriesSummary.compactBadge,
-                        style = SilverScreenBadgeStyle.SERIES
-                    )
-                }
-
                 Text(
                     text = movie.title,
                     style = MaterialTheme.typography.titleMedium,
@@ -1650,11 +1668,10 @@ private fun PublishedMovieWatchCard(
                     overflow = TextOverflow.Ellipsis
                 )
 
-                val meta = if (seriesSummary != null) {
+                val meta = if (seriesSummary != null || movie.isSeries) {
                     listOfNotNull(
                         movie.releaseYear.takeIf { it.isNotBlank() },
-                        if (seriesSummary.seasonCount > 1) "${seriesSummary.seasonCount} Seasons" else "Season ${seriesSummary.seasonNumbers.firstOrNull() ?: 1}",
-                        "${seriesSummary.episodeCount} ${if (seriesSummary.episodeCount == 1) "Episode" else "Episodes"}"
+                        "HD Series"
                     ).joinToString(" • ")
                 } else {
                     listOfNotNull(
@@ -1663,17 +1680,32 @@ private fun PublishedMovieWatchCard(
                     ).joinToString(" • ")
                 }
 
-                if (meta.isNotBlank()) {
-                    Text(
-                        text = meta,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = SecondaryText,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                if (meta.isNotBlank() || viewCount > 0L) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = meta.ifBlank { "HD" },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SecondaryText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (viewCount > 0L) {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            ViewerCountPill(
+                                viewCount = viewCount,
+                                compact = true,
+                                modifier = Modifier.testTag("watch_card_view_count_${movie.id}")
+                            )
+                        }
+                    }
                 }
 
-                if (seriesSummary != null) {
+                if (seriesSummary != null || movie.isSeries) {
                     Button(
                         onClick = onOpenDetails,
                         colors = ButtonDefaults.buttonColors(
@@ -1694,7 +1726,7 @@ private fun PublishedMovieWatchCard(
                         )
                         Spacer(modifier = Modifier.width(7.dp))
                         Text(
-                            text = "View Seasons & Episodes",
+                            text = "Episodes",
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -1784,6 +1816,7 @@ private fun PublishedPosterShelf(
     movies: List<PublishedMovie>,
     seriesSummariesByMovieId: Map<String, SeriesSummary> = emptyMap(),
     ratingStatsByMovieId: Map<String, MovieRatingStats>,
+    viewCountsByMovieId: Map<String, Long> = emptyMap(),
     favoriteMovieIds: Set<String>,
     onMovieClick: (PublishedMovie) -> Unit,
     onToggleFavorite: (PublishedMovie, Boolean) -> Unit
@@ -1799,6 +1832,7 @@ private fun PublishedPosterShelf(
                     movie = movie,
                     seriesSummary = seriesSummariesByMovieId[movie.id],
                     ratingStats = ratingStatsByMovieId[movie.id],
+                    viewCount = viewCountsByMovieId[movie.id] ?: 0L,
                     isFavorite = movie.id in favoriteMovieIds,
                     onMovieClick = onMovieClick,
                     onToggleFavorite = onToggleFavorite,

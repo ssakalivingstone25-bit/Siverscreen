@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.repository.FavoritesRepository
 import com.example.data.repository.MovieRatingsRepository
+import com.example.data.repository.MovieStatsRepository
 import com.example.data.repository.PublishedMovieRepository
 import com.example.data.repository.WatchPartyRepository
 import com.example.model.GenreCatalog
@@ -42,7 +43,9 @@ data class MovieDetailUiModel(
     val seriesSummary: SeriesSummary? = null,
     val relatedSeriesSummariesByMovieId: Map<String, SeriesSummary> = emptyMap(),
     val watchPartyMessages: List<WatchPartyMessage> = emptyList(),
-    val isSubmittingRating: Boolean = false
+    val isSubmittingRating: Boolean = false,
+    val viewCount: Long = 0L,
+    val relatedViewCountsByMovieId: Map<String, Long> = emptyMap()
 )
 
 class MovieDetailViewModel(
@@ -52,7 +55,8 @@ class MovieDetailViewModel(
     private val movieRatingsRepository: MovieRatingsRepository,
     private val favoritesRepository: FavoritesRepository,
     private val currentUserId: String,
-    private val watchPartyRepository: WatchPartyRepository = WatchPartyRepository(null)
+    private val watchPartyRepository: WatchPartyRepository = WatchPartyRepository(null),
+    private val movieStatsRepository: MovieStatsRepository = MovieStatsRepository(null)
 ) : ViewModel() {
 
     private val _events = MutableSharedFlow<String>(extraBufferCapacity = 4)
@@ -116,6 +120,12 @@ class MovieDetailViewModel(
         emit(emptyList())
     }
 
+    private val viewCountsFlow = movieStatsRepository.observeAllViewCounts()
+        .catch { error ->
+            if (error is CancellationException) throw error
+            emit(emptyMap())
+        }
+
     private val interactionFlow = combine(
         favoritesFlow,
         ratingActionFlow,
@@ -128,8 +138,9 @@ class MovieDetailViewModel(
         singleMovieFlow,
         liveMoviesFlow,
         ratingsFlow,
-        interactionFlow
-    ) { directDoc, allLive, rawRatings, (favorites, ratingPair, watchPartyMessages) ->
+        interactionFlow,
+        viewCountsFlow
+    ) { directDoc, allLive, rawRatings, (favorites, ratingPair, watchPartyMessages), viewCounts ->
         val (isSubmittingRating, optimisticRating) = ratingPair
         val movie = directDoc
             ?: allLive.firstOrNull { it.id == publishedDocId }
@@ -185,7 +196,9 @@ class MovieDetailViewModel(
                     seriesSummary = seriesSummary,
                     relatedSeriesSummariesByMovieId = collapsedRelated.seriesSummariesByMovieId,
                     watchPartyMessages = watchPartyMessages,
-                    isSubmittingRating = isSubmittingRating
+                    isSubmittingRating = isSubmittingRating,
+                    viewCount = viewCounts[movie.id] ?: 0L,
+                    relatedViewCountsByMovieId = viewCounts
                 )
             )
         }

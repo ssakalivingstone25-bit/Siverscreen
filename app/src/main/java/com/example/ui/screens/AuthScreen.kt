@@ -63,6 +63,7 @@ import com.example.ui.theme.ErrorOnContainer
 import com.example.ui.theme.ErrorRed
 import com.example.ui.theme.GoldContainer
 import com.example.ui.theme.GoldHighlight
+import com.example.ui.theme.LiveGreen
 import com.example.ui.theme.PrimaryBackground
 import com.example.ui.theme.PrimaryGold
 import com.example.ui.theme.PrimaryText
@@ -211,10 +212,21 @@ fun AuthScreen(
                     border = BorderStroke(1.dp, CharcoalBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(2.5.dp)
+                                .background(
+                                    Brush.horizontalGradient(
+                                        colors = listOf(PrimaryGold, LiveGreen)
+                                    )
+                                )
+                        )
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
                         Surface(
                             shape = RoundedCornerShape(8.dp),
                             color = GoldContainer,
@@ -317,6 +329,7 @@ fun AuthScreen(
                             )
                         }
                     }
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
@@ -324,6 +337,7 @@ fun AuthScreen(
         }
         WhatsAppSupportWidget(
             onClick = { WhatsAppSupportHelper.openSupportChat(context) },
+            onPublishInquiryClick = { WhatsAppSupportHelper.openPublishInquiryChat(context) },
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .windowInsetsPadding(WindowInsets.safeDrawing)

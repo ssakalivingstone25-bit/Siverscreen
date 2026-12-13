@@ -49,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -183,20 +184,20 @@ fun SilverScreenTopBar(
             title = {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(if (isSignedIn) 10.dp else 8.dp)
                 ) {
                     Surface(
                         shape = RoundedCornerShape(10.dp),
                         color = GoldContainer,
-                        border = BorderStroke(1.dp, SubtleGold.copy(alpha = 0.75f)),
-                        modifier = Modifier.size(38.dp)
+                        border = BorderStroke(1.2.dp, PrimaryGold.copy(alpha = 0.72f)),
+                        modifier = Modifier.size(if (isSignedIn) 38.dp else 34.dp)
                     ) {
                         Image(
                             painter = painterResource(id = R.drawable.img_app_icon),
                             contentDescription = stringResource(R.string.app_name),
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
-                                .size(38.dp)
+                                .size(if (isSignedIn) 38.dp else 34.dp)
                                 .clip(RoundedCornerShape(10.dp))
                         )
                     }
@@ -212,21 +213,32 @@ fun SilverScreenTopBar(
                             },
                             fontFamily = CinemaBrandFontFamily,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 18.sp,
-                            lineHeight = 20.sp,
-                            letterSpacing = 1.6.sp,
+                            fontSize = if (isSignedIn) 18.sp else 16.sp,
+                            lineHeight = if (isSignedIn) 20.sp else 18.sp,
+                            letterSpacing = if (isSignedIn) 1.6.sp else 0.9.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Text(
-                            text = "KIBANDA & CINEMA",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 9.sp,
-                                letterSpacing = 1.5.sp
-                            ),
-                            color = SecondaryText,
-                            maxLines = 1
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(5.dp)
+                                    .clip(CircleShape)
+                                    .background(LiveGreen)
+                            )
+                            Text(
+                                text = "CINEMA & LIVE",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 9.sp,
+                                    letterSpacing = 1.6.sp
+                                ),
+                                color = SecondaryText,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             },
@@ -270,18 +282,18 @@ fun SilverScreenTopBar(
                             containerColor = CardSurface,
                             contentColor = PrimaryGold
                         ),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                         modifier = Modifier
-                            .height(36.dp)
+                            .height(34.dp)
                             .minimumInteractiveComponentSize()
                             .testTag("top_bar_sign_in_button")
                     ) {
                         Icon(
                             imageVector = FontAwesomeIcons.Solid.SignInAlt,
                             contentDescription = null,
-                            modifier = Modifier.size(12.dp)
+                            modifier = Modifier.size(11.dp)
                         )
-                        Spacer(modifier = Modifier.width(5.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = stringResource(R.string.action_sign_in),
                             style = MaterialTheme.typography.labelMedium,
@@ -441,6 +453,37 @@ fun SilverScreenTopBar(
                                     WhatsAppSupportHelper.openSupportChat(context)
                                 },
                                 modifier = Modifier.testTag("profile_whatsapp_support_item")
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Column {
+                                        Text(
+                                            text = stringResource(R.string.action_whatsapp_publish_content),
+                                            color = PrimaryGold,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.subtitle_whatsapp_publish_content),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = SecondaryText,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = FontAwesomeIcons.Brands.Whatsapp,
+                                        contentDescription = null,
+                                        tint = LiveGreen,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                onClick = {
+                                    showProfileMenu = false
+                                    WhatsAppSupportHelper.openPublishInquiryChat(context)
+                                },
+                                modifier = Modifier.testTag("profile_whatsapp_publish_item")
                             )
                             HorizontalDivider(color = CharcoalBorder)
                             if (isCuratorAdmin) {
@@ -626,14 +669,55 @@ fun SilverScreenTopBar(
                                 },
                                 modifier = Modifier.testTag("profile_whatsapp_support_item")
                             )
+                            DropdownMenuItem(
+                                text = {
+                                    Column {
+                                        Text(
+                                            text = stringResource(R.string.action_whatsapp_publish_content),
+                                            color = PrimaryGold,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.subtitle_whatsapp_publish_content),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = SecondaryText,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = FontAwesomeIcons.Brands.Whatsapp,
+                                        contentDescription = null,
+                                        tint = LiveGreen,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                onClick = {
+                                    showProfileMenu = false
+                                    WhatsAppSupportHelper.openPublishInquiryChat(context)
+                                },
+                                modifier = Modifier.testTag("profile_whatsapp_publish_item_guest")
+                            )
                         }
                     }
                 }
             }
         )
-        HorizontalDivider(
-            color = CharcoalBorder,
-            thickness = 0.75.dp
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.5.dp)
+                .background(
+                    Brush.horizontalGradient(
+                        colors = listOf(
+                            PrimaryGold.copy(alpha = 0.75f),
+                            LiveGreen.copy(alpha = 0.85f),
+                            PrimaryGold.copy(alpha = 0.25f)
+                        )
+                    )
+                )
         )
     }
 
@@ -668,7 +752,21 @@ fun SilverScreenBottomBar(
     modifier: Modifier = Modifier
 ) {
     Column(modifier = modifier.background(SecondaryBackground)) {
-        HorizontalDivider(color = CharcoalBorder, thickness = 0.75.dp)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.5.dp)
+                .background(
+                    Brush.horizontalGradient(
+                        colors = listOf(
+                            CharcoalBorder,
+                            PrimaryGold.copy(alpha = 0.55f),
+                            LiveGreen.copy(alpha = 0.55f),
+                            CharcoalBorder
+                        )
+                    )
+                )
+        )
         NavigationBar(
             containerColor = SecondaryBackground,
             contentColor = PrimaryText,

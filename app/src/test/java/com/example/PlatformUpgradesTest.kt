@@ -31,6 +31,8 @@ import com.example.model.FootballMatch
 import com.example.model.LiveMatchChannel
 import com.example.model.LocalAudioItem
 import com.example.model.MatchStatusPhase
+import com.example.model.MovieRatingStats
+import com.example.model.MovieStats
 import com.example.model.PublishedMovie
 import com.example.model.UiState
 import com.example.notifications.FootballGoalAlertBus
@@ -42,10 +44,14 @@ import com.example.player.LocalAudioDeviceLoader
 import com.example.player.RadioAudioManager
 import com.example.ui.components.AppCacheHelper
 import com.example.ui.components.AppSettingsDialog
+import com.example.ui.components.WhatsAppSupportWidget
 import com.example.ui.screens.CuratorStudioScreen
 import com.example.ui.screens.DiscoverScreen
+import com.example.ui.screens.MovieDetailScreen
 import com.example.ui.theme.SilverScreenTheme
 import com.example.ui.viewmodel.DiscoverUiModel
+import com.example.ui.viewmodel.MovieDetailUiModel
+import com.example.util.WhatsAppSupportHelper
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -504,5 +510,178 @@ class PlatformUpgradesTest {
         composeRule.onNodeWithTag("discover_watch_broadcast_curator_live_99").performClick()
         composeRule.waitForIdle()
         assertEquals("curator_live_99", watchedChannelId)
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun `DiscoverScreen shows Movies tab and clean series banner with Episodes navigation`() {
+        val seriesMovie = PublishedMovie(
+            id = "series_kampala_1",
+            title = "Kampala Syndicate",
+            overview = "A high-stakes thriller set across Kampala nightlife and politics.",
+            streamUrl = "https://cdn.example.com/syndicate_s1e1.mp4",
+            isPublished = true,
+            isSeries = true,
+            seasonNumber = 1,
+            episodeNumber = 1,
+            episodeTitle = "Opening Night",
+            releaseYear = "2026",
+            vjName = "VJ Junior"
+        )
+        var openedDetailId = ""
+        var watchedId = ""
+
+        composeRule.setContent {
+            SilverScreenTheme {
+                DiscoverScreen(
+                    uiState = UiState.Success(
+                        DiscoverUiModel(
+                            publishedMovies = listOf(seriesMovie),
+                            featuredMovies = listOf(seriesMovie),
+                            topRatedMovies = emptyList(),
+                            availableGenres = emptyList(),
+                            selectedQuickGenreId = null,
+                            filteredMovies = listOf(seriesMovie),
+                            genreShelves = emptyList(),
+                            vjNarrators = emptyList(),
+                            ratingStatsByMovieId = emptyMap(),
+                            favoriteMovieIds = emptySet(),
+                            isCuratorAdmin = false
+                        )
+                    ),
+                    downloads = emptyMap(),
+                    onOpenMovieDetail = { openedDetailId = it.id },
+                    onWatchMovie = { watchedId = it.id },
+                    onDownloadMovie = {},
+                    onPlayDownloadedMovie = {},
+                    onToggleFavorite = { _, _ -> },
+                    onOpenCuratorStudio = {},
+                    onSelectQuickGenre = {},
+                    onOpenVjNarrator = {},
+                    selectedMode = DiscoverTabMode.VJ_MOVIES,
+                    onSelectMode = {},
+                    liveBroadcastChannels = emptyList(),
+                    isCuratorAdmin = false,
+                    onWatchLiveBroadcastChannel = {},
+                    onRetry = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Tab renamed from "VJ Movies" to "Movies"
+        composeRule.onNodeWithText("Movies").assertIsDisplayed()
+        composeRule.onNodeWithText("VJ Movies").assertDoesNotExist()
+
+        // Series banner stays clean without S1 E1 / episode strings on the banner
+        composeRule.onNodeWithText("Watch S1 E1", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("S1 E1", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("Opening Night", substring = true).assertDoesNotExist()
+
+        // Clean Play and Episodes actions navigate to playback and detail Episodes section respectively
+        composeRule.onNodeWithTag("hero_watch_series_kampala_1")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals("series_kampala_1", watchedId)
+
+        composeRule.onNodeWithTag("hero_episodes_series_kampala_1")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals("series_kampala_1", openedDetailId)
+    }
+
+    @Test
+    fun `MovieStats formats real-time view counts accurately`() {
+        assertEquals("0", MovieStats.formatViewCount(0L))
+        assertEquals("0", MovieStats.formatViewCount(-5L))
+        assertEquals("42", MovieStats.formatViewCount(42L))
+        assertEquals("1.2K", MovieStats.formatViewCount(1_250L))
+        assertEquals("1M", MovieStats.formatViewCount(1_000_000L))
+    }
+
+    @Test
+    fun `WhatsAppSupportWidget opens contact menu with Support and Post Your Content without exposing phone number`() {
+        var supportClicked = false
+        var publishClicked = false
+
+        composeRule.setContent {
+            SilverScreenTheme {
+                WhatsAppSupportWidget(
+                    onClick = { supportClicked = true },
+                    onPublishInquiryClick = { publishClicked = true }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("whatsapp_support_widget").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("whatsapp_menu_support").assertIsDisplayed()
+        composeRule.onNodeWithTag("whatsapp_menu_publish_content").assertIsDisplayed()
+        composeRule.onNodeWithText("789368436", substring = true).assertDoesNotExist()
+
+        composeRule.onNodeWithTag("whatsapp_menu_publish_content").performClick()
+        composeRule.waitForIdle()
+        assertTrue(publishClicked)
+        assertFalse(supportClicked)
+
+        val encodedUrl = WhatsAppSupportHelper.buildWhatsAppWebUrl(
+            "Hello SilverScreen, I would like to pay to feature my movie, comedy skit, music, or video content on the app."
+        )
+        assertTrue(encodedUrl.startsWith("https://wa.me/"))
+        assertTrue(encodedUrl.contains("comedy%20skit"))
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun `MovieDetailScreen displays live view count with eye icon and Share action`() {
+        val movie = PublishedMovie(
+            id = "m_views_1",
+            title = "Kampala Nights",
+            overview = "Comedy and drama from the heart of Kampala.",
+            streamUrl = "https://cdn.example.com/nights.mp4",
+            releaseYear = "2026",
+            runtimeMinutes = 95L,
+            isPublished = true
+        )
+
+        composeRule.setContent {
+            SilverScreenTheme {
+                MovieDetailScreen(
+                    uiState = UiState.Success(
+                        MovieDetailUiModel(
+                            movie = movie,
+                            ratingStats = MovieRatingStats(),
+                            genres = emptyList(),
+                            isFavorite = false,
+                            relatedMovies = emptyList(),
+                            ratingStatsByMovieId = emptyMap(),
+                            favoriteMovieIds = emptySet(),
+                            viewCount = 1_250L
+                        )
+                    ),
+                    downloads = emptyMap(),
+                    onBack = {},
+                    onWatchMovie = {},
+                    onDownloadMovie = {},
+                    onPlayDownloadedMovie = {},
+                    onRemoveDownload = {},
+                    onOpenMovieDetail = {},
+                    onToggleFavorite = { _, _ -> },
+                    onRateMovie = { _, _ -> },
+                    onRetry = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("detail_view_count").assertIsDisplayed()
+        composeRule.onNodeWithText("1.2K views").assertIsDisplayed()
+        composeRule.onNodeWithTag("detail_share_button").performScrollTo().assertIsDisplayed()
     }
 }

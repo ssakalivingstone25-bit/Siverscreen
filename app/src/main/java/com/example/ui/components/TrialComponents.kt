@@ -111,7 +111,7 @@ fun TrialStatusBannerCard(
     val subline = if (isExpired) {
         "Radio, Live News & Football Scores remain free forever. Tap to view pass options."
     } else {
-        "Enjoying VJ Movies & Live Football? Your free Radio, News & Scores always stay open."
+        "Enjoying Movies & Live Football? Your free Radio, News & Scores always stay open."
     }
 
     Surface(
@@ -340,7 +340,7 @@ fun TrialPaywallSheet(
         is TrialEntitlementState.ActiveTrial ->
             "Your 7-day free trial unlocks every film, offline download, and live football channel. Pick a flexible UGX Mobile Money pass below to reserve ahead of renewal."
         is TrialEntitlementState.ActiveSubscription ->
-            "Your SilverScreen Pro subscription is active with full access to VJ movies, offline downloads, and live football."
+            "Your SilverScreen Pro subscription is active with full access to movies, offline downloads, and live football."
         is TrialEntitlementState.CuratorUnlimited ->
             "Your Curator account has unrestricted access to all SilverScreen cinema, live sports, and publishing tools."
         is TrialEntitlementState.FreeAdSupported ->
@@ -930,7 +930,7 @@ fun TrialOptInSheet(
                     PaywallBulletRow(
                         icon = FontAwesomeIcons.Solid.CheckCircle,
                         tint = LiveGreen,
-                        text = "Ad-free browsing, VJ movies, offline downloads & live football"
+                        text = "Ad-free browsing, movies, offline downloads & live football"
                     )
                     HorizontalDivider(color = CharcoalBorder)
                     Text(

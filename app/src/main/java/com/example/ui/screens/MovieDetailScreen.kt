@@ -48,6 +48,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
@@ -60,6 +61,7 @@ import com.example.data.local.DataUsageEstimator
 import com.example.data.local.DownloadScheduleMode
 import com.example.data.download.DownloadPhase
 import com.example.data.download.MovieDownloadState
+import com.example.model.MovieStats
 import com.example.model.PublishedMovie
 import com.example.model.UiState
 import com.example.model.WatchPartyMessage
@@ -73,6 +75,7 @@ import com.example.ui.components.ShimmerBox
 import com.example.ui.components.SilverScreenBadge
 import com.example.ui.components.SilverScreenBadgeStyle
 import com.example.ui.components.WatchPartyChatCard
+import com.example.ui.components.WrappingFlowRow
 import com.example.ui.theme.CardSurface
 import com.example.ui.theme.CharcoalBorder
 import com.example.ui.theme.ElevatedSurface
@@ -83,6 +86,7 @@ import com.example.ui.theme.PrimaryText
 import com.example.ui.theme.SecondaryText
 import com.example.ui.theme.SubtleGold
 import com.example.ui.viewmodel.MovieDetailUiModel
+import com.example.util.MediaShareHelper
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Regular
 import compose.icons.fontawesomeicons.Solid
@@ -95,11 +99,13 @@ import compose.icons.fontawesomeicons.solid.BroadcastTower
 import compose.icons.fontawesomeicons.solid.CheckCircle
 import compose.icons.fontawesomeicons.solid.Clock
 import compose.icons.fontawesomeicons.solid.Download
+import compose.icons.fontawesomeicons.solid.Eye
 import compose.icons.fontawesomeicons.solid.Headphones
 import compose.icons.fontawesomeicons.solid.Heart
 import compose.icons.fontawesomeicons.solid.MicrophoneAlt
 import compose.icons.fontawesomeicons.solid.Music
 import compose.icons.fontawesomeicons.solid.Play
+import compose.icons.fontawesomeicons.solid.ShareAlt
 import compose.icons.fontawesomeicons.solid.Star
 import java.util.Locale
 
@@ -171,6 +177,7 @@ fun MovieDetailScreen(
             )
         }
         is UiState.Success -> {
+            val context = LocalContext.current
             val data = uiState.data
             val movie = data.movie
             val stats = data.ratingStats
@@ -221,9 +228,25 @@ fun MovieDetailScreen(
                                 .background(
                                     Brush.verticalGradient(
                                         colors = listOf(
-                                            PrimaryBackground.copy(alpha = 0.25f),
-                                            PrimaryBackground.copy(alpha = 0.72f),
+                                            PrimaryBackground.copy(alpha = 0.22f),
+                                            PrimaryBackground.copy(alpha = 0.65f),
                                             PrimaryBackground
+                                        )
+                                    )
+                                )
+                        )
+
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .height(2.dp)
+                                .background(
+                                    Brush.horizontalGradient(
+                                        colors = listOf(
+                                            PrimaryGold,
+                                            LiveGreen,
+                                            Color.Transparent
                                         )
                                     )
                                 )
@@ -266,8 +289,8 @@ fun MovieDetailScreen(
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
                                 color = CardSurface,
-                                border = BorderStroke(1.dp, CharcoalBorder),
-                                shadowElevation = 6.dp,
+                                border = BorderStroke(1.3.dp, PrimaryGold.copy(alpha = 0.68f)),
+                                shadowElevation = 10.dp,
                                 modifier = Modifier
                                     .width(106.dp)
                                     .height(158.dp)
@@ -313,9 +336,10 @@ fun MovieDetailScreen(
                                 )
 
                                 Spacer(modifier = Modifier.height(6.dp))
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                val formattedViews = MovieStats.formatViewCount(data.viewCount)
+                                WrappingFlowRow(
+                                    horizontalSpacing = 8.dp,
+                                    verticalSpacing = 6.dp
                                 ) {
                                     if (movie.releaseYear.isNotBlank()) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -361,11 +385,37 @@ fun MovieDetailScreen(
                                             text = if (hasRatings) {
                                                 String.format(Locale.US, "%.1f (%d)", stats.averageRating, stats.ratingCount)
                                             } else {
-                                                "No ratings yet"
+                                                "New"
                                             },
                                             style = MaterialTheme.typography.labelMedium,
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(7.dp),
+                                        color = CardSurface,
+                                        border = BorderStroke(1.dp, LiveGreen.copy(alpha = 0.45f)),
+                                        modifier = Modifier.testTag("detail_view_count")
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = FontAwesomeIcons.Solid.Eye,
+                                                contentDescription = if (data.viewCount == 1L) "1 viewer" else "$formattedViews viewers",
+                                                tint = LiveGreen,
+                                                modifier = Modifier.size(11.dp)
+                                            )
+                                            Text(
+                                                text = if (data.viewCount == 1L) "1 view" else "$formattedViews views",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = PrimaryText,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -486,34 +536,77 @@ fun MovieDetailScreen(
                             )
                         }
 
-                        OutlinedButton(
-                            onClick = { onToggleFavorite(movie, isFavorite) },
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = CardSurface,
-                                contentColor = if (isFavorite) PrimaryGold else SecondaryText
-                            ),
-                            border = BorderStroke(
-                                1.dp,
-                                if (isFavorite) SubtleGold else CharcoalBorder
-                            ),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("detail_favorite_button")
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Icon(
-                                imageVector = if (isFavorite) FontAwesomeIcons.Solid.Heart else FontAwesomeIcons.Regular.Heart,
-                                contentDescription = null,
-                                tint = if (isFavorite) PrimaryGold else PrimaryText,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = if (isFavorite) stringResource(R.string.action_favorited) else stringResource(R.string.action_add_favorite),
-                                color = if (isFavorite) PrimaryGold else PrimaryText,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                            OutlinedButton(
+                                onClick = { onToggleFavorite(movie, isFavorite) },
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = CardSurface,
+                                    contentColor = if (isFavorite) PrimaryGold else SecondaryText
+                                ),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isFavorite) SubtleGold else CharcoalBorder
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("detail_favorite_button")
+                            ) {
+                                Icon(
+                                    imageVector = if (isFavorite) FontAwesomeIcons.Solid.Heart else FontAwesomeIcons.Regular.Heart,
+                                    contentDescription = null,
+                                    tint = if (isFavorite) PrimaryGold else PrimaryText,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = if (isFavorite) stringResource(R.string.action_favorited) else stringResource(R.string.action_add_favorite),
+                                    color = if (isFavorite) PrimaryGold else PrimaryText,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    MediaShareHelper.sharePublishedTitle(
+                                        context = context,
+                                        title = movie.title,
+                                        vjName = movie.vjName,
+                                        overview = movie.overview,
+                                        viewCount = data.viewCount
+                                    )
+                                },
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = CardSurface,
+                                    contentColor = LiveGreen
+                                ),
+                                border = BorderStroke(1.dp, LiveGreen.copy(alpha = 0.5f)),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("detail_share_button")
+                            ) {
+                                Icon(
+                                    imageVector = FontAwesomeIcons.Solid.ShareAlt,
+                                    contentDescription = null,
+                                    tint = LiveGreen,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Share",
+                                    color = PrimaryText,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }
@@ -840,6 +933,7 @@ fun MovieDetailScreen(
                                     PublishedMoviePosterCard(
                                         movie = related,
                                         ratingStats = data.ratingStatsByMovieId[related.id],
+                                        viewCount = data.relatedViewCountsByMovieId[related.id] ?: 0L,
                                         isFavorite = related.id in data.favoriteMovieIds,
                                         seriesSummary = data.relatedSeriesSummariesByMovieId[related.id],
                                         onMovieClick = onOpenMovieDetail,

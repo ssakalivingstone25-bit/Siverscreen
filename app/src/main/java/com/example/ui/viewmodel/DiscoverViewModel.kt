@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.repository.FavoritesRepository
 import com.example.data.repository.MovieRatingsRepository
+import com.example.data.repository.MovieStatsRepository
 import com.example.data.repository.PublishedMovieRepository
 import com.example.notifications.ParentalControlStore
 import com.example.model.GenreCatalog
@@ -49,7 +50,8 @@ data class DiscoverUiModel(
     val seriesSummariesByMovieId: Map<String, SeriesSummary> = emptyMap(),
     val allLiveMovies: List<PublishedMovie> = emptyList(),
     val curatorMusicReleases: List<PublishedMovie> = emptyList(),
-    val isKidsMode: Boolean = false
+    val isKidsMode: Boolean = false,
+    val viewCountsByMovieId: Map<String, Long> = emptyMap()
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -58,7 +60,8 @@ class DiscoverViewModel(
     private val movieRatingsRepository: MovieRatingsRepository,
     private val favoritesRepository: FavoritesRepository,
     private val currentUserId: String,
-    private val currentUserEmail: String?
+    private val currentUserEmail: String?,
+    private val movieStatsRepository: MovieStatsRepository = MovieStatsRepository(null)
 ) : ViewModel() {
 
     private val selectedQuickGenreId = MutableStateFlow<Int?>(null)
@@ -104,6 +107,12 @@ class DiscoverViewModel(
             emit(false)
         }
 
+    private fun safeViewCountsFlow() = movieStatsRepository.observeAllViewCounts()
+        .catch { error ->
+            if (error is CancellationException) throw error
+            emit(emptyMap())
+        }
+
     val uiState: StateFlow<UiState<DiscoverUiModel>> = retryTick.flatMapLatest {
         val moviesAndFiltersFlow = combine(
             safePublishedMoviesFlow(),
@@ -117,8 +126,9 @@ class DiscoverViewModel(
             moviesAndFiltersFlow,
             safeRatingsFlow(),
             safeFavoritesFlow(),
-            safeCuratorAccessFlow()
-        ) { (liveMovies, quickGenreId, isKidsMode), rawRatings, favorites, isCurator ->
+            safeCuratorAccessFlow(),
+            safeViewCountsFlow()
+        ) { (liveMovies, quickGenreId, isKidsMode), rawRatings, favorites, isCurator, viewCounts ->
             val ratingStats = MovieRatingsRepository.aggregateRatings(rawRatings, currentUserId)
             val favIds = favorites.map { it.movieId.ifBlank { it.id } }.toSet()
 
@@ -180,7 +190,8 @@ class DiscoverViewModel(
                     seriesSummariesByMovieId = grouped.seriesSummariesByMovieId,
                     allLiveMovies = liveMovies,
                     curatorMusicReleases = emptyList(),
-                    isKidsMode = isKidsMode
+                    isKidsMode = isKidsMode,
+                    viewCountsByMovieId = viewCounts
                 )
             )
         }

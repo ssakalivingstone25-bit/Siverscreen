@@ -112,6 +112,7 @@ data class StudioHardwareState(
     val hardwareError: String? = null
 )
 
+@OptIn(UnstableApi::class)
 class LiveSessionMediaEngine(context: Context) {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -846,6 +847,7 @@ class LiveSessionMediaEngine(context: Context) {
         _localRecordings.value = loaded
     }
 
+    @OptIn(UnstableApi::class)
     fun releaseAll() {
         runCatching { activeTransformer?.cancel() }
         activeTransformer = null

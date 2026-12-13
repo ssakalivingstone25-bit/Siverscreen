@@ -305,6 +305,40 @@ service cloud.firestore {
       allow delete: if isSignedIn() && isValidId(ratingDocId) && isOwner(existing().userId);
     }
 
+    function isValidMovieStats(data, movieId) {
+      return isValidId(movieId) &&
+             data.movieId is string && data.movieId == movieId &&
+             data.viewCount is int && data.viewCount >= 1 &&
+             data.isPublic is bool && data.isPublic == true &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /movieStats/{movieId} {
+      allow get: if isValidId(movieId) && (resource == null || existing().isPublic == true);
+      allow list: if existing().isPublic == true;
+
+      allow create: if isSignedIn() &&
+                       isValidId(movieId) &&
+                       incoming().movieId == movieId &&
+                       incoming().viewCount == 1 &&
+                       incoming().isPublic == true &&
+                       incoming().keys().hasAll(['movieId', 'viewCount', 'isPublic', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['movieId', 'viewCount', 'isPublic', 'updatedAt']) &&
+                       isValidMovieStats(incoming(), movieId) &&
+                       exists(/databases/$(database)/documents/publishedMovies/$(movieId));
+
+      allow update: if isSignedIn() &&
+                       isValidId(movieId) &&
+                       existing().isPublic == true &&
+                       isValidMovieStats(incoming(), movieId) &&
+                       incoming().movieId == existing().movieId &&
+                       incoming().isPublic == existing().isPublic &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['viewCount', 'updatedAt']) &&
+                       incoming().viewCount == existing().viewCount + 1;
+
+      allow delete: if isCuratorAdmin() && isValidId(movieId);
+    }
+
     match /users/{userId}/favorites/{movieId} {
       allow list: if isOwner(userId);
       allow get: if isOwner(userId) && isValidId(movieId);
