@@ -6,7 +6,8 @@ import java.util.Locale
 
 enum class DiscoverTabMode(val id: String) {
     VJ_MOVIES("vj_movies"),
-    LIVE_BROADCASTS("live_broadcasts")
+    LIVE_BROADCASTS("live_broadcasts"),
+    DOCUMENTARIES("documentaries")
 }
 
 enum class LiveSessionFormat(

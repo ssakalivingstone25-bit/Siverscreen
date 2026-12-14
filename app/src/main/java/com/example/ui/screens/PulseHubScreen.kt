@@ -6,6 +6,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.example.data.repository.AudioDramaCategory
+import com.example.data.repository.AudioDramaEpisode
+import com.example.data.repository.AudioDramaShow
+import com.example.data.repository.AudioDramasUiState
 import com.example.model.FootballHighlight
 import com.example.model.FootballLeagueOption
 import com.example.model.FootballMatch
@@ -28,12 +32,14 @@ import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.BroadcastTower
 import compose.icons.fontawesomeicons.solid.Futbol
+import compose.icons.fontawesomeicons.solid.Headphones
 import compose.icons.fontawesomeicons.solid.Newspaper
 
 enum class PulseHubTab(val id: String, val label: String) {
     HEADLINES("headlines", "News"),
     FOOTBALL("football", "Football"),
-    RADIO("radio", "Radio")
+    RADIO("radio", "Radio"),
+    DRAMAS("dramas", "Dramas")
 }
 
 @Composable
@@ -73,10 +79,19 @@ fun PulseHubScreen(
     onRefreshRadio: () -> Unit = {},
     onPlayOrToggleRadio: (RadioStation) -> Unit = {},
     onToggleRadioMute: () -> Unit = {},
+    audioDramasUiState: AudioDramasUiState = AudioDramasUiState(),
+    onSelectDramaCategory: (AudioDramaCategory) -> Unit = {},
+    onDramaSearchQueryChange: (String) -> Unit = {},
+    onRefreshDramas: () -> Unit = {},
+    onOpenDramaShow: (AudioDramaShow) -> Unit = {},
+    onCloseDramaShow: () -> Unit = {},
+    onPlayDramaEpisode: (AudioDramaEpisode, List<AudioDramaEpisode>) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val liveMatchesCount = footballUiState.matches.count { it.phase == MatchStatusPhase.LIVE } +
         footballUiState.liveChannels.count { it.liveNow }
+    val isDramaPlaying = radioPlaybackState.isPlaying &&
+        radioPlaybackState.activeLocalAudio?.sourceLabel?.contains("Audio Drama") == true
 
     Column(modifier = modifier.fillMaxSize()) {
         SilverScreenModeTabs(
@@ -110,12 +125,20 @@ fun PulseHubScreen(
                     label = PulseHubTab.RADIO.label,
                     icon = FontAwesomeIcons.Solid.BroadcastTower,
                     badgeText = when {
-                        radioPlaybackState.isPlaying -> "ON"
+                        radioPlaybackState.isPlaying && !isDramaPlaying -> "ON"
                         radioUiState.stations.isNotEmpty() -> "${radioUiState.stations.size}"
                         else -> null
                     },
-                    isLiveBadge = radioPlaybackState.isPlaying,
+                    isLiveBadge = radioPlaybackState.isPlaying && !isDramaPlaying,
                     testTag = "pulse_tab_radio"
+                ),
+                SilverScreenModeTab(
+                    id = PulseHubTab.DRAMAS.id,
+                    label = PulseHubTab.DRAMAS.label,
+                    icon = FontAwesomeIcons.Solid.Headphones,
+                    badgeText = if (isDramaPlaying) "ON" else null,
+                    isLiveBadge = isDramaPlaying,
+                    testTag = "pulse_tab_dramas"
                 )
             ),
             selectedTabId = selectedTab.id,
@@ -172,6 +195,19 @@ fun PulseHubScreen(
                     onRefresh = onRefreshRadio,
                     onPlayOrToggleStation = onPlayOrToggleRadio,
                     onToggleMute = onToggleRadioMute,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            PulseHubTab.DRAMAS -> {
+                AudioDramasScreen(
+                    uiState = audioDramasUiState,
+                    playbackState = radioPlaybackState,
+                    onSelectCategory = onSelectDramaCategory,
+                    onSearchQueryChange = onDramaSearchQueryChange,
+                    onRefresh = onRefreshDramas,
+                    onOpenShow = onOpenDramaShow,
+                    onCloseShow = onCloseDramaShow,
+                    onPlayEpisode = onPlayDramaEpisode,
                     modifier = Modifier.weight(1f)
                 )
             }

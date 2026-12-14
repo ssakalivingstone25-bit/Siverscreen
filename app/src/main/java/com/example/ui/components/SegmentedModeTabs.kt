@@ -102,26 +102,32 @@ fun SilverScreenModeTabs(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center,
-                        modifier = Modifier.padding(horizontal = 10.dp)
+                        modifier = Modifier.padding(horizontal = if (tabs.size >= 3) 4.dp else 10.dp)
                     ) {
                         Icon(
                             imageVector = tab.icon,
                             contentDescription = null,
                             tint = contentColor,
-                            modifier = Modifier.size(13.dp)
+                            modifier = Modifier.size(if (tabs.size >= 4) 11.dp else 13.dp)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(if (tabs.size >= 4) 3.dp else 5.dp))
                         Text(
                             text = tab.label,
-                            style = MaterialTheme.typography.labelMedium,
+                            style = if (tabs.size >= 4) {
+                                MaterialTheme.typography.labelSmall
+                            } else {
+                                MaterialTheme.typography.labelMedium
+                            },
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
                             color = contentColor,
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if (!tab.badgeText.isNullOrBlank()) {
-                            Spacer(modifier = Modifier.width(6.dp))
+                        val badgeText = tab.badgeText
+                        val showBadge = !badgeText.isNullOrBlank() && (tabs.size <= 3 || tab.isLiveBadge)
+                        if (showBadge && badgeText != null) {
+                            Spacer(modifier = Modifier.width(if (tabs.size >= 3) 3.dp else 6.dp))
                             val badgeBg = when {
                                 selected && tab.isLiveBadge -> LiveGreenContainer
                                 selected -> PrimaryBackground.copy(alpha = 0.16f)
@@ -145,12 +151,12 @@ fun SilverScreenModeTabs(
                                 border = BorderStroke(0.75.dp, badgeBorder)
                             ) {
                                 Text(
-                                    text = tab.badgeText,
+                                    text = badgeText,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = badgeFg,
                                     maxLines = 1,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    modifier = Modifier.padding(horizontal = if (tabs.size >= 3) 4.dp else 6.dp, vertical = 1.dp)
                                 )
                             }
                         }

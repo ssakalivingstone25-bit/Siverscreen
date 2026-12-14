@@ -19,7 +19,8 @@ import java.util.UUID
 
 class LiveMatchChannelRepository(
     private val firestore: FirebaseFirestore,
-    private val streamVerifier: LiveTvStreamVerifier = LiveTvStreamVerifier.shared
+    private val streamVerifier: LiveTvStreamVerifier = LiveTvStreamVerifier.shared,
+    private val freeFootballDirectory: FreeFootballChannelsDirectory = FreeFootballChannelsDirectory.shared
 ) {
     private val collection = firestore.collection(COLLECTION_LIVE_MATCH_CHANNELS)
     private val refreshTick = MutableStateFlow(0)
@@ -39,14 +40,26 @@ class LiveMatchChannelRepository(
         var latestRemoteChannels: List<LiveMatchChannel> = emptyList()
         var verifyJob: Job? = null
 
-        fun scheduleVerifyAndEmit(bypassCache: Boolean = false) {
-            val remoteIds = latestRemoteChannels.map { it.id }.toSet()
-            val combined = if (latestRemoteChannels.isEmpty()) {
-                DEFAULT_SPORTS_CHANNELS
-            } else {
-                latestRemoteChannels + DEFAULT_SPORTS_CHANNELS.filterNot { it.id in remoteIds }
+        fun mergeChannels(
+            curator: List<LiveMatchChannel>,
+            defaults: List<LiveMatchChannel>,
+            publicFootball: List<LiveMatchChannel>
+        ): List<LiveMatchChannel> {
+            val seenIds = HashSet<String>()
+            val seenUrls = HashSet<String>()
+            return buildList {
+                for (ch in curator + defaults + publicFootball) {
+                    val urlKey = ch.streamUrl.trim().lowercase(Locale.US)
+                    if (seenIds.add(ch.id) && (urlKey.isBlank() || seenUrls.add(urlKey))) {
+                        add(ch)
+                    }
+                }
             }
-            trySend(combined)
+        }
+
+        fun scheduleVerifyAndEmit(bypassCache: Boolean = false) {
+            val cachedPublicFootball = freeFootballDirectory.getCachedChannels()
+            trySend(mergeChannels(latestRemoteChannels, DEFAULT_SPORTS_CHANNELS, cachedPublicFootball))
 
             verifyJob?.cancel()
             verifyJob = launch(Dispatchers.IO) {
@@ -63,12 +76,26 @@ class LiveMatchChannelRepository(
                     },
                     bypassCache = bypassCache
                 )
-                val merged = if (latestRemoteChannels.isEmpty()) {
-                    verifiedDefaults
-                } else {
-                    latestRemoteChannels + verifiedDefaults.filterNot { it.id in remoteIds }
-                }
-                trySend(merged)
+                trySend(mergeChannels(latestRemoteChannels, verifiedDefaults, cachedPublicFootball))
+
+                // Sync verified free public football & live match channels from open directories
+                val base = latestRemoteChannels + verifiedDefaults
+                val existingUrls = base.map { it.streamUrl.trim().lowercase(Locale.US) }.toSet()
+                val existingNameKeys = base.mapNotNull { ch ->
+                    PublicLiveTvPlaylistParser.normalizedChannelKey(
+                        ch.homeTeam.ifBlank { ch.matchTitle }
+                    ).takeIf { it.isNotBlank() }
+                }.toSet()
+
+                val syncedFootball = runCatching {
+                    freeFootballDirectory.fetchVerifiedFootballChannels(
+                        existingUrls = existingUrls,
+                        existingNameKeys = existingNameKeys,
+                        forceRefresh = bypassCache
+                    )
+                }.getOrDefault(cachedPublicFootball)
+
+                trySend(mergeChannels(latestRemoteChannels, verifiedDefaults, syncedFootball))
             }
         }
 

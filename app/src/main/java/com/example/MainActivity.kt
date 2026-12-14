@@ -68,6 +68,8 @@ import com.example.data.local.DownloadScheduleMode
 import com.example.data.local.WatchProgressStore
 import com.example.data.remote.ApkMetadataInspector
 import com.example.data.repository.AppUpdateRepository
+import com.example.data.repository.AudioDramaRepository
+import com.example.data.repository.DocumentariesRepository
 import com.example.data.repository.FavoritesRepository
 import com.example.data.repository.FootballHighlightsRepository
 import com.example.data.repository.FootballRepository
@@ -1835,6 +1837,14 @@ private fun SilverScreenAppShell(
                                 }
                         ) {
                         composable(TopDestination.DISCOVER.route) {
+                            val docsRepo = remember { DocumentariesRepository.shared }
+                            val docsUiState by docsRepo.state.collectAsStateWithLifecycle()
+                            val docsScope = rememberCoroutineScope()
+                            LaunchedEffect(discoverTabMode) {
+                                if (discoverTabMode == DiscoverTabMode.DOCUMENTARIES) {
+                                    docsRepo.ensureLoaded(forceRefresh = false)
+                                }
+                            }
                             DiscoverScreen(
                                 uiState = discoverUiState,
                                 downloads = downloads,
@@ -1930,6 +1940,13 @@ private fun SilverScreenAppShell(
                                 isCuratorAdmin = isCuratorAdmin,
                                 onWatchLiveBroadcastChannel = handleWatchLiveChannel,
                                 onRefreshLiveBroadcasts = footballViewModel::refresh,
+                                documentariesUiState = docsUiState,
+                                onWatchDocumentary = handleWatchLiveBroadcast,
+                                onRefreshDocumentaries = {
+                                    docsScope.launch {
+                                        docsRepo.ensureLoaded(forceRefresh = true)
+                                    }
+                                },
                                 onRetry = discoverViewModel::retry
                             )
                         }
@@ -1960,12 +1977,17 @@ private fun SilverScreenAppShell(
                             val newsUiState by newsViewModel.uiState.collectAsStateWithLifecycle()
                             val footballUiState by footballViewModel.uiState.collectAsStateWithLifecycle()
                             val radioUiState by radioViewModel.uiState.collectAsStateWithLifecycle()
+                            val audioDramaRepo = remember { AudioDramaRepository.shared }
+                            val audioDramasUiState by audioDramaRepo.state.collectAsStateWithLifecycle()
+                            val dramasScope = rememberCoroutineScope()
+                            var dramaSearchJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
                             LaunchedEffect(pulseHubTab) {
                                 when (pulseHubTab) {
                                     PulseHubTab.HEADLINES -> newsViewModel.ensureLoaded()
                                     PulseHubTab.FOOTBALL -> footballViewModel.ensureLoaded()
                                     PulseHubTab.RADIO -> radioViewModel.ensureLoaded()
+                                    PulseHubTab.DRAMAS -> audioDramaRepo.ensureLoaded()
                                 }
                             }
 
@@ -2029,7 +2051,31 @@ private fun SilverScreenAppShell(
                                         RadioAudioManager.playOrToggle(appContext, station)
                                     }
                                 },
-                                onToggleRadioMute = { RadioAudioManager.toggleMute() }
+                                onToggleRadioMute = { RadioAudioManager.toggleMute() },
+                                audioDramasUiState = audioDramasUiState,
+                                onSelectDramaCategory = { category ->
+                                    dramasScope.launch { audioDramaRepo.ensureLoaded(category = category) }
+                                },
+                                onDramaSearchQueryChange = { query ->
+                                    dramaSearchJob?.cancel()
+                                    dramaSearchJob = dramasScope.launch {
+                                        if (query.trim().isNotEmpty()) {
+                                            kotlinx.coroutines.delay(300L)
+                                        }
+                                        audioDramaRepo.searchShows(query)
+                                    }
+                                },
+                                onRefreshDramas = {
+                                    dramasScope.launch { audioDramaRepo.ensureLoaded(forceRefresh = true) }
+                                },
+                                onOpenDramaShow = { show ->
+                                    dramasScope.launch { audioDramaRepo.openShow(show) }
+                                },
+                                onCloseDramaShow = { audioDramaRepo.closeShow() },
+                                onPlayDramaEpisode = { ep, allEps ->
+                                    val queue = allEps.map { it.toLocalAudioItem() }
+                                    RadioAudioManager.playOrToggleLocalAudio(appContext, ep.toLocalAudioItem(), queue)
+                                }
                             )
                         }
 
@@ -2353,14 +2399,19 @@ private fun SilverScreenAppShell(
                             val footballUiState by footballViewModel.uiState.collectAsStateWithLifecycle()
                             val newsUiState by newsViewModel.uiState.collectAsStateWithLifecycle()
                             val kidsUiState by KidsCartoonChannelRepository.shared.state.collectAsStateWithLifecycle()
+                            val docsUiState by DocumentariesRepository.shared.state.collectAsStateWithLifecycle()
                             val isKidsCartoonChannel = channelId.startsWith("kids_") ||
                                 channelId == KidsCartoonChannelRepository.AKILI_KIDS_ID
-                            LaunchedEffect(mode, isKidsCartoonChannel, entitlementState, adsUiState.rewardedUnlockUntilMs) {
+                            val isDocChannel = channelId.startsWith("doc_")
+                            LaunchedEffect(mode, isKidsCartoonChannel, isDocChannel, entitlementState, adsUiState.rewardedUnlockUntilMs) {
                                 RadioAudioManager.stop()
                                 if (mode == PlayerMode.LIVE_FOOTBALL) footballViewModel.ensureLoaded()
                                 if (mode == PlayerMode.LIVE_NEWS) {
-                                    if (isKidsCartoonChannel) KidsCartoonChannelRepository.shared.ensureLoaded()
-                                    else newsViewModel.ensureLoaded()
+                                    when {
+                                        isKidsCartoonChannel -> KidsCartoonChannelRepository.shared.ensureLoaded()
+                                        isDocChannel -> DocumentariesRepository.shared.ensureLoaded()
+                                        else -> newsViewModel.ensureLoaded()
+                                    }
                                 }
                                 if (mode != PlayerMode.LIVE_NEWS &&
                                     !hasEffectivePremiumAccess &&
@@ -2430,7 +2481,11 @@ private fun SilverScreenAppShell(
                                 },
                                 liveChannels = footballUiState.liveChannels,
                                 liveMatches = footballUiState.matches,
-                                liveNewsBroadcasts = if (isKidsCartoonChannel) kidsUiState.channels else newsUiState.liveBroadcasts,
+                                liveNewsBroadcasts = when {
+                                    isKidsCartoonChannel -> kidsUiState.channels
+                                    isDocChannel -> docsUiState.channels
+                                    else -> newsUiState.liveBroadcasts
+                                },
                                 onBack = {
                                     if (navController.previousBackStackEntry != null) {
                                         navController.popBackStack()

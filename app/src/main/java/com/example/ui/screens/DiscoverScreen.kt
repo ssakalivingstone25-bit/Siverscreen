@@ -63,8 +63,10 @@ import coil.compose.SubcomposeAsyncImage
 import com.example.R
 import com.example.data.download.DownloadPhase
 import com.example.data.download.MovieDownloadState
+import com.example.data.repository.DocumentariesUiState
 import com.example.model.AppUpdateInfo
 import com.example.model.DiscoverTabMode
+import com.example.model.LiveNewsBroadcast
 import com.example.model.LiveMatchChannel
 import com.example.model.MovieRatingStats
 import com.example.model.PublishedMovie
@@ -111,6 +113,7 @@ import compose.icons.fontawesomeicons.solid.CheckCircle
 import compose.icons.fontawesomeicons.solid.Download
 import compose.icons.fontawesomeicons.solid.Film
 import compose.icons.fontawesomeicons.solid.Futbol
+import compose.icons.fontawesomeicons.solid.GlobeAfrica
 import compose.icons.fontawesomeicons.solid.Heart
 import compose.icons.fontawesomeicons.solid.MicrophoneAlt
 import compose.icons.fontawesomeicons.solid.Newspaper
@@ -150,6 +153,9 @@ fun DiscoverScreen(
     isCuratorAdmin: Boolean = (uiState as? UiState.Success)?.data?.isCuratorAdmin == true,
     onWatchLiveBroadcastChannel: (LiveMatchChannel) -> Unit = {},
     onRefreshLiveBroadcasts: () -> Unit = {},
+    documentariesUiState: DocumentariesUiState = DocumentariesUiState(),
+    onWatchDocumentary: (LiveNewsBroadcast) -> Unit = {},
+    onRefreshDocumentaries: () -> Unit = {},
     onRetry: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -164,7 +170,8 @@ fun DiscoverScreen(
     var dismissedFestiveBanner by rememberSaveable { mutableStateOf(false) }
     val currentFestiveSeason = remember { FestiveSeasonHelper.getCurrentSeason() }
 
-    val discoverTabs = remember(vjCount, liveCount) {
+    val docsCount = documentariesUiState.channels.size
+    val discoverTabs = remember(vjCount, liveCount, docsCount) {
         listOf(
             SilverScreenModeTab(
                 id = DiscoverTabMode.VJ_MOVIES.id,
@@ -175,11 +182,18 @@ fun DiscoverScreen(
             ),
             SilverScreenModeTab(
                 id = DiscoverTabMode.LIVE_BROADCASTS.id,
-                label = "Live Broadcasts",
+                label = "Live TV",
                 icon = FontAwesomeIcons.Solid.BroadcastTower,
                 badgeText = if (liveCount > 0) liveCount.toString() else "LIVE",
                 isLiveBadge = true,
                 testTag = "discover_mode_live_broadcasts"
+            ),
+            SilverScreenModeTab(
+                id = DiscoverTabMode.DOCUMENTARIES.id,
+                label = "Docs",
+                icon = FontAwesomeIcons.Solid.GlobeAfrica,
+                badgeText = if (docsCount > 0) docsCount.toString() else null,
+                testTag = "discover_mode_documentaries"
             )
         )
     }
@@ -207,6 +221,16 @@ fun DiscoverScreen(
                 onWatchChannel = onWatchLiveBroadcastChannel,
                 onOpenCuratorStudio = onOpenCuratorStudio,
                 onRefreshChannels = onRefreshLiveBroadcasts,
+                modifier = Modifier.weight(1f)
+            )
+            return@Column
+        }
+
+        if (selectedMode == DiscoverTabMode.DOCUMENTARIES) {
+            DocumentariesScreen(
+                uiState = documentariesUiState,
+                onWatchChannel = onWatchDocumentary,
+                onRefresh = onRefreshDocumentaries,
                 modifier = Modifier.weight(1f)
             )
             return@Column
