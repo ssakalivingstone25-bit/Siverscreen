@@ -392,6 +392,29 @@ class MainActivity : ComponentActivity() {
 
     private fun handleNotificationIntent(intent: Intent?) {
         if (intent == null) return
+        if (intent.action == Intent.ACTION_VIEW) {
+            val mimeType = intent.type.orEmpty().lowercase()
+            val audioUri = intent.data
+            if (audioUri != null && (mimeType.startsWith("audio/") || isAudioUriPath(audioUri))) {
+                val imported = LocalAudioDeviceLoader.addPickedAudioUri(applicationContext, audioUri)
+                if (imported != null) {
+                    RadioAudioManager.playOrToggleLocalAudio(
+                        context = applicationContext,
+                        audio = imported,
+                        queue = LocalAudioDeviceLoader.localAudioList.value
+                    )
+                }
+                pendingDeepLinkRoute = DetailRoutes.AUDIO_PLAYER
+                intent.action = Intent.ACTION_MAIN
+                intent.data = null
+                return
+            }
+        }
+        if (intent.getBooleanExtra(SilverScreenNotifications.EXTRA_OPEN_AUDIO_PLAYER, false)) {
+            pendingDeepLinkRoute = DetailRoutes.AUDIO_PLAYER
+            intent.removeExtra(SilverScreenNotifications.EXTRA_OPEN_AUDIO_PLAYER)
+            return
+        }
         if (intent.getBooleanExtra(SilverScreenNotifications.EXTRA_OPEN_FOOTBALL_HUB, false)) {
             val leagueCode = intent.getStringExtra(SilverScreenNotifications.EXTRA_MATCH_LEAGUE_CODE).orEmpty()
             val matchId = intent.getStringExtra(SilverScreenNotifications.EXTRA_MATCH_ID).orEmpty()
@@ -413,6 +436,13 @@ class MainActivity : ComponentActivity() {
             intent.removeExtra(SilverScreenNotifications.EXTRA_MOVIE_DOC_ID)
             intent.removeExtra(SilverScreenNotifications.EXTRA_MOVIE_NUMERIC_ID)
         }
+    }
+
+    private fun isAudioUriPath(uri: Uri): Boolean {
+        val path = uri.lastPathSegment.orEmpty().lowercase()
+        return path.endsWith(".mp3") || path.endsWith(".m4a") || path.endsWith(".wav") ||
+            path.endsWith(".flac") || path.endsWith(".ogg") || path.endsWith(".aac") ||
+            path.endsWith(".opus") || path.endsWith(".wma")
     }
 }
 

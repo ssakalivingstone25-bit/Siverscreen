@@ -172,6 +172,7 @@ object RadioAudioManager {
 
         val cleanUri = audio.contentUri.trim()
         if (cleanUri.isBlank()) return
+        SilverScreenDjMixerEngine.pauseAllDecks()
 
         val player = runCatching { ensurePlayer(ctx) }.getOrNull() ?: return
         val initialDuration = audio.durationMs.coerceAtLeast(0L)
@@ -242,6 +243,7 @@ object RadioAudioManager {
         }
 
         stopPositionPolling()
+        SilverScreenDjMixerEngine.pauseAllDecks()
         failedUrlsForActiveStation.clear()
         val player = runCatching { ensurePlayer(ctx) }.getOrNull() ?: return
         _state.value = RadioPlaybackState(
@@ -293,7 +295,6 @@ object RadioAudioManager {
         runCatching {
             if (player.isPlaying) {
                 player.pause()
-                appContext?.let { PlaybackBackgroundService.stop(it) }
             } else {
                 when {
                     localAudio != null -> {
@@ -519,6 +520,7 @@ object RadioAudioManager {
         val clean = settings.normalized()
         dspProcessor.updateSettings(clean)
         externalDspProcessors.forEach { it.updateSettings(clean) }
+        SilverScreenDjMixerEngine.attachMasterDspSync()
         _state.value = _state.value.copy(
             eqPreset = clean.preset,
             dspSettings = clean
@@ -526,6 +528,68 @@ object RadioAudioManager {
         if (persist) {
             appContext?.let { ProAudioDspStore.save(it, clean) }
         }
+    }
+
+    fun pauseForDjTakeover() {
+        runCatching { exoPlayer?.pause() }
+        _state.value = _state.value.copy(isPlaying = false)
+    }
+
+    fun setSubHarmonicSynth(amount: Float) {
+        val current = _state.value.dspSettings
+        updateDspSettings(current.copy(dspEnabled = true, preset = AudioEqPreset.CUSTOM, subHarmonicSynth = amount.coerceIn(0f, 1f)))
+    }
+
+    fun setMultibandAmount(amount: Float) {
+        val current = _state.value.dspSettings
+        updateDspSettings(current.copy(dspEnabled = true, preset = AudioEqPreset.CUSTOM, multibandAmount = amount.coerceIn(0f, 1f)))
+    }
+
+    fun setColorFilter(value: Float) {
+        val current = _state.value.dspSettings
+        updateDspSettings(current.copy(dspEnabled = true, colorFilter = value.coerceIn(-1f, 1f)), persist = false)
+    }
+
+    fun setEchoFx(mix: Float = _state.value.dspSettings.echoMix, timeMs: Float = _state.value.dspSettings.echoTimeMs, feedback: Float = _state.value.dspSettings.echoFeedback) {
+        val current = _state.value.dspSettings
+        updateDspSettings(
+            current.copy(
+                dspEnabled = true,
+                echoMix = mix.coerceIn(0f, 1f),
+                echoTimeMs = timeMs.coerceIn(120f, 900f),
+                echoFeedback = feedback.coerceIn(0f, 0.78f)
+            ),
+            persist = false
+        )
+    }
+
+    fun setReverbMix(mix: Float) {
+        val current = _state.value.dspSettings
+        updateDspSettings(current.copy(dspEnabled = true, reverbMix = mix.coerceIn(0f, 1f)), persist = false)
+    }
+
+    fun setFlangerMix(mix: Float) {
+        val current = _state.value.dspSettings
+        updateDspSettings(current.copy(dspEnabled = true, flangerMix = mix.coerceIn(0f, 1f)), persist = false)
+    }
+
+    fun toggleTalkoverDucking() {
+        val current = _state.value.dspSettings
+        updateDspSettings(current.copy(dspEnabled = true, talkoverDucking = !current.talkoverDucking), persist = false)
+    }
+
+    fun resetLiveFx() {
+        val current = _state.value.dspSettings
+        updateDspSettings(
+            current.copy(
+                colorFilter = 0f,
+                echoMix = 0f,
+                reverbMix = 0f,
+                flangerMix = 0f,
+                talkoverDucking = false
+            ),
+            persist = false
+        )
     }
 
     fun setEqBandGain(bandIndex: Int, gainDb: Float) {
@@ -635,6 +699,8 @@ object RadioAudioManager {
     }
 
     fun getLiveTelemetry(): AudioTelemetrySnapshot {
+        val dj = SilverScreenDjMixerEngine.getCombinedMasterTelemetry()
+        if (dj.isSignalActive) return dj
         val primary = dspProcessor.getTelemetry()
         if (primary.isSignalActive) return primary
         return externalDspProcessors.firstOrNull { it.getTelemetry().isSignalActive }?.getTelemetry()
@@ -837,7 +903,7 @@ object RadioAudioManager {
             ): AudioSink {
                 return DefaultAudioSink.Builder(ctx)
                     .setEnableFloatOutput(enableFloatOutput)
-                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .setEnableAudioTrackPlaybackParams(false)
                     .setAudioProcessors(arrayOf(dspProcessor))
                     .build()
             }
@@ -929,23 +995,20 @@ object RadioAudioManager {
                         title = station.name,
                         subtitle = "${station.frequency} • Live FM Radio",
                         streamUrl = station.streamUrl,
+                        artworkUri = "",
                         isPlaying = isPlaying,
                         isLive = true,
+                        isAudioPlayer = false,
                         backgroundPlayEnabled = true
                     )
-                    val ctx = appContext
-                    if (ctx != null) {
-                        if (isPlaying) {
-                            PlaybackBackgroundService.startOrUpdate(
-                                context = ctx,
-                                title = station.name,
-                                subtitle = "${station.frequency} • ${station.tagline}",
-                                isPlaying = true,
-                                isLive = true
-                            )
-                        } else {
-                            PlaybackBackgroundService.stop(ctx)
-                        }
+                    appContext?.let { ctx ->
+                        PlaybackBackgroundService.startOrUpdate(
+                            context = ctx,
+                            title = station.name,
+                            subtitle = "${station.frequency} • ${station.tagline}",
+                            isPlaying = isPlaying,
+                            isLive = true
+                        )
                     }
                 }
                 localAudio != null -> {
@@ -954,25 +1017,22 @@ object RadioAudioManager {
                     }
                     ActivePlaybackBridge.updateState(
                         title = localAudio.title,
-                        subtitle = "${localAudio.artist} • Offline Audio Player",
+                        subtitle = "${localAudio.artist} • SilverScreen Audio",
                         streamUrl = localAudio.contentUri,
+                        artworkUri = localAudio.contentUri,
                         isPlaying = isPlaying,
                         isLive = false,
+                        isAudioPlayer = true,
                         backgroundPlayEnabled = true
                     )
-                    val ctx = appContext
-                    if (ctx != null) {
-                        if (isPlaying) {
-                            PlaybackBackgroundService.startOrUpdate(
-                                context = ctx,
-                                title = localAudio.title,
-                                subtitle = "${localAudio.artist} • SilverScreen Audio",
-                                isPlaying = true,
-                                isLive = false
-                            )
-                        } else {
-                            PlaybackBackgroundService.stop(ctx)
-                        }
+                    appContext?.let { ctx ->
+                        PlaybackBackgroundService.startOrUpdate(
+                            context = ctx,
+                            title = localAudio.title,
+                            subtitle = "${localAudio.artist} • SilverScreen Audio",
+                            isPlaying = isPlaying,
+                            isLive = false
+                        )
                     }
                 }
             }
@@ -1027,12 +1087,23 @@ object RadioAudioManager {
             title = audio.title,
             subtitle = "${audio.artist} • SilverScreen Audio",
             streamUrl = audio.contentUri,
+            artworkUri = audio.contentUri,
             isPlaying = isPlayingNow,
             isLive = false,
+            isAudioPlayer = true,
             backgroundPlayEnabled = true,
             positionProvider = { runCatching { player.currentPosition }.getOrDefault(0L) },
+            durationProvider = {
+                _state.value.durationMs.takeIf { it > 0L }
+                    ?: runCatching { player.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L }
+                        .getOrDefault(0L)
+            },
+            playbackSpeedProvider = { _state.value.playbackSpeed },
             onPauseLocal = { runCatching { player.pause() } },
             onTogglePlayPause = { togglePlayPause() },
+            onSkipPrevious = { appContext?.let { playPreviousLocalAudio(it) } },
+            onSkipNext = { appContext?.let { playNextLocalAudio(it) } },
+            onSeekTo = { positionMs -> seekTo(positionMs) },
             onSecondaryAction = { toggleMute() },
             onStopPlayback = { stop() }
         )
@@ -1043,10 +1114,14 @@ object RadioAudioManager {
             title = station.name,
             subtitle = "${station.frequency} • Live FM Radio",
             streamUrl = station.streamUrl,
+            artworkUri = "",
             isPlaying = isPlayingNow,
             isLive = true,
+            isAudioPlayer = false,
             backgroundPlayEnabled = true,
             positionProvider = { 0L },
+            durationProvider = { 0L },
+            playbackSpeedProvider = { 1.0f },
             onPauseLocal = { runCatching { exoPlayer?.pause() } },
             onTogglePlayPause = { togglePlayPause() },
             onSecondaryAction = { toggleMute() },

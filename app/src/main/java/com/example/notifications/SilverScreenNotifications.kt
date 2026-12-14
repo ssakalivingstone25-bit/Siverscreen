@@ -365,17 +365,26 @@ object SilverScreenNotifications {
         safeNotify(context, requestCode, notification)
     }
 
+    const val EXTRA_OPEN_AUDIO_PLAYER = "extra_open_audio_player"
+
     fun buildBackgroundPlaybackNotification(
         context: Context,
         title: String,
         subtitle: String,
         isPlaying: Boolean,
-        isLive: Boolean
+        isLive: Boolean,
+        mediaSessionToken: android.media.session.MediaSession.Token? = null,
+        albumArt: Bitmap? = null,
+        hasSkipControls: Boolean = false,
+        openAudioPlayerOnTap: Boolean = false
     ): Notification {
         ensureChannels(context)
 
         val openPlayerIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+            if (openAudioPlayerOnTap) {
+                putExtra(EXTRA_OPEN_AUDIO_PLAYER, true)
+            }
         }
         val contentPendingIntent = PendingIntent.getActivity(
             context,
@@ -384,13 +393,24 @@ object SilverScreenNotifications {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val prevPendingIntent = PendingIntent.getService(
+            context,
+            204,
+            PlaybackBackgroundService.createPrevIntent(context),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         val togglePendingIntent = PendingIntent.getService(
             context,
             202,
             PlaybackBackgroundService.createTogglePlayIntent(context),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-
+        val nextPendingIntent = PendingIntent.getService(
+            context,
+            205,
+            PlaybackBackgroundService.createNextIntent(context),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         val stopPendingIntent = PendingIntent.getService(
             context,
             203,
@@ -399,33 +419,78 @@ object SilverScreenNotifications {
         )
 
         val contentLabel = buildList {
-            if (isLive) add("LIVE BROADCAST")
+            if (isLive) add("LIVE")
             if (subtitle.isNotBlank()) add(subtitle)
-            add(if (isPlaying) "Playing in background" else "Paused")
-        }.joinToString(" • ")
+            if (!isPlaying) add("Paused")
+        }.joinToString(" • ").ifBlank { if (isPlaying) "Playing" else "Paused" }
 
-        return NotificationCompat.Builder(context, CHANNEL_PLAYBACK)
+        val builder = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(context, CHANNEL_PLAYBACK)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(context)
+        })
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle(title.ifBlank { "SilverScreen" })
+            .setContentTitle(title.ifBlank { "SilverScreen Audio" })
             .setContentText(contentLabel)
             .setOnlyAlertOnce(true)
             .setOngoing(isPlaying)
-            .setSilent(true)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
-            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setCategory(Notification.CATEGORY_TRANSPORT)
             .setContentIntent(contentPendingIntent)
-            .addAction(
+
+        if (albumArt != null) {
+            builder.setLargeIcon(albumArt)
+        }
+
+        if (hasSkipControls) {
+            builder.addAction(
+                Notification.Action.Builder(
+                    android.R.drawable.ic_media_previous,
+                    "Previous",
+                    prevPendingIntent
+                ).build()
+            )
+        }
+
+        builder.addAction(
+            Notification.Action.Builder(
                 if (isPlaying) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,
                 if (isPlaying) "Pause" else "Play",
                 togglePendingIntent
+            ).build()
+        )
+
+        if (hasSkipControls) {
+            builder.addAction(
+                Notification.Action.Builder(
+                    android.R.drawable.ic_media_next,
+                    "Next",
+                    nextPendingIntent
+                ).build()
             )
-            .addAction(
+        }
+
+        builder.addAction(
+            Notification.Action.Builder(
                 android.R.drawable.ic_menu_close_clear_cancel,
                 "Stop",
                 stopPendingIntent
-            )
-            .build()
+            ).build()
+        )
+
+        val style = Notification.MediaStyle()
+        if (mediaSessionToken != null) {
+            style.setMediaSession(mediaSessionToken)
+        }
+        if (hasSkipControls) {
+            style.setShowActionsInCompactView(0, 1, 2)
+        } else {
+            style.setShowActionsInCompactView(0, 1)
+        }
+        builder.setStyle(style)
+
+        return builder.build()
     }
 
     fun showFootballMatchReminderNotification(

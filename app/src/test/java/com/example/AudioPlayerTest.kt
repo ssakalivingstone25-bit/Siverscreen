@@ -277,6 +277,7 @@ class AudioPlayerTest {
     }
 
     @Test
+    @Config(sdk = [36], qualifiers = "w411dp-h915dp-xxhdpi")
     fun `AudioPlayerScreen renders full studio deck with EQ presets speed shuffle repeat and queue`() {
         val sampleTrack = LocalAudioItem(
             id = "picked_studio_1",
@@ -301,28 +302,30 @@ class AudioPlayerTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("full_audio_player_screen").assertIsDisplayed()
-        composeRule.onNodeWithTag("audio_player_title").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("audio_player_title").assertIsDisplayed()
         composeRule.onNodeWithText("Entebbe Midnight Groove").assertIsDisplayed()
-        composeRule.onNodeWithText("320 kbps").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("full_audio_seek_slider").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("full_audio_play_pause_button").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("full_audio_shuffle_button").performScrollTo().performClick()
-        composeRule.onNodeWithTag("full_audio_repeat_button").performScrollTo().performClick()
-        composeRule.onNodeWithTag("audio_player_speed_chip").performScrollTo().performClick()
+        composeRule.onNodeWithText("320 kbps").assertIsDisplayed()
+        composeRule.onNodeWithTag("full_audio_seek_slider").assertIsDisplayed()
+        composeRule.onNodeWithTag("full_audio_play_pause_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("full_audio_shuffle_button").performClick()
+        composeRule.onNodeWithTag("full_audio_repeat_button").performClick()
+        composeRule.onNodeWithTag("audio_player_speed_chip").performClick()
         composeRule.waitForIdle()
 
         assertTrue(RadioAudioManager.state.value.isShuffleEnabled)
         assertEquals(AudioRepeatMode.ALL, RadioAudioManager.state.value.repeatMode)
         assertEquals(1.25f, RadioAudioManager.state.value.playbackSpeed, 0.01f)
 
-        // Toggle Equalizer panel & pick Afrobeat preset
+        // Open SoundLab Equalizer ModalBottomSheet & pick Afrobeat preset
         composeRule.onNodeWithTag("audio_player_eq_toggle_button").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("eq_preset_afrobeat").performScrollTo().assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         assertEquals(AudioEqPreset.AFROBEAT, RadioAudioManager.state.value.eqPreset)
+        composeRule.onNodeWithText("Done").performClick()
+        composeRule.waitForIdle()
 
-        // Toggle Queue drawer
+        // Open Queue ModalBottomSheet
         composeRule.onNodeWithTag("audio_player_queue_toggle_button").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("audio_queue_add_button").assertIsDisplayed()

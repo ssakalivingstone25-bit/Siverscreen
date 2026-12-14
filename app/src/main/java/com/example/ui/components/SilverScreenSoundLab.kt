@@ -4,8 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -60,7 +58,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -561,13 +558,22 @@ fun SilverScreenSoundLabConsole(
 private fun MasterRefineryTab(settings: ProAudioDspSettings) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SoundLabSliderRow(
-            label = "Sub-Bass Punch (48 Hz)",
+            label = "Sub-Bass Shelf (48 Hz)",
             valueLabel = String.format(Locale.US, "+%.1f dB", settings.subBassDb),
             value = settings.subBassDb,
-            valueRange = 0f..12f,
+            valueRange = 0f..10f,
             accentColor = PrimaryGold,
             onValueChange = { RadioAudioManager.setSubBassDb(it) },
             testTag = "soundlab_sub_bass_slider"
+        )
+        SoundLabSliderRow(
+            label = "Sub-Harmonic Synth (MaxxBass)",
+            valueLabel = "${(settings.subHarmonicSynth * 100).roundToInt()}%",
+            value = settings.subHarmonicSynth,
+            valueRange = 0f..1f,
+            accentColor = PrimaryGold,
+            onValueChange = { RadioAudioManager.setSubHarmonicSynth(it) },
+            testTag = "soundlab_sub_synth_slider"
         )
         SoundLabSliderRow(
             label = "Kick Tightness & Drive",
@@ -577,6 +583,15 @@ private fun MasterRefineryTab(settings: ProAudioDspSettings) {
             accentColor = LiveGreen,
             onValueChange = { RadioAudioManager.setBassPunch(it) },
             testTag = "soundlab_kick_punch_slider"
+        )
+        SoundLabSliderRow(
+            label = "3-Band Multiband Dynamics",
+            valueLabel = "${(settings.multibandAmount * 100).roundToInt()}%",
+            value = settings.multibandAmount,
+            valueRange = 0f..1f,
+            accentColor = LiveGreen,
+            onValueChange = { RadioAudioManager.setMultibandAmount(it) },
+            testTag = "soundlab_multiband_slider"
         )
         SoundLabSliderRow(
             label = "Mud Killer (280 Hz Cut)",
@@ -659,26 +674,8 @@ private fun TenBandEqTab(settings: ProAudioDspSettings) {
             settings = settings,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(86.dp)
+                .height(92.dp)
         )
-
-        // 10 Interactive Vertical Faders
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            PRO_EQ_BAND_LABELS.forEachIndexed { idx, freqLabel ->
-                val gain = settings.bandGainsDb.getOrElse(idx) { 0f }
-                VerticalEqFader(
-                    freqLabel = freqLabel,
-                    gainDb = gain,
-                    onGainChange = { RadioAudioManager.setEqBandGain(idx, it) },
-                    modifier = Modifier.testTag("eq_band_fader_$idx")
-                )
-            }
-        }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -686,7 +683,7 @@ private fun TenBandEqTab(settings: ProAudioDspSettings) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Drag faders or double-tap a band to reset to 0 dB",
+                text = "Tap any dB badge to reset that band to 0 dB",
                 style = MaterialTheme.typography.labelSmall,
                 color = SecondaryText,
                 modifier = Modifier.weight(1f)
@@ -707,6 +704,25 @@ private fun TenBandEqTab(settings: ProAudioDspSettings) {
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = PrimaryGold
+                )
+            }
+        }
+
+        // 10 Reliable Full-Width Horizontal M3 Sliders (zero gesture conflicts)
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            PRO_EQ_BAND_LABELS.forEachIndexed { idx, freqLabel ->
+                val gain = settings.bandGainsDb.getOrElse(idx) { 0f }
+                HorizontalEqBandRow(
+                    freqLabel = freqLabel,
+                    gainDb = gain,
+                    onGainChange = { raw ->
+                        val snapped = (raw * 2f).roundToInt() / 2f
+                        RadioAudioManager.setEqBandGain(idx, snapped)
+                    },
+                    modifier = Modifier.testTag("eq_band_fader_$idx")
                 )
             }
         }
@@ -785,99 +801,67 @@ private fun EqResponseCurveCanvas(
 }
 
 @Composable
-private fun VerticalEqFader(
+private fun HorizontalEqBandRow(
     freqLabel: String,
     gainDb: Float,
     onGainChange: (Float) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val norm = ((gainDb + 12f) / 24f).coerceIn(0f, 1f)
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-        modifier = modifier.width(42.dp)
+    val accent = when {
+        gainDb > 0.25f -> LiveGreen
+        gainDb < -0.25f -> PrimaryGold
+        else -> SecondaryText
+    }
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(SecondaryBackground.copy(alpha = 0.72f))
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text(
-            text = if (abs(gainDb) < 0.25f) "0" else String.format(Locale.US, "%+.0f", gainDb),
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-            fontWeight = FontWeight.Bold,
-            color = when {
-                gainDb > 0.3f -> LiveGreen
-                gainDb < -0.3f -> PrimaryGold
-                else -> SecondaryText
-            },
-            maxLines = 1
-        )
-        Box(
-            modifier = Modifier
-                .width(34.dp)
-                .height(116.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(SecondaryBackground)
-                .pointerInput(Unit) {
-                    detectTapGestures(
-                        onDoubleTap = { onGainChange(0f) },
-                        onTap = { offset ->
-                            val frac = (1f - (offset.y / size.height)).coerceIn(0f, 1f)
-                            val snapped = ((frac * 24f - 12f) * 2f).roundToInt() / 2f
-                            onGainChange(snapped)
-                        }
-                    )
-                }
-                .pointerInput(Unit) {
-                    detectVerticalDragGestures { change, _ ->
-                        change.consume()
-                        val frac = (1f - (change.position.y / size.height)).coerceIn(0f, 1f)
-                        val snapped = ((frac * 24f - 12f) * 2f).roundToInt() / 2f
-                        onGainChange(snapped)
-                    }
-                },
-            contentAlignment = Alignment.Center
-        ) {
-            Canvas(
-                modifier = Modifier
-                    .width(24.dp)
-                    .fillMaxHeight()
-                    .padding(vertical = 10.dp)
-            ) {
-                val cx = size.width / 2f
-                val midY = size.height / 2f
-                val thumbY = size.height * (1f - norm)
-                // Track
-                drawLine(
-                    color = CharcoalBorder,
-                    start = Offset(cx, 0f),
-                    end = Offset(cx, size.height),
-                    strokeWidth = 3.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-                // Active fill from 0 dB center
-                drawLine(
-                    color = if (gainDb >= 0f) LiveGreen else PrimaryGold,
-                    start = Offset(cx, midY),
-                    end = Offset(cx, thumbY),
-                    strokeWidth = 3.5.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-                // Thumb cap
-                drawCircle(
-                    color = if (gainDb >= 0f) LiveGreen else PrimaryGold,
-                    radius = 6.5.dp.toPx(),
-                    center = Offset(cx, thumbY)
-                )
-                drawCircle(
-                    color = PrimaryBackground,
-                    radius = 2.6.dp.toPx(),
-                    center = Offset(cx, thumbY)
-                )
-            }
-        }
-        Text(
             text = freqLabel,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-            color = SecondaryText,
-            maxLines = 1
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = PrimaryText,
+            maxLines = 1,
+            modifier = Modifier.width(46.dp)
         )
+        Slider(
+            value = gainDb.coerceIn(-12f, 12f),
+            onValueChange = onGainChange,
+            valueRange = -12f..12f,
+            steps = 47,
+            colors = SliderDefaults.colors(
+                thumbColor = if (abs(gainDb) < 0.25f) PrimaryText else accent,
+                activeTrackColor = accent,
+                inactiveTrackColor = ElevatedSurface
+            ),
+            modifier = Modifier.weight(1f)
+        )
+        Surface(
+            onClick = { onGainChange(0f) },
+            shape = RoundedCornerShape(8.dp),
+            color = if (abs(gainDb) < 0.25f) ElevatedSurface else accent.copy(alpha = 0.16f),
+            border = BorderStroke(
+                1.dp,
+                if (abs(gainDb) < 0.25f) CharcoalBorder else accent.copy(alpha = 0.65f)
+            ),
+            modifier = Modifier.width(56.dp)
+        ) {
+            Text(
+                text = if (abs(gainDb) < 0.25f) "0.0" else String.format(Locale.US, "%+.1f", gainDb),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = accent,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                modifier = Modifier.padding(vertical = 6.dp, horizontal = 4.dp)
+            )
+        }
     }
 }
 
@@ -887,55 +871,116 @@ private fun DjIsolatorDeckTab(
     playbackSpeed: Float,
     showTempoControls: Boolean
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
             text = "3-Band Club Isolator • Instant Kill Switches",
             style = MaterialTheme.typography.labelSmall,
             color = SecondaryText
         )
 
+        DjIsolatorHorizontalRow(
+            bandLabel = "LOW",
+            subLabel = "< 220 Hz",
+            trimDb = settings.djLowTrimDb,
+            isKilled = settings.djLowKill,
+            accentColor = PrimaryGold,
+            onTrimChange = { RadioAudioManager.setDjIsolatorTrim(lowDb = it) },
+            onToggleKill = { RadioAudioManager.toggleDjKill(RadioAudioManager.DjIsolatorBand.LOW) },
+            killTestTag = "dj_kill_low"
+        )
+        DjIsolatorHorizontalRow(
+            bandLabel = "MID",
+            subLabel = "220–3k Hz",
+            trimDb = settings.djMidTrimDb,
+            isKilled = settings.djMidKill,
+            accentColor = LiveGreen,
+            onTrimChange = { RadioAudioManager.setDjIsolatorTrim(midDb = it) },
+            onToggleKill = { RadioAudioManager.toggleDjKill(RadioAudioManager.DjIsolatorBand.MID) },
+            killTestTag = "dj_kill_mid"
+        )
+        DjIsolatorHorizontalRow(
+            bandLabel = "HIGH",
+            subLabel = "> 3.2 kHz",
+            trimDb = settings.djHighTrimDb,
+            isKilled = settings.djHighKill,
+            accentColor = PrimaryGold,
+            onTrimChange = { RadioAudioManager.setDjIsolatorTrim(highDb = it) },
+            onToggleKill = { RadioAudioManager.toggleDjKill(RadioAudioManager.DjIsolatorBand.HIGH) },
+            killTestTag = "dj_kill_high"
+        )
+
+        HorizontalDivider(color = CharcoalBorder)
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            DjIsolatorChannelCard(
-                bandLabel = "LOW",
-                subLabel = "< 220 Hz",
-                trimDb = settings.djLowTrimDb,
-                isKilled = settings.djLowKill,
-                accentColor = PrimaryGold,
-                onTrimChange = { RadioAudioManager.setDjIsolatorTrim(lowDb = it) },
-                onToggleKill = { RadioAudioManager.toggleDjKill(RadioAudioManager.DjIsolatorBand.LOW) },
-                modifier = Modifier.weight(1f),
-                killTestTag = "dj_kill_low"
+            Text(
+                text = "Live PCM FX Rack",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = PrimaryGold
             )
-            DjIsolatorChannelCard(
-                bandLabel = "MID",
-                subLabel = "220–3k Hz",
-                trimDb = settings.djMidTrimDb,
-                isKilled = settings.djMidKill,
-                accentColor = LiveGreen,
-                onTrimChange = { RadioAudioManager.setDjIsolatorTrim(midDb = it) },
-                onToggleKill = { RadioAudioManager.toggleDjKill(RadioAudioManager.DjIsolatorBand.MID) },
-                modifier = Modifier.weight(1f),
-                killTestTag = "dj_kill_mid"
-            )
-            DjIsolatorChannelCard(
-                bandLabel = "HIGH",
-                subLabel = "> 3.2 kHz",
-                trimDb = settings.djHighTrimDb,
-                isKilled = settings.djHighKill,
-                accentColor = PrimaryGold,
-                onTrimChange = { RadioAudioManager.setDjIsolatorTrim(highDb = it) },
-                onToggleKill = { RadioAudioManager.toggleDjKill(RadioAudioManager.DjIsolatorBand.HIGH) },
-                modifier = Modifier.weight(1f),
-                killTestTag = "dj_kill_high"
-            )
+            TextButton(
+                onClick = { RadioAudioManager.resetLiveFx() },
+                modifier = Modifier.testTag("soundlab_reset_fx_button")
+            ) {
+                Text("Reset FX", style = MaterialTheme.typography.labelSmall, color = SecondaryText, fontWeight = FontWeight.Bold)
+            }
         }
+        SoundLabSliderRow(
+            label = "Color Filter (LPF ↔ HPF)",
+            valueLabel = when {
+                settings.colorFilter < -0.04f -> "LPF ${(-settings.colorFilter * 100).roundToInt()}%"
+                settings.colorFilter > 0.04f -> "HPF ${(settings.colorFilter * 100).roundToInt()}%"
+                else -> "FLAT"
+            },
+            value = settings.colorFilter,
+            valueRange = -1f..1f,
+            accentColor = if (settings.colorFilter < 0f) PrimaryGold else LiveGreen,
+            onValueChange = { RadioAudioManager.setColorFilter(it) },
+            testTag = "soundlab_filter_slider"
+        )
+        SoundLabSliderRow(
+            label = "Ping-Pong Beat Echo",
+            valueLabel = "${(settings.echoMix * 100).roundToInt()}%",
+            value = settings.echoMix,
+            valueRange = 0f..1f,
+            accentColor = LiveGreen,
+            onValueChange = { RadioAudioManager.setEchoFx(mix = it) },
+            testTag = "soundlab_echo_slider"
+        )
+        SoundLabSliderRow(
+            label = "Club Hall Reverb",
+            valueLabel = "${(settings.reverbMix * 100).roundToInt()}%",
+            value = settings.reverbMix,
+            valueRange = 0f..1f,
+            accentColor = PrimaryGold,
+            onValueChange = { RadioAudioManager.setReverbMix(it) },
+            testTag = "soundlab_reverb_slider"
+        )
+        SoundLabSliderRow(
+            label = "Jet Flanger Sweep",
+            valueLabel = "${(settings.flangerMix * 100).roundToInt()}%",
+            value = settings.flangerMix,
+            valueRange = 0f..1f,
+            accentColor = LiveGreen,
+            onValueChange = { RadioAudioManager.setFlangerMix(it) },
+            testTag = "soundlab_flanger_slider"
+        )
+        SoundLabToggleChip(
+            label = if (settings.talkoverDucking) "MC Talkover ON (-12 dB Ducking)" else "MC Talkover / Duck Music",
+            subLabel = if (settings.talkoverDucking) "Tap to restore full volume" else "For speeches & announcements",
+            checked = settings.talkoverDucking,
+            onClick = { RadioAudioManager.toggleTalkoverDucking() },
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("soundlab_talkover_toggle")
+        )
 
         if (showTempoControls) {
             HorizontalDivider(color = CharcoalBorder)
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = "DJ Tempo / Pitch Speed (${String.format(Locale.US, "%.2fx", playbackSpeed)})",
                     style = MaterialTheme.typography.labelSmall,
@@ -947,21 +992,22 @@ private fun DjIsolatorDeckTab(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     quickSpeeds.forEach { spd ->
                         val active = abs(playbackSpeed - spd) < 0.03f
                         Surface(
                             onClick = { RadioAudioManager.setPlaybackSpeed(spd) },
-                            shape = RoundedCornerShape(8.dp),
+                            shape = RoundedCornerShape(10.dp),
                             color = if (active) PrimaryGold else ElevatedSurface,
                             border = BorderStroke(1.dp, if (active) PrimaryGold else CharcoalBorder),
                             modifier = Modifier
-                                .height(36.dp)
+                                .height(42.dp)
+                                .minimumInteractiveComponentSize()
                                 .testTag("dj_speed_${(spd * 100).roundToInt()}")
                         ) {
                             Box(
-                                modifier = Modifier.padding(horizontal = 11.dp),
+                                modifier = Modifier.padding(horizontal = 14.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
@@ -980,7 +1026,7 @@ private fun DjIsolatorDeckTab(
 }
 
 @Composable
-private fun DjIsolatorChannelCard(
+private fun DjIsolatorHorizontalRow(
     bandLabel: String,
     subLabel: String,
     trimDb: Float,
@@ -988,40 +1034,44 @@ private fun DjIsolatorChannelCard(
     accentColor: Color,
     onTrimChange: (Float) -> Unit,
     onToggleKill: () -> Unit,
-    killTestTag: String,
-    modifier: Modifier = Modifier
+    killTestTag: String
 ) {
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = SecondaryBackground,
         border = BorderStroke(1.dp, if (isKilled) ErrorRed.copy(alpha = 0.7f) else CharcoalBorder),
-        modifier = modifier
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(
-                text = bandLabel,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = if (isKilled) ErrorRed else accentColor
-            )
-            Text(
-                text = subLabel,
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                color = SecondaryText,
-                maxLines = 1
-            )
-            Text(
-                text = if (isKilled) "KILLED" else String.format(Locale.US, "%+.0f dB", trimDb),
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                color = if (isKilled) ErrorRed else PrimaryText
-            )
+            Column(modifier = Modifier.width(56.dp)) {
+                Text(
+                    text = bandLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isKilled) ErrorRed else accentColor
+                )
+                Text(
+                    text = subLabel,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                    color = SecondaryText,
+                    maxLines = 1
+                )
+                Text(
+                    text = if (isKilled) "KILLED" else String.format(Locale.US, "%+.0f dB", trimDb),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    fontWeight = FontWeight.Bold,
+                    color = if (isKilled) ErrorRed else PrimaryText
+                )
+            }
+
             Slider(
-                value = trimDb,
+                value = trimDb.coerceIn(-24f, 6f),
                 onValueChange = onTrimChange,
                 valueRange = -24f..6f,
                 enabled = !isKilled,
@@ -1030,21 +1080,21 @@ private fun DjIsolatorChannelCard(
                     activeTrackColor = accentColor,
                     inactiveTrackColor = ElevatedSurface
                 ),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.weight(1f)
             )
+
             OutlinedButton(
                 onClick = onToggleKill,
-                shape = RoundedCornerShape(8.dp),
+                shape = RoundedCornerShape(10.dp),
                 border = BorderStroke(1.dp, if (isKilled) ErrorRed else CharcoalBorder),
                 colors = ButtonDefaults.outlinedButtonColors(
                     containerColor = if (isKilled) ErrorContainer else CardSurface,
                     contentColor = if (isKilled) ErrorRed else PrimaryText
                 ),
-                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(36.dp)
-                    .minimumInteractiveComponentSize()
+                    .width(68.dp)
+                    .height(48.dp)
                     .testTag(killTestTag)
             ) {
                 Text(
@@ -1068,7 +1118,14 @@ private fun SoundLabSliderRow(
     onValueChange: (Float) -> Unit,
     testTag: String
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(SecondaryBackground.copy(alpha = 0.65f))
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1091,7 +1148,7 @@ private fun SoundLabSliderRow(
             )
         }
         Slider(
-            value = value,
+            value = value.coerceIn(valueRange.start, valueRange.endInclusive),
             onValueChange = onValueChange,
             valueRange = valueRange,
             colors = SliderDefaults.colors(
@@ -1101,7 +1158,7 @@ private fun SoundLabSliderRow(
             ),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(30.dp)
+                .height(44.dp)
                 .testTag(testTag)
         )
     }

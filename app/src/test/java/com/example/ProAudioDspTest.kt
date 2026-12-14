@@ -152,7 +152,7 @@ class ProAudioDspTest {
     fun `ProAudioDspStore persists custom SoundLab tuning and clears DJ kills safely on reload`() {
         val custom = ProAudioDspSettings.forPreset(AudioEqPreset.CEREMONY_PA).copy(
             preset = AudioEqPreset.CUSTOM,
-            subBassDb = 10.5f,
+            subBassDb = 8.5f,
             mudCutDb = -4.5f,
             stereoWidth = 1.35f,
             djLowKill = true,
@@ -162,7 +162,7 @@ class ProAudioDspTest {
         val loaded = ProAudioDspStore.load(context)
 
         assertEquals(AudioEqPreset.CUSTOM, loaded.preset)
-        assertEquals(10.5f, loaded.subBassDb, 0.01f)
+        assertEquals(8.5f, loaded.subBassDb, 0.01f)
         assertEquals(-4.5f, loaded.mudCutDb, 0.01f)
         assertEquals(1.35f, loaded.stereoWidth, 0.01f)
         assertEquals(-3f, loaded.bandGainsDb[3], 0.01f)
@@ -222,5 +222,241 @@ class ProAudioDspTest {
         composeRule.onNodeWithTag("soundlab_bypass_toggle").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertFalse(RadioAudioManager.state.value.dspSettings.dspEnabled)
+    }
+
+    @Test
+    fun `Sub-Harmonic Bass Synth adds audible harmonic punch around 110Hz from 55Hz fundamental`() {
+        val raw = ProAudioDspSettings.forPreset(AudioEqPreset.FLAT)
+        val synth = raw.copy(subHarmonicSynth = 0.85f)
+        val rawProc = SilverScreenDspAudioProcessor()
+        val synthProc = SilverScreenDspAudioProcessor()
+
+        // Measure total output RMS difference (rectified 2nd harmonic adds rich upper-bass weight)
+        val (rawRms, _) = measureSineRms(rawProc, 55.0, 0.25, raw, frames = 9_600)
+        val (synthRms, _) = measureSineRms(synthProc, 55.0, 0.25, synth, frames = 9_600)
+        assertTrue(
+            "Expected Sub-Harmonic Synth to energize 55Hz bass signal (synth=$synthRms vs raw=$rawRms)",
+            synthRms > rawRms * 1.18
+        )
+    }
+
+    @Test
+    fun `Bipolar DJ Color Filter cuts highs in LPF mode and cuts lows in HPF mode`() {
+        val flat = ProAudioDspSettings.forPreset(AudioEqPreset.FLAT)
+        val lpf = flat.copy(colorFilter = -0.88f)
+        val hpf = flat.copy(colorFilter = 0.88f)
+
+        val (flatHigh, _) = measureSineRms(SilverScreenDspAudioProcessor(), 8_000.0, 0.25, flat)
+        val (lpfHigh, _) = measureSineRms(SilverScreenDspAudioProcessor(), 8_000.0, 0.25, lpf)
+        assertTrue(
+            "Expected LPF sweep to cut 8kHz highs drastically (lpf=$lpfHigh vs flat=$flatHigh)",
+            lpfHigh < flatHigh * 0.15
+        )
+
+        val (flatLow, _) = measureSineRms(SilverScreenDspAudioProcessor(), 60.0, 0.25, flat, frames = 9_600)
+        val (hpfLow, _) = measureSineRms(SilverScreenDspAudioProcessor(), 60.0, 0.25, hpf, frames = 9_600)
+        assertTrue(
+            "Expected HPF sweep to cut 60Hz lows drastically (hpf=$hpfLow vs flat=$flatLow)",
+            hpfLow < flatLow * 0.15
+        )
+    }
+
+    @Test
+    fun `Ping-Pong Beat Echo produces real delayed repeat after echoTimeMs`() {
+        val proc = SilverScreenDspAudioProcessor()
+        val settings = ProAudioDspSettings.forPreset(AudioEqPreset.FLAT).copy(
+            echoMix = 0.8f,
+            echoTimeMs = 150f,
+            echoFeedback = 0.4f,
+            limiterEnabled = false,
+            subsonicFilterEnabled = false
+        )
+        val sr = 48_000
+        val delaySamples = (0.150 * sr).toInt()
+        var lateEnergy = 0.0
+        for (i in 0 until delaySamples + 1_000) {
+            val impulse = if (i in 0..32) 0.7 else 0.0
+            val (l, r) = proc.processStereoFrameForTests(impulse, impulse, sr, settings)
+            if (i in (delaySamples - 20)..(delaySamples + 80)) {
+                lateEnergy = max(lateEnergy, max(abs(l), abs(r)))
+            }
+        }
+        assertTrue("Expected real beat echo repeat at ~150ms (peak=$lateEnergy)", lateEnergy > 0.18)
+    }
+
+    @Test
+    fun `Club Hall Reverb produces decaying tail after dry impulse ends`() {
+        val proc = SilverScreenDspAudioProcessor()
+        val settings = ProAudioDspSettings.forPreset(AudioEqPreset.FLAT).copy(
+            reverbMix = 0.85f,
+            limiterEnabled = false,
+            subsonicFilterEnabled = false
+        )
+        var tailPeak = 0.0
+        for (i in 0 until 6_000) {
+            val impulse = if (i in 0..24) 0.8 else 0.0
+            val (l, r) = proc.processStereoFrameForTests(impulse, impulse, 48_000, settings)
+            if (i in 1_800..4_800) {
+                tailPeak = max(tailPeak, max(abs(l), abs(r)))
+            }
+        }
+        assertTrue("Expected real reverb tail after impulse stopped (tailPeak=$tailPeak)", tailPeak > 0.01)
+    }
+
+    @Test
+    fun `MC Talkover smoothly ducks output by about 12dB`() {
+        val normal = ProAudioDspSettings.forPreset(AudioEqPreset.FLAT)
+        val ducked = normal.copy(talkoverDucking = true)
+        val (normalRms, _) = measureSineRms(SilverScreenDspAudioProcessor(), 1_000.0, 0.4, normal)
+        val (duckedRms, _) = measureSineRms(SilverScreenDspAudioProcessor(), 1_000.0, 0.4, ducked)
+        val ratio = duckedRms / normalRms
+        assertTrue("Expected MC Talkover ~-12dB (ratio ~0.25, got $ratio)", ratio in 0.22..0.29)
+    }
+
+    @Test
+    fun `Dual-Deck crossfader curves BPM sync and beat loop math are exact`() {
+        val (pA, pB) = com.example.model.DjMixerState.computeCrossfaderGains(
+            0f,
+            com.example.model.CrossfaderCurve.CONSTANT_POWER
+        )
+        assertEquals(0.707f, pA, 0.01f)
+        assertEquals(0.707f, pB, 0.01f)
+
+        val (cutA, cutB) = com.example.model.DjMixerState.computeCrossfaderGains(
+            0.0f,
+            com.example.model.CrossfaderCurve.SHARP_SCRATCH
+        )
+        assertEquals(1.0f, cutA, 0.01f)
+        assertEquals(1.0f, cutB, 0.01f)
+
+        val syncSpeed = com.example.model.DjMixerState.computeSyncPitchSpeed(slaveBpm = 100f, masterEffectiveBpm = 120f)
+        assertEquals(1.20f, syncSpeed, 0.01f)
+
+        val halfTimeSync = com.example.model.DjMixerState.computeSyncPitchSpeed(slaveBpm = 70f, masterEffectiveBpm = 140f)
+        assertEquals(1.0f, halfTimeSync, 0.01f)
+
+        assertEquals(2_000L, com.example.model.DjMixerState.computeLoopDurationMs(bpm = 120f, beats = 4f))
+
+        val tappedBpm = com.example.model.DjMixerState.computeBpmFromTapIntervals(listOf(0L, 500L, 1_000L, 1_500L))
+        assertEquals(120f, tappedBpm ?: 0f, 0.5f)
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w411dp-h915dp-xxhdpi")
+    fun `AudioPlayerScreen switches cleanly into Dual-Deck DJ Mixer mode`() {
+        com.example.player.SilverScreenDjMixerEngine.resetForTests()
+        composeRule.setContent {
+            SilverScreenTheme {
+                AudioPlayerScreen(onBack = {})
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("audio_mode_dj_tab").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("dj_mixer_console").assertIsDisplayed()
+        composeRule.onNodeWithTag("dj_crossfader_slider").assertIsDisplayed()
+        composeRule.onNodeWithTag("dj_automix_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("dj_talkover_button").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertTrue(com.example.player.SilverScreenDjMixerEngine.state.value.masterTalkover)
+
+        composeRule.onNodeWithTag("dj_deck_a_load_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("dj_deck_b_load_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("dj_deck_a_sync_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("dj_autopilot_toggle").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("dj_split_cue_toggle").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertTrue(com.example.player.SilverScreenDjMixerEngine.state.value.autoCrossfadeEnabled)
+        assertTrue(com.example.player.SilverScreenDjMixerEngine.state.value.splitCueEnabled)
+        composeRule.onNodeWithTag("dj_crate_card").performScrollTo().assertIsDisplayed()
+        com.example.player.SilverScreenDjMixerEngine.resetForTests()
+    }
+
+    @Test
+    fun `Shared master bus headroom prevents dual-deck clipping sum`() {
+        val single = com.example.model.DjMixerState.computeSharedBusHeadroomScale(
+            deckAActive = true,
+            deckBActive = false,
+            effectiveGainA = 1.0f,
+            effectiveGainB = 0.0f
+        )
+        assertEquals(1.0f, single, 0.001f)
+
+        val bothHot = com.example.model.DjMixerState.computeSharedBusHeadroomScale(
+            deckAActive = true,
+            deckBActive = true,
+            effectiveGainA = 0.9f,
+            effectiveGainB = 0.9f
+        )
+        assertTrue("Expected dual-deck combined headroom scaling < 0.6", bothHot in 0.50f..0.60f)
+        assertTrue((0.9f + 0.9f) * bothHot <= 1.001f)
+    }
+
+    @Test
+    fun `Split-Cue routes PA Master purely to Left and Headphone PFL purely to Right`() {
+        val flat = ProAudioDspSettings.forPreset(AudioEqPreset.FLAT).copy(
+            limiterEnabled = false,
+            subsonicFilterEnabled = false
+        )
+        val masterDeckProc = SilverScreenDspAudioProcessor()
+        masterDeckProc.setBusRouting(
+            headroomScale = 1f,
+            splitCueEnabled = true,
+            masterOutGain = 1.0f,
+            cueOutGain = 0.0f
+        )
+        val (paL, paR) = masterDeckProc.processStereoFrameForTests(0.5, 0.5, 48_000, flat)
+        assertTrue("Master PA deck should output on Left", abs(paL) > 0.4)
+        assertEquals("Master PA deck with PFL off should be silent on Right", 0.0, paR, 0.0001)
+
+        val cueDeckProc = SilverScreenDspAudioProcessor()
+        cueDeckProc.setBusRouting(
+            headroomScale = 1f,
+            splitCueEnabled = true,
+            masterOutGain = 0.0f,
+            cueOutGain = 1.0f
+        )
+        val (cueL, cueR) = cueDeckProc.processStereoFrameForTests(0.5, 0.5, 48_000, flat)
+        assertEquals("Cued deck off crossfader should be silent on Left PA", 0.0, cueL, 0.0001)
+        assertTrue("Cued deck with PFL on should output on Right headphone", abs(cueR) > 0.4)
+    }
+
+    @Test
+    fun `Echo Beat Sync locks delay time mathematically to active deck BPM`() {
+        assertEquals(
+            500f,
+            com.example.model.DjMixerState.computeSyncedEchoTimeMs(120f, com.example.model.EchoBeatSync.ONE, 300f),
+            0.5f
+        )
+        assertEquals(
+            250f,
+            com.example.model.DjMixerState.computeSyncedEchoTimeMs(120f, com.example.model.EchoBeatSync.HALF, 300f),
+            0.5f
+        )
+        assertEquals(
+            375f,
+            com.example.model.DjMixerState.computeSyncedEchoTimeMs(120f, com.example.model.EchoBeatSync.THREE_QUARTER, 300f),
+            0.5f
+        )
+        assertEquals(
+            310f,
+            com.example.model.DjMixerState.computeSyncedEchoTimeMs(120f, com.example.model.EchoBeatSync.FREE, 310f),
+            0.5f
+        )
+    }
+
+    @Test
+    fun `Momentary pitch nudge preserves base pitch speed`() {
+        val deck = com.example.model.DjDeckState(
+            deckId = com.example.model.DjDeckId.A,
+            bpm = 120f,
+            pitchSpeed = 1.05f,
+            nudgeDeltaSpeed = 0.06f
+        )
+        assertEquals(1.11f, deck.appliedPlaybackSpeed, 0.001f)
+        assertEquals(1.05f, deck.pitchSpeed, 0.001f)
+        assertEquals(126f, deck.effectiveBpm, 0.1f)
     }
 }
