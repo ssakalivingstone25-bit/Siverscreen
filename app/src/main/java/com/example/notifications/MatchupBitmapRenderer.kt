@@ -14,7 +14,6 @@ import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
-import kotlin.math.abs
 
 object MatchupBitmapRenderer {
 
@@ -102,7 +101,7 @@ object MatchupBitmapRenderer {
             Color.parseColor("#C8102E"), // Liverpool crimson
             Color.parseColor("#512D6D")  // Premier purple
         )
-        val fillColor = palette[abs(code.hashCode()) % palette.size]
+        val fillColor = palette[(code.hashCode() and 0x7fffffff) % palette.size]
 
         val circlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = fillColor

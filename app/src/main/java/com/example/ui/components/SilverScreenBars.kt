@@ -93,6 +93,7 @@ import compose.icons.fontawesomeicons.brands.Whatsapp
 import compose.icons.fontawesomeicons.regular.Compass
 import compose.icons.fontawesomeicons.regular.Heart
 import compose.icons.fontawesomeicons.regular.Newspaper
+import compose.icons.fontawesomeicons.regular.Star
 import compose.icons.fontawesomeicons.solid.Cog
 import compose.icons.fontawesomeicons.solid.Compass
 import compose.icons.fontawesomeicons.solid.FileAlt
@@ -101,10 +102,10 @@ import compose.icons.fontawesomeicons.solid.Lock
 import compose.icons.fontawesomeicons.solid.Microphone
 import compose.icons.fontawesomeicons.solid.MicrophoneAlt
 import compose.icons.fontawesomeicons.solid.Newspaper
-import compose.icons.fontawesomeicons.solid.Search
 import compose.icons.fontawesomeicons.solid.ShieldAlt
 import compose.icons.fontawesomeicons.solid.SignInAlt
 import compose.icons.fontawesomeicons.solid.SignOutAlt
+import compose.icons.fontawesomeicons.solid.Star
 import compose.icons.fontawesomeicons.solid.Video
 
 enum class TopDestination(
@@ -121,12 +122,12 @@ enum class TopDestination(
         unselectedIcon = FontAwesomeIcons.Regular.Compass,
         testTag = "nav_discover"
     ),
-    SEARCH(
-        route = "search",
-        labelRes = R.string.nav_search,
-        selectedIcon = FontAwesomeIcons.Solid.Search,
-        unselectedIcon = FontAwesomeIcons.Solid.Search,
-        testTag = "nav_search"
+    KIDS(
+        route = "kids",
+        labelRes = R.string.nav_kids,
+        selectedIcon = FontAwesomeIcons.Solid.Star,
+        unselectedIcon = FontAwesomeIcons.Regular.Star,
+        testTag = "nav_kids"
     ),
     NEWS(
         route = "news",

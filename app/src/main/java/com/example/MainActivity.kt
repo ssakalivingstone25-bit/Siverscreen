@@ -139,7 +139,9 @@ import com.example.ui.screens.CuratorStudioScreen
 import com.example.ui.screens.DiscoverScreen
 import com.example.ui.screens.FavoritesScreen
 import com.example.ui.screens.FootballMatchDetailScreen
+import com.example.data.repository.KidsCartoonChannelRepository
 import com.example.ui.screens.HighlightPlayerScreen
+import com.example.ui.screens.KidsCartoonsScreen
 import com.example.ui.screens.MovieDetailScreen
 import com.example.ui.screens.MoviePlayerScreen
 import com.example.ui.screens.PulseHubScreen
@@ -1932,25 +1934,25 @@ private fun SilverScreenAppShell(
                             )
                         }
 
-                        composable(TopDestination.SEARCH.route) {
-                            val filterState by searchViewModel.filterState.collectAsStateWithLifecycle()
-                            val searchUiState by searchViewModel.uiState.collectAsStateWithLifecycle()
-                            SearchFilterScreen(
-                                filterState = filterState,
-                                uiState = searchUiState,
-                                onQueryChange = searchViewModel::onQueryChange,
-                                onToggleQuickGenre = searchViewModel::toggleQuickGenre,
-                                onApplyFilters = searchViewModel::applyFilters,
-                                onClearFilters = searchViewModel::clearFilters,
-                                onMovieClick = { movie ->
-                                    navigateWithOptionalInterstitial(DetailRoutes.movieDetail(movie))
+                        composable(TopDestination.KIDS.route) {
+                            val kidsRepo = remember { KidsCartoonChannelRepository.shared }
+                            val kidsUiState by kidsRepo.state.collectAsStateWithLifecycle()
+                            val kidsScope = rememberCoroutineScope()
+
+                            LaunchedEffect(Unit) {
+                                kidsRepo.ensureLoaded(forceRefresh = false)
+                            }
+
+                            KidsCartoonsScreen(
+                                uiState = kidsUiState,
+                                onWatchChannel = { channel ->
+                                    handleWatchLiveBroadcast(channel)
                                 },
-                                onToggleFavorite = { movie, isCurrentlyFav ->
-                                    promptFavoriteSignIn(movie, isCurrentlyFav) {
-                                        searchViewModel.toggleFavorite(movie, isCurrentlyFav)
+                                onRefresh = {
+                                    kidsScope.launch {
+                                        kidsRepo.ensureLoaded(forceRefresh = true)
                                     }
-                                },
-                                onRetry = searchViewModel::retry
+                                }
                             )
                         }
 
@@ -2350,10 +2352,16 @@ private fun SilverScreenAppShell(
 
                             val footballUiState by footballViewModel.uiState.collectAsStateWithLifecycle()
                             val newsUiState by newsViewModel.uiState.collectAsStateWithLifecycle()
-                            LaunchedEffect(mode, entitlementState, adsUiState.rewardedUnlockUntilMs) {
+                            val kidsUiState by KidsCartoonChannelRepository.shared.state.collectAsStateWithLifecycle()
+                            val isKidsCartoonChannel = channelId.startsWith("kids_") ||
+                                channelId == KidsCartoonChannelRepository.AKILI_KIDS_ID
+                            LaunchedEffect(mode, isKidsCartoonChannel, entitlementState, adsUiState.rewardedUnlockUntilMs) {
                                 RadioAudioManager.stop()
                                 if (mode == PlayerMode.LIVE_FOOTBALL) footballViewModel.ensureLoaded()
-                                if (mode == PlayerMode.LIVE_NEWS) newsViewModel.ensureLoaded()
+                                if (mode == PlayerMode.LIVE_NEWS) {
+                                    if (isKidsCartoonChannel) KidsCartoonChannelRepository.shared.ensureLoaded()
+                                    else newsViewModel.ensureLoaded()
+                                }
                                 if (mode != PlayerMode.LIVE_NEWS &&
                                     !hasEffectivePremiumAccess &&
                                     entitlementState !is TrialEntitlementState.Loading
@@ -2422,7 +2430,7 @@ private fun SilverScreenAppShell(
                                 },
                                 liveChannels = footballUiState.liveChannels,
                                 liveMatches = footballUiState.matches,
-                                liveNewsBroadcasts = newsUiState.liveBroadcasts,
+                                liveNewsBroadcasts = if (isKidsCartoonChannel) kidsUiState.channels else newsUiState.liveBroadcasts,
                                 onBack = {
                                     if (navController.previousBackStackEntry != null) {
                                         navController.popBackStack()
